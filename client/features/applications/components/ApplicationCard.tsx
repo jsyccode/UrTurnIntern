@@ -1,0 +1,51 @@
+import { Application, ApplicationStatus } from '../types'
+
+const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; color: string; label: string }> = {
+  wishlist:  { border: '#7F77DD', bg: '#EEEDFE', color: '#3C3489', label: 'Wishlist' },
+  applied:   { border: '#378ADD', bg: '#E6F1FB', color: '#0C447C', label: 'Applied' },
+  oa:        { border: '#BA7517', bg: '#FAEEDA', color: '#633806', label: 'OA' },
+  interview: { border: '#1D9E75', bg: '#E1F5EE', color: '#085041', label: 'Interview' },
+  offer:     { border: '#639922', bg: '#EAF3DE', color: '#27500A', label: 'Offer' },
+  rejected:  { border: '#E24B4A', bg: '#FCEBEB', color: '#791F1F', label: 'Rejected' },
+}
+
+function formatDate(dateStr: string) {
+  const date = new Date(dateStr)
+  return date.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+interface Props {
+  application: Application
+  onClick?: () => void
+}
+
+export function ApplicationCard({ application, onClick }: Props) {
+  const s = STATUS_STYLES[application.status]
+
+  return (
+    <div
+      onClick={onClick}
+      className="bg-white rounded-xl border-l-4 border border-gray-100 p-3 cursor-pointer hover:border-gray-300 transition-colors"
+      style={{ borderLeftColor: s.border }}
+    >
+      <p className="text-sm font-medium text-gray-900 mb-0.5 truncate">{application.company}</p>
+      <p className="text-xs text-gray-500 mb-2 truncate">{application.role}</p>
+
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 truncate max-w-[90px]">
+          {application.platform}
+        </span>
+        <span
+          className="text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0"
+          style={{ background: s.bg, color: s.color }}
+        >git 
+          {s.label}
+        </span>
+      </div>
+
+      {application.deadline && (
+        <p className="text-xs text-gray-400 mt-1.5">{formatDate(application.deadline)}</p>
+      )}
+    </div>
+  )
+}
