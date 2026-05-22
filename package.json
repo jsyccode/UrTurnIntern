@@ -1,13 +1,27 @@
 {
-  "name": "intershiptracker",
-  "private": true,
-  "version": "0.1.0",
+  "name": "internshiptracker",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
   "scripts": {
     "dev": "dotenv -e .env -- concurrently -n client,server -c blue,green \"npm:dev:client\" \"npm:dev:server\"",
     "dev:client": "npm --prefix client run dev",
     "dev:server": "npm --prefix server run dev",
-    "install:all": "npm install && npm --prefix client install && npm --prefix server install"
+    "install:all": "npm install && npm --prefix client install && npm --prefix server install",
+    "test": "echo \"Error: no test specified\" && exit 1"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jsyccode/InternshipTracker.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/jsyccode/InternshipTracker/issues"
+  },
+  "homepage": "https://github.com/jsyccode/InternshipTracker#readme",
   "devDependencies": {
     "@types/node": "^25.9.1",
     "concurrently": "^9.1.0",
@@ -35,3 +49,4 @@
   },
   "homepage": "https://github.com/jsyccode/InternshipTracker#readme"
 }
+

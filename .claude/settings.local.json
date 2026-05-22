@@ -1,9 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "PowerShell(Get-CimInstance *)",
-      "PowerShell(Get-Process *)",
-      "PowerShell(Get-Item *)"
-    ]
-  }
-}
