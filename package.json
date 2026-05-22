@@ -4,6 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "dev": "dotenv -e .env -- concurrently -n client,server -c blue,green \"npm:dev:client\" \"npm:dev:server\"",
+    "dev:client": "npm --prefix client run dev",
+    "dev:server": "npm --prefix server run dev",
+    "install:all": "npm install && npm --prefix client install && npm --prefix server install",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "repository": {
@@ -19,7 +23,30 @@
   },
   "homepage": "https://github.com/jsyccode/InternshipTracker#readme",
   "devDependencies": {
+    "@types/node": "^25.9.1",
+    "concurrently": "^9.1.0",
+    "dotenv-cli": "^7.4.2"
+  },
+  "description": "",
+  "main": "index.js",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.106.1",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
     "supabase": "^2.101.0"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jsyccode/InternshipTracker.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/jsyccode/InternshipTracker/issues"
+  },
+  "homepage": "https://github.com/jsyccode/InternshipTracker#readme"
 }
 
