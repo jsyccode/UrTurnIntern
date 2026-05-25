@@ -81,6 +81,17 @@ Current stack: Vite React client, Express TypeScript server, Supabase local data
 - [ ] No email event/status detection pipeline exists.
 - [ ] No review/confirm UI exists before updating application status.
 
+### Browser Extension
+
+- [ ] No `extension/` folder exists.
+- [ ] No Manifest V3 `manifest.json` exists.
+- [ ] No extension popup UI exists.
+- [ ] No content script exists for reading job listing pages.
+- [ ] No platform detection exists for LinkedIn, JobStreet, MyCareersFuture, Indeed, or company portals.
+- [ ] No URL handoff exists from the extension into the web app.
+- [ ] Add Application query-parameter prefill is not implemented yet, so the extension has no receiving flow.
+- [ ] No extension demo/test checklist exists.
+
 ## Revised Sprint 2 - Current Week - Stabilise Core Tracking
 
 Goal: make the existing app reliable end to end before adding documents, AI, or email access.
@@ -162,6 +173,23 @@ Done when: the team agrees on the API contract and the UI can display mocked AI 
 
 Done when: there is a reviewed technical design and schema plan for email scanning, without requesting Gmail permissions yet.
 
+### Member 5 - Browser Extension Spike
+
+- [ ] Create `docs/browser-extension-plan.md`.
+- [ ] Create an empty `extension/` folder with planned structure documented.
+- [ ] Decide extension MVP scope:
+  - detect current tab URL
+  - detect platform from hostname
+  - guess company/role from page title or selected text
+  - open the web app with query parameters
+- [ ] Define the handoff URL format:
+  - `/applications/new?company=&role=&platform=&url=&jobDescription=`
+- [ ] Coordinate with Member 2 so the Add Application form can read those query parameters.
+- [ ] Decide whether job description extraction happens in Sprint 3 or later.
+- [ ] Create a test matrix for LinkedIn, JobStreet, MyCareersFuture, Indeed, and generic company portals.
+
+Done when: the extension MVP is designed clearly enough that implementation can start without blocking on app routing or form prefill decisions.
+
 ## Recommended Architecture Changes
 
 ### Email Status Automation
@@ -197,6 +225,23 @@ Suggested flow:
 
 For OpenAI, plan around text generation with structured outputs so the response is predictable for the UI. OpenAI's Responses API text generation guide and structured output guide are the relevant references.
 
+### Browser Extension
+
+Keep the first extension version intentionally small. It should not need auth tokens, Supabase keys, or direct database access. It should only read the current job page, infer a few fields, and open the web app with query parameters. The web app remains responsible for authentication and saving.
+
+Suggested flow:
+
+- User opens a job listing page.
+- User clicks the InternshipTracker extension.
+- Extension reads tab URL and title.
+- Extension detects platform from hostname.
+- Extension optionally reads selected text as job description.
+- Extension opens the web app Add Application flow with query parameters.
+- Web app pre-fills the form.
+- User reviews and saves.
+
+Do not make the extension write to Supabase directly. That keeps secrets out of the browser extension and keeps all application creation behind the normal authenticated web app flow.
+
 ## Revised Sprint 3 - Weeks 5-6 - Documents + Status Updates
 
 Goal: attach resumes to applications and make statuses editable/reliable.
@@ -214,6 +259,8 @@ Goal: attach resumes to applications and make statuses editable/reliable.
 - [ ] Implement drag-and-drop Kanban with status update.
 - [ ] Show status change history from `activity_events`.
 - [ ] Add manual status update controls on each card/detail panel.
+- [ ] Implement Add Application query-parameter prefill for extension handoff.
+- [ ] Add a route or UI state that can open the Add Application form immediately when extension parameters are present.
 
 ### Member 3
 
@@ -231,12 +278,19 @@ Goal: attach resumes to applications and make statuses editable/reliable.
 
 ### Member 5
 
+- [ ] Create `extension/manifest.json` using Manifest V3.
+- [ ] Build extension popup HTML/CSS/JS.
+- [ ] Implement current tab URL/title capture.
+- [ ] Implement platform detection from hostname.
+- [ ] Implement company and role guessing from page title.
+- [ ] Open the web app with query parameters.
+- [ ] Test prefill on at least two job sites.
 - [ ] Implement Gmail OAuth proof of concept.
 - [ ] Implement manual inbox scan for the signed-in user.
 - [ ] Generate status update suggestions, not automatic updates.
 - [ ] Build review UI for email-derived suggestions.
 
-## Revised Sprint 4 - Weeks 7-8 - AI + Email Integration
+## Revised Sprint 4 - Weeks 7-8 - AI + Email + Extension Integration
 
 Goal: make the new differentiators demonstrable but still controlled by the user.
 
@@ -244,16 +298,22 @@ Goal: make the new differentiators demonstrable but still controlled by the user
 - [ ] Accepted suggestions can be copied/exported into a resume draft.
 - [ ] Email scan identifies at least three real status categories reliably.
 - [ ] Email-derived status updates require user confirmation.
+- [ ] Extension can extract selected job description text and pass it into the Add Application form.
+- [ ] Extension works on LinkedIn, JobStreet, and MyCareersFuture for URL/platform/company/role prefill.
+- [ ] Creating an application from extension handoff stores the listing URL and job description.
 - [ ] Dashboard shows pending status suggestions and pending AI suggestions.
 - [ ] Add audit trail: whether a status was changed manually or suggested from email.
 
-## Revised Sprint 5 - Weeks 9-10 - Polish and Demo
+## Revised Sprint 5 - Weeks 9-10 - Extension, Polish, and Demo
 
 Goal: stable demo, not maximum feature count.
 
 - [ ] Seed demo user with applications across all statuses.
 - [ ] Seed/upload at least one resume.
-- [ ] Demo flow: sign in -> create application -> attach resume -> tailor resume -> scan email -> accept status update -> view Kanban.
+- [ ] Demo flow: open job listing -> click extension -> prefill application -> save -> attach resume -> tailor resume -> scan email -> accept status update -> view Kanban.
+- [ ] Extension install instructions are documented for Chrome/Chromium.
+- [ ] Extension fallback state explains when page extraction fails and asks the user to select/copy text manually.
+- [ ] Extension does not contain API keys or Supabase credentials.
 - [ ] Hide or clearly label unfinished features.
 - [ ] Run full lint/build/typecheck before every merge.
 - [ ] Confirm no `.env` files or secrets are committed.
