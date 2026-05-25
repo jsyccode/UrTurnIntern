@@ -1,0 +1,96 @@
+import { supabaseAdmin } from "../../lib/supabase.js";
+import type {
+  ApplicationDto,
+  ApplicationRow,
+  CreateApplicationInput,
+  UpdateApplicationInput,
+} from "./applicationTypes.js";
+
+function toDto(row: ApplicationRow): ApplicationDto {
+  return {
+    id: row.id,
+    company: row.company,
+    role: row.role,
+    platform: row.platform,
+    url: row.url,
+    status: row.status,
+    notes: row.job_description,
+    deadline: row.deadline,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function listApplications(userId: string): Promise<ApplicationDto[]> {
+  const { data, error } = await supabaseAdmin
+    .from("applications")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return (data as ApplicationRow[]).map(toDto);
+}
+
+export async function createApplication(
+  userId: string,
+  input: CreateApplicationInput
+): Promise<ApplicationDto> {
+  const { data, error } = await supabaseAdmin
+    .from("applications")
+    .insert({
+      user_id: userId,
+      company: input.company,
+      role: input.role,
+      platform: input.platform ?? null,
+      url: input.url ?? null,
+      status: input.status ?? "wishlist",
+      job_description: input.notes ?? null,
+      deadline: input.deadline ?? null,
+    })
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
+  return toDto(data as ApplicationRow);
+}
+
+export async function updateApplication(
+  userId: string,
+  applicationId: string,
+  input: UpdateApplicationInput
+): Promise<ApplicationDto> {
+  const patch: Record<string, unknown> = {};
+  if (input.company !== undefined) patch.company = input.company;
+  if (input.role !== undefined) patch.role = input.role;
+  if (input.platform !== undefined) patch.platform = input.platform;
+  if (input.url !== undefined) patch.url = input.url;
+  if (input.status !== undefined) patch.status = input.status;
+  if (input.notes !== undefined) patch.job_description = input.notes;
+  if (input.deadline !== undefined) patch.deadline = input.deadline;
+
+  const { data, error } = await supabaseAdmin
+    .from("applications")
+    .update(patch)
+    .eq("id", applicationId)
+    .eq("user_id", userId)
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Application not found");
+  return toDto(data as ApplicationRow);
+}
+
+export async function deleteApplication(
+  userId: string,
+  applicationId: string
+): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("applications")
+    .delete()
+    .eq("id", applicationId)
+    .eq("user_id", userId);
+
+  if (error) throw new Error(error.message);
+}

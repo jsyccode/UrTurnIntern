@@ -1,0 +1,186 @@
+import { useState } from 'react'
+import { supabase } from '@/lib/supabase'
+import { AuthShell } from './AuthShell'
+
+interface Props {
+  onSwitchToLogin: () => void
+}
+
+export function SignUpPage({ onSwitchToLogin }: Props) {
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [needsConfirm, setNeedsConfirm] = useState(false)
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.')
+      return
+    }
+
+    setLoading(true)
+    setError(null)
+
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName } },
+    })
+
+    if (error) {
+      setError(error.message)
+      setLoading(false)
+      return
+    }
+
+    if (data.session === null) {
+      setNeedsConfirm(true)
+    }
+    setLoading(false)
+  }
+
+  if (needsConfirm) {
+    return (
+      <AuthShell
+        title="Check your email"
+        subtitle={`We sent a confirmation link to ${email}. Click it to finish creating your account.`}
+        footer={
+          <button
+            type="button"
+            onClick={onSwitchToLogin}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#10b981',
+              fontWeight: 500,
+              cursor: 'pointer',
+              padding: 0,
+              fontSize: 13,
+            }}
+          >
+            Back to sign in
+          </button>
+        }
+      >
+        <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
+          You can close this tab — once confirmed, come back and sign in.
+        </p>
+      </AuthShell>
+    )
+  }
+
+  return (
+    <AuthShell
+      title="Create your account"
+      subtitle="Start tracking internship applications in one place."
+      footer={
+        <>
+          Already have an account?{' '}
+          <button
+            type="button"
+            onClick={onSwitchToLogin}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: '#10b981',
+              fontWeight: 500,
+              cursor: 'pointer',
+              padding: 0,
+              fontSize: 13,
+            }}
+          >
+            Sign in
+          </button>
+        </>
+      }
+    >
+      <form
+        onSubmit={handleSubmit}
+        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+      >
+        <FieldLabel label="Full name">
+          <input
+            type="text"
+            required
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            placeholder="Jane Doe"
+            style={inputStyle}
+          />
+        </FieldLabel>
+        <FieldLabel label="Email">
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+            style={inputStyle}
+          />
+        </FieldLabel>
+        <FieldLabel label="Password">
+          <input
+            type="password"
+            required
+            minLength={6}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="At least 6 characters"
+            style={inputStyle}
+          />
+        </FieldLabel>
+        {error && (
+          <p style={{ color: '#dc2626', fontSize: 12, margin: 0 }}>{error}</p>
+        )}
+        <button type="submit" disabled={loading} style={buttonStyle}>
+          {loading ? 'Creating account…' : 'Create account'}
+        </button>
+      </form>
+    </AuthShell>
+  )
+}
+
+function FieldLabel({
+  label,
+  children,
+}: {
+  label: string
+  children: React.ReactNode
+}) {
+  return (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span style={{ fontSize: 12, color: '#475569', fontWeight: 500 }}>
+        {label}
+      </span>
+      {children}
+    </label>
+  )
+}
+
+const inputStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '9px 11px',
+  border: '1px solid #e2e8f0',
+  borderRadius: 8,
+  fontSize: 14,
+  outline: 'none',
+  background: 'white',
+  color: '#0f172a',
+  boxSizing: 'border-box',
+}
+
+const buttonStyle: React.CSSProperties = {
+  marginTop: 8,
+  padding: '10px 14px',
+  background: '#0f172a',
+  color: 'white',
+  border: 'none',
+  borderRadius: 8,
+  fontSize: 14,
+  fontWeight: 500,
+  cursor: 'pointer',
+}

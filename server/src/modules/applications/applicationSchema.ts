@@ -1,0 +1,36 @@
+import { z } from "zod";
+
+export const applicationStatusSchema = z.enum([
+  "wishlist",
+  "applied",
+  "oa",
+  "interview",
+  "offer",
+  "rejected",
+]);
+
+export const createApplicationSchema = z.object({
+  company: z.string().min(1, "Company is required").max(200),
+  role: z.string().min(1, "Role is required").max(200),
+  platform: z.string().max(100).nullish(),
+  url: z
+    .union([z.literal(""), z.string().url(), z.null()])
+    .transform((v) => (v === "" ? null : v))
+    .optional(),
+  status: applicationStatusSchema.default("wishlist"),
+  notes: z.string().max(5000).nullish(),
+  deadline: z
+    .union([
+      z.literal(""),
+      z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD"),
+      z.string().datetime(),
+      z.null(),
+    ])
+    .transform((v) => (v === "" || v === null || v === undefined ? null : v))
+    .optional(),
+});
+
+export const updateApplicationSchema = createApplicationSchema.partial();
+
+export type CreateApplicationBody = z.infer<typeof createApplicationSchema>;
+export type UpdateApplicationBody = z.infer<typeof updateApplicationSchema>;

@@ -5,10 +5,14 @@
   "main": "index.js",
   "type": "commonjs",
   "scripts": {
-    "dev": "dotenv -e .env -- concurrently -n client,server -c blue,green \"npm:dev:client\" \"npm:dev:server\"",
+    "dev": "concurrently -n client,server -c blue,green \"npm:dev:client\" \"npm:dev:server\"",
     "dev:client": "npm --prefix client run dev",
     "dev:server": "npm --prefix server run dev",
     "install:all": "npm install && npm --prefix client install && npm --prefix server install",
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:status": "supabase status",
+    "supabase:reset": "supabase db reset",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "dependencies": {

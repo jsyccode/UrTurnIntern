@@ -1,0 +1,29 @@
+import { Router, type Request, type Response, type NextFunction } from "express";
+import { requireAuth } from "../auth/authMiddleware.js";
+import type { AuthenticatedRequest } from "../auth/authRequest.js";
+import {
+  createHandler,
+  deleteHandler,
+  listHandler,
+  updateHandler,
+} from "./applicationController.js";
+
+export const applicationsRouter = Router();
+
+applicationsRouter.use(requireAuth);
+
+const wrap =
+  (
+    handler: (
+      req: AuthenticatedRequest,
+      res: Response,
+      next: NextFunction
+    ) => Promise<unknown>
+  ) =>
+  (req: Request, res: Response, next: NextFunction) =>
+    handler(req as AuthenticatedRequest, res, next);
+
+applicationsRouter.get("/", wrap(listHandler));
+applicationsRouter.post("/", wrap(createHandler));
+applicationsRouter.patch("/:id", wrap(updateHandler));
+applicationsRouter.delete("/:id", wrap(deleteHandler));

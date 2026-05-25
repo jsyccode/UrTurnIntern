@@ -1,4 +1,4 @@
-import { Application, ApplicationStatus } from '../types'
+import type { Application, ApplicationStatus } from '../types'
 
 const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; color: string; label: string }> = {
   wishlist:  { border: '#7F77DD', bg: '#EEEDFE', color: '#3C3489', label: 'Wishlist' },
