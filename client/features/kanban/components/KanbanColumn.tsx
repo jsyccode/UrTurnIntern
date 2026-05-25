@@ -1,4 +1,4 @@
-import { Application, ApplicationStatus } from '@/features/applications/types'
+import type { Application, ApplicationStatus } from '@/features/applications/types'
 import { ApplicationCard } from '@/features/applications/components/ApplicationCard'
 
 const COLUMN_STYLES: Record<ApplicationStatus, { header: string; title: string; count: string; label: string }> = {

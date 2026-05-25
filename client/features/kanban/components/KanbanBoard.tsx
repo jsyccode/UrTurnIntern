@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Application, ApplicationStatus } from '@/features/applications/types'
+import type { Application, ApplicationStatus } from '@/features/applications/types'
 import { KanbanColumn } from './KanbanColumn'
 import { AddApplicationForm } from '@/features/applications/components/AddApplicationForm'
 
