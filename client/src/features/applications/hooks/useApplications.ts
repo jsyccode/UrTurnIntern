@@ -69,7 +69,7 @@ export function useApplications(accessToken: string | null) {
 
   useEffect(() => {
     // Auto-refresh when accessToken changes (e.g., user signs in/out).
-    refresh()
+    void Promise.resolve().then(refresh)
   }, [refresh])
 
   // Create: POST /api/applications
