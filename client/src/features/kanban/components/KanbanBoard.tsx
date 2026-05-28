@@ -10,9 +10,10 @@ interface Props {
   accessToken: string
   userEmail: string
   onLogout: () => void | Promise<void>
+  onOpenDocuments?: () => void
 }
 
-export function KanbanBoard({ accessToken, userEmail, onLogout }: Props) {
+export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments }: Props) {
   const { applications, loading, error, create } = useApplications(accessToken)
   const [showForm, setShowForm] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -37,6 +38,12 @@ export function KanbanBoard({ accessToken, userEmail, onLogout }: Props) {
         </div>
         <div className="flex items-center gap-3">
           <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
+          <button
+            onClick={() => onOpenDocuments?.()}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Documents
+          </button>
           <button
             onClick={() => setShowForm(true)}
             className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"

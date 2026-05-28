@@ -5,13 +5,16 @@ import { supabase } from '@/lib/supabase'
 import { LoginPage } from '@/features/auth/components/LoginPage'
 import { SignUpPage } from '@/features/auth/components/SignUpPage'
 import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
+import { DocumentLibrary } from '@/features/documents/components/DocumentLibrary'
 
 type AuthView = 'login' | 'signup'
+type MainView = 'board' | 'documents'
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [loadingSession, setLoadingSession] = useState(true)
   const [view, setView] = useState<AuthView>('login')
+  const [mainView, setMainView] = useState<MainView>('board')
 
   useEffect(() => {
     let active = true
@@ -63,11 +66,16 @@ export default function App() {
     )
   }
 
+  if (mainView === 'documents') {
+    return <DocumentLibrary onBack={() => setMainView('board')} />
+  }
+
   return (
     <KanbanBoard
       accessToken={session.access_token}
       userEmail={session.user.email ?? ''}
       onLogout={handleLogout}
+      onOpenDocuments={() => setMainView('documents')}
     />
   )
 }
