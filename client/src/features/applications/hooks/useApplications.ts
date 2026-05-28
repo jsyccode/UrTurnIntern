@@ -34,32 +34,29 @@ function toApplication(dto: ApplicationDto): Application {
 }
 
 export function useApplications(accessToken: string | null) {
-  const [loadedToken, setLoadedToken] = useState<string | null>(null)
   const [applications, setApplications] = useState<Application[]>([])
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  const loading = Boolean(accessToken && loadedToken !== accessToken)
-  const visibleApplications = loadedToken === accessToken ? applications : []
 
   const refresh = useCallback(async () => {
     if (!accessToken) return
-    const token = accessToken
+    setLoading(true)
+    setError(null)
     try {
       const data = await api<{ applications: ApplicationDto[] }>(
         '/api/applications',
-        { accessToken: token }
+        { accessToken }
       )
-      setLoadedToken(token)
       setApplications(data.applications.map(toApplication))
-      setError(null)
     } catch (err) {
-      setLoadedToken(token)
       setError(err instanceof Error ? err.message : 'Failed to load applications')
+    } finally {
+      setLoading(false)
     }
   }, [accessToken])
 
   useEffect(() => {
-    void Promise.resolve().then(refresh)
+    refresh()
   }, [refresh])
 
   const create = useCallback(
@@ -118,13 +115,5 @@ export function useApplications(accessToken: string | null) {
     [accessToken]
   )
 
-  return {
-    applications: visibleApplications,
-    loading,
-    error,
-    refresh,
-    create,
-    update,
-    remove,
-  }
+  return { applications, loading, error, refresh, create, update, remove }
 }
