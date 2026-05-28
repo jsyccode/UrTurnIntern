@@ -8,6 +8,13 @@ import {
   updateHandler,
 } from "./applicationController.js";
 
+// Router for /api/applications.
+// Notes:
+// - `applicationsRouter.use(requireAuth)` applies the auth middleware to all
+//   routes, so every handler will run only for authenticated requests.
+// - Each controller expects an `AuthenticatedRequest` (so it can access
+//   `req.user.id`). We use `wrap` to coerce the plain `Request` type into
+//   `AuthenticatedRequest` after the middleware has run.
 export const applicationsRouter = Router();
 
 applicationsRouter.use(requireAuth);

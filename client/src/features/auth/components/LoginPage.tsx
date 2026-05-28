@@ -2,6 +2,14 @@ import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { AuthShell } from './AuthShell'
 
+// LoginPage: simple UI for signing a user in using Supabase's client SDK.
+// Key behaviors:
+// - Collects `email` and `password` from the user.
+// - Calls `supabase.auth.signInWithPassword` to authenticate.
+// - If successful, Supabase client updates the local session and the
+//   `onAuthStateChange` listener in `App.tsx` will pick up the new session.
+// - If sign-in fails, shows the returned error message to the user.
+
 interface Props {
   onSwitchToSignUp: () => void
 }
@@ -12,12 +20,19 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // Called when the sign-in form is submitted.
+  // Steps:
+  // 1. Prevent default form submission.
+  // 2. Call Supabase `signInWithPassword` with provided credentials.
+  // 3. If Supabase returns an error, display it. On success, the SDK will
+  //    update the client session (no further action needed here).
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setLoading(true)
     setError(null)
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
+      // Show a human-friendly error message returned by Supabase.
       setError(error.message)
     }
     setLoading(false)

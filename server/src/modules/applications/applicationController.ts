@@ -11,12 +11,17 @@ import {
   updateApplication,
 } from "./applicationService.js";
 
+// Controllers for CRUD operations on applications. These functions assume
+// `requireAuth` already ran and `req.user.id` is available.
+
 export async function listHandler(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
 ) {
   try {
+    // Delegate to service layer; the service uses `supabaseAdmin` to query
+    // rows belonging to the authenticated user.
     const apps = await listApplications(req.user.id);
     res.json({ applications: apps });
   } catch (err) {
@@ -30,6 +35,7 @@ export async function createHandler(
   next: NextFunction
 ) {
   try {
+    // Validate incoming request body using the schema (zod or similar).
     const body = createApplicationSchema.parse(req.body);
     const app = await createApplication(req.user.id, body);
     res.status(201).json({ application: app });

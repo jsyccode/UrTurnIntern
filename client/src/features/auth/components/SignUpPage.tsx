@@ -2,6 +2,14 @@ import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { AuthShell } from './AuthShell'
 
+// SignUpPage: registers a new user with Supabase.
+// Key behaviors:
+// - Collects `fullName`, `email`, and `password`.
+// - Calls `supabase.auth.signUp` which may return a session OR trigger
+//   email confirmation depending on your Supabase project settings.
+// - If `data.session === null`, the user must confirm their email and
+//   sign in after confirmation. We show a confirmation message in that case.
+
 interface Props {
   onSwitchToLogin: () => void
 }
@@ -14,6 +22,13 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [needsConfirm, setNeedsConfirm] = useState(false)
 
+  // Sign-up flow:
+  // 1. Basic client-side validation (password length).
+  // 2. Call `supabase.auth.signUp` with the user's credentials and
+  //    optional metadata (`full_name`) stored in user `app_metadata`.
+  // 3. Supabase returns `data.session` when an immediate session is
+  //    created (e.g., no email confirmation required). If `null`, we show
+  //    a message telling the user to check their email.
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -32,11 +47,13 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
     })
 
     if (error) {
+      // Display any Supabase error (e.g., email already in use).
       setError(error.message)
       setLoading(false)
       return
     }
 
+    // If no session returned, the user must confirm their email first.
     if (data.session === null) {
       setNeedsConfirm(true)
     }
@@ -44,6 +61,7 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
   }
 
   if (needsConfirm) {
+    // Show an instruction screen asking the user to confirm their email.
     return (
       <AuthShell
         title="Check your email"
