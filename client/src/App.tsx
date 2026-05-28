@@ -6,68 +6,134 @@ import { LoginPage } from '@/features/auth/components/LoginPage'
 import { SignUpPage } from '@/features/auth/components/SignUpPage'
 import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
 
+// App-level component: wires client-side Supabase session state to the UI.
+// Responsibilities:
+// - Load the current Supabase `Session` on mount.
+// - Subscribe to auth state changes so the app reacts to sign-in/sign-out.
+// - While session is loading, show a loading placeholder.
+// - If not authenticated, render `LoginPage` or `SignUpPage`.
+// - If authenticated, render the protected `KanbanBoard` and pass the
+//   `accessToken` down so child components can call the server API.
+
 type AuthView = 'login' | 'signup'
 
 export default function App() {
-  const [session, setSession] = useState<Session | null>(null)
-  const [loadingSession, setLoadingSession] = useState(true)
-  const [view, setView] = useState<AuthView>('login')
+    // `session` holds the Supabase session object returned by the client SDK.
+    // It contains `access_token` (used to authenticate server requests)
+    // and `user` information (id, email, etc.).
+    const [session, setSession] = useState<Session | null>(null)
+    // `loadingSession` prevents rendering UI before we know auth status.
+    const [loadingSession, setLoadingSession] = useState(true)
+    // Local UI state to switch between login and sign-up views.
+    const [view, setView] = useState<AuthView>('login')
 
-  useEffect(() => {
-    let active = true
+    useEffect(() => {
+        let active = true
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return
-      setSession(data.session)
-      setLoadingSession(false)
-    })
+        // Get the current session once on mount. `getSession()` returns the
+        // session if the user is already signed in (e.g., persisted in the
+        // browser), otherwise `data.session` will be `null`.
+        supabase.auth.getSession().then(({ data }) => {
+            if (!active) return
+            setSession(data.session)
+            setLoadingSession(false)
+        })
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession)
-    })
+        // Subscribe to auth state changes so the UI updates when sign-in/out
+        // happens (e.g., user clicks sign out in another tab). The handler
+        // receives the new session; we store that directly.
+        const {
+            data: { subscription },
+        } = supabase.auth.onAuthStateChange((_event, newSession) => {
+            setSession(newSession)
+        })
 
-    return () => {
-      active = false
-      subscription.unsubscribe()
+        return () => {
+            // Prevent state updates after unmount and unsubscribe from events.
+            active = false
+            subscription.unsubscribe()
+        }
+    }, [])
+
+    // Simple wrapper to sign out via the Supabase client SDK. This will also
+    // trigger the `onAuthStateChange` subscription above, clearing the session.
+    async function handleLogout() {
+        await supabase.auth.signOut()
     }
-  }, [])
 
-  async function handleLogout() {
-    await supabase.auth.signOut()
-  }
+    if (loadingSession) {
+        // While the initial session check is in progress, show a full-screen
+        // loading indicator so children don't attempt API calls without a token.
+        return (
+            <div
+                style={{
+                    minHeight: '100vh',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#64748b',
+                    fontSize: 14,
+                }}
+            >
+                Loading…
+            </div>
+        )
+    }
 
-  if (loadingSession) {
+    if (!session) {
+        // Not authenticated: render either login or sign-up UI. These UI
+        // components use the client `supabase` instance to perform auth flows.
+        return view === 'login' ? (
+            <LoginPage onSwitchToSignUp={() => setView('signup')} />
+        ) : (
+            <SignUpPage onSwitchToLogin={() => setView('login')} />
+        )
+    }
+
+    // Authenticated: render the protected application and pass down the
+    // `accessToken` extracted from the session. Child components use the
+    // token to authenticate server API requests (sent in Authorization header).
     return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: '#64748b',
-          fontSize: 14,
-        }}
-      >
-        Loading…
-      </div>
+        <KanbanBoard
+            accessToken={session.access_token}
+            userEmail={session.user.email ?? ''}
+            onLogout={handleLogout}
+        />
     )
-  }
-
-  if (!session) {
-    return view === 'login' ? (
-      <LoginPage onSwitchToSignUp={() => setView('signup')} />
-    ) : (
-      <SignUpPage onSwitchToLogin={() => setView('login')} />
-    )
-  }
-
-  return (
-    <KanbanBoard
-      accessToken={session.access_token}
-      userEmail={session.user.email ?? ''}
-      onLogout={handleLogout}
-    />
-  )
 }
+
+// 1. App starts.
+
+// 2. session is initially null.
+//    loadingSession is initially true.
+//    view is initially "login".
+
+// 3. useEffect runs once.
+
+// 4. App asks Supabase:
+//    "Is there already a session?"
+
+// 5. While waiting, App shows:
+//    Loading…
+
+// 6. Supabase responds.
+
+// 7. If there is no session:
+//    session = null
+//    loadingSession = false
+//    App shows LoginPage.
+
+// 8. If there is a session:
+//    session = Session object
+//    loadingSession = false
+//    App shows KanbanBoard.
+
+// 9. App also listens for future auth changes.
+
+// 10. If user logs in:
+//     onAuthStateChange updates session.
+//     App switches to KanbanBoard.
+
+// 11. If user logs out:
+//     signOut causes session to become null.
+//     App switches back to LoginPage.
