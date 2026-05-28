@@ -6,7 +6,13 @@ import type {
   UpdateApplicationInput,
 } from "./applicationTypes.js";
 
+// Service layer that performs DB operations using `supabaseAdmin`.
+// `supabaseAdmin` is created with a secret key, so it can perform
+// privileged operations; we still scope queries by `user_id` to enforce
+// per-user isolation at the application level.
+
 function toDto(row: ApplicationRow): ApplicationDto {
+  // Map database row column names to the DTO shape consumed by the API.
   return {
     id: row.id,
     company: row.company,
@@ -22,6 +28,7 @@ function toDto(row: ApplicationRow): ApplicationDto {
 }
 
 export async function listApplications(userId: string): Promise<ApplicationDto[]> {
+  // Query all applications for the given user, newest first.
   const { data, error } = await supabaseAdmin
     .from("applications")
     .select("*")
@@ -36,6 +43,8 @@ export async function createApplication(
   userId: string,
   input: CreateApplicationInput
 ): Promise<ApplicationDto> {
+  // Insert a new application row for the authenticated user.
+  // Normalize optional fields to `null` so DB columns receive a known value.
   const { data, error } = await supabaseAdmin
     .from("applications")
     .insert({
@@ -60,6 +69,8 @@ export async function updateApplication(
   applicationId: string,
   input: UpdateApplicationInput
 ): Promise<ApplicationDto> {
+  // Build a patch object only containing provided fields so we don't
+  // overwrite columns unintentionally.
   const patch: Record<string, unknown> = {};
   if (input.company !== undefined) patch.company = input.company;
   if (input.role !== undefined) patch.role = input.role;
@@ -86,6 +97,7 @@ export async function deleteApplication(
   userId: string,
   applicationId: string
 ): Promise<void> {
+  // Delete the row only if it belongs to the authenticated user.
   const { error } = await supabaseAdmin
     .from("applications")
     .delete()

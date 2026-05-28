@@ -1,3 +1,10 @@
+// Small wrapper used by client hooks to call the backend API.
+// Responsibilities:
+// - Prefix requests with the configured `VITE_API_URL`.
+// - Add `Authorization: Bearer <accessToken>` header (provided by the
+//   client session). This is how the server identifies the user.
+// - Handle JSON serialization and basic error extraction.
+
 const API_URL = import.meta.env.VITE_API_URL as string
 
 if (!API_URL) {
@@ -13,6 +20,8 @@ export type ApiOptions = {
 export async function api<T>(path: string, options: ApiOptions): Promise<T> {
   const { method = 'GET', body, accessToken } = options
 
+  // Build fetch request with Authorization header. The server expects a
+  // bearer token in `Authorization` which is validated in server middleware.
   const response = await fetch(`${API_URL}${path}`, {
     method,
     headers: {
@@ -22,12 +31,16 @@ export async function api<T>(path: string, options: ApiOptions): Promise<T> {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
 
+  // 204 No Content -> return undefined.
   if (response.status === 204) {
     return undefined as T
   }
 
+  // Attempt to parse JSON; if it fails, assume an empty object.
   const data = await response.json().catch(() => ({}))
 
+  // If server responded with !ok, try to surface a helpful message. The
+  // server commonly returns `{ error: 'message' }` for failures.
   if (!response.ok) {
     const message =
       (data && typeof data === 'object' && 'error' in data

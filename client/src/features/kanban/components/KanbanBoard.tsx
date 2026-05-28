@@ -4,6 +4,13 @@ import { KanbanColumn } from './KanbanColumn'
 import { AddApplicationForm } from '@/features/applications/components/AddApplicationForm'
 import { useApplications } from '@/features/applications/hooks/useApplications'
 
+// KanbanBoard: top-level authenticated UI that displays applications by
+// status and exposes create/update/delete via `useApplications`.
+// Important: it receives `accessToken` from `App.tsx` and passes it to
+// `useApplications`, which in turn includes the token on API requests.
+// This component mostly handles presentation and delegates data logic to
+// the hook and services.
+
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
 
 interface Props {
@@ -14,10 +21,13 @@ interface Props {
 }
 
 export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments }: Props) {
+  // The hook encapsulates all application data operations using the token.
   const { applications, loading, error, create } = useApplications(accessToken)
   const [showForm, setShowForm] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
+  // Called by the AddApplicationForm. Delegates to the hook's `create`.
+  // Error handling here is purely for UX; the hook throws on auth missing.
   async function handleAdd(data: Omit<Application, 'id' | 'createdAt'>) {
     try {
       setSubmitError(null)
@@ -37,6 +47,7 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
           <span className="text-sm font-semibold">InternshipTracker</span>
         </div>
         <div className="flex items-center gap-3">
+          {/* Show the current user's email for quick context. */}
           <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
           <button
             onClick={() => onOpenDocuments?.()}
