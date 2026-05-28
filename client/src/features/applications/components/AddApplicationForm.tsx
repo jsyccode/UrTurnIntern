@@ -6,12 +6,20 @@ const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Comp
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
 
 interface Props {
-  onSubmit?: (data: Omit<Application, 'id' | 'createdAt'>) => void
+  onSubmit?: (data: Omit<Application, 'id' | 'createdAt'>) => void | Promise<void>
   onCancel?: () => void
   prefill?: Partial<Application>
+  title?: string
+  submitLabel?: string
 }
 
-export function AddApplicationForm({ onSubmit, onCancel, prefill }: Props) {
+export function AddApplicationForm({
+  onSubmit,
+  onCancel,
+  prefill,
+  title = 'Add application',
+  submitLabel = 'Save application',
+}: Props) {
   const [company, setCompany]   = useState(prefill?.company ?? '')
   const [role, setRole]         = useState(prefill?.role ?? '')
   const [platform, setPlatform] = useState<Platform>(prefill?.platform ?? 'LinkedIn')
@@ -21,18 +29,26 @@ export function AddApplicationForm({ onSubmit, onCancel, prefill }: Props) {
   const [notes, setNotes]       = useState(prefill?.notes ?? '')
   const [error, setError]       = useState('')
 
-  function handleSubmit() {
+  async function handleSubmit() {
     if (!company.trim() || !role.trim()) {
       setError('Company and role are required.')
       return
     }
     setError('')
-    onSubmit?.({ company, role, platform, status, deadline, url, notes })
+    await onSubmit?.({
+      company: company.trim(),
+      role: role.trim(),
+      platform,
+      status,
+      deadline,
+      url: url.trim(),
+      notes: notes.trim(),
+    })
   }
 
   return (
     <div className="bg-white border border-gray-100 rounded-2xl p-5 max-w-lg w-full">
-      <h2 className="text-base font-semibold mb-4">Add application</h2>
+      <h2 className="text-base font-semibold mb-4">{title}</h2>
 
       <div className="grid grid-cols-2 gap-3 mb-3">
         <div>
@@ -71,6 +87,7 @@ export function AddApplicationForm({ onSubmit, onCancel, prefill }: Props) {
         <div className="flex flex-wrap gap-2">
           {STATUSES.map(s => (
             <button
+              type="button"
               key={s}
               onClick={() => setStatus(s)}
               className={`px-3 py-1 rounded-full text-xs border transition-colors ${
@@ -121,7 +138,7 @@ export function AddApplicationForm({ onSubmit, onCancel, prefill }: Props) {
 
       <div className="flex justify-between">
         <Button variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button onClick={handleSubmit}>Save application</Button>
+        <Button onClick={handleSubmit}>{submitLabel}</Button>
       </div>
     </div>
   )
