@@ -5,6 +5,10 @@ import type { Application, ApplicationStatus, Platform } from '../types'
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
 
+function toDateInputValue(value?: string) {
+  return value?.slice(0, 10) ?? ''
+}
+
 interface Props {
   onSubmit?: (data: Omit<Application, 'id' | 'createdAt'>) => void | Promise<void>
   onCancel?: () => void
@@ -24,7 +28,7 @@ export function AddApplicationForm({
   const [role, setRole]         = useState(prefill?.role ?? '')
   const [platform, setPlatform] = useState<Platform>(prefill?.platform ?? 'LinkedIn')
   const [status, setStatus]     = useState<ApplicationStatus>(prefill?.status ?? 'wishlist')
-  const [deadline, setDeadline] = useState(prefill?.deadline ?? '')
+  const [deadline, setDeadline] = useState(toDateInputValue(prefill?.deadline))
   const [url, setUrl]           = useState(prefill?.url ?? '')
   const [notes, setNotes]       = useState(prefill?.notes ?? '')
   const [error, setError]       = useState('')

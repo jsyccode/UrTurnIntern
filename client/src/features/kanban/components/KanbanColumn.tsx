@@ -36,15 +36,21 @@ export function KanbanColumn({
         </span>
       </div>
       <div className="bg-gray-50 rounded-b-xl p-2 flex flex-col gap-2 min-h-64">
-        {applications.map(app => (
-          <ApplicationCard
-            key={app.id}
-            application={app}
-            onClick={() => onCardClick?.(app)}
-            onEdit={() => onEdit?.(app)}
-            onDelete={() => onDelete?.(app)}
-          />
-        ))}
+        {applications.length === 0 ? (
+          <div className="text-xs text-gray-400 text-center border border-dashed border-gray-200 rounded-lg p-3">
+            No applications yet
+          </div>
+        ) : (
+          applications.map(app => (
+            <ApplicationCard
+              key={app.id}
+              application={app}
+              onClick={() => onCardClick?.(app)}
+              onEdit={() => onEdit?.(app)}
+              onDelete={() => onDelete?.(app)}
+            />
+          ))
+        )}
       </div>
     </div>
   )

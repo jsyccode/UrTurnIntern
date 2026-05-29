@@ -122,9 +122,9 @@ Done when: a teammate can clone, install, create env files, start Supabase, run 
 - [x] Add delete button and confirmation UI.
 - [x] Add edit application modal using the existing form with `prefill`.
 - [x] Add query-parameter prefill for company, role, platform, URL, and job description.
-- [ ] Add empty states per Kanban column.
-- [ ] Add card click behavior for details.
-- [ ] Create a simple application detail panel/modal before building full routing.
+- [x] Add empty states per Kanban column.
+- [x] Add card click behavior for details.
+- [x] Create a simple application detail panel/modal before building full routing.
 
 Done when: create, edit, delete, refresh, and view detail all work for applications.
 

@@ -28,6 +28,7 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
   )
   const [showForm, setShowForm] = useState(() => Boolean(addPrefill))
   const [editingApp, setEditingApp] = useState<Application | null>(null)
+  const [selectedApp, setSelectedApp] = useState<Application | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   // Called by the AddApplicationForm. Delegates to the hook's `create`.
@@ -146,6 +147,64 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
         </div>
       )}
 
+      {selectedApp && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
+          <div className="bg-white border border-gray-100 rounded-2xl p-5 max-w-md w-full">
+            <div className="flex items-start justify-between gap-4 mb-4">
+              <div>
+                <h2 className="text-base font-semibold">{selectedApp.company}</h2>
+                <p className="text-sm text-gray-500">{selectedApp.role}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedApp(null)}
+                className="text-xs text-gray-500 hover:text-gray-900"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between gap-3">
+                <span className="text-xs font-medium text-gray-500">Status</span>
+                <span className="text-right text-gray-800">{selectedApp.status}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-xs font-medium text-gray-500">Platform</span>
+                <span className="text-right text-gray-800">{selectedApp.platform}</span>
+              </div>
+              {selectedApp.deadline && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-xs font-medium text-gray-500">Deadline</span>
+                  <span className="text-right text-gray-800">{selectedApp.deadline}</span>
+                </div>
+              )}
+              {selectedApp.url && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-xs font-medium text-gray-500">Listing</span>
+                  <span className="text-right text-gray-800">
+                    <a
+                      href={selectedApp.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-blue-600 hover:underline break-all"
+                    >
+                      {selectedApp.url}
+                    </a>
+                  </span>
+                </div>
+              )}
+              {selectedApp.notes && (
+                <div>
+                  <p className="text-xs font-medium text-gray-500 mb-1">Notes</p>
+                  <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.notes}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Status banner */}
       {loading && (
         <div className="px-5 py-2 text-xs text-gray-500">Loading applications…</div>
@@ -162,8 +221,10 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
               key={status}
               status={status}
               applications={applications.filter(a => a.status === status)}
+              onCardClick={(app) => setSelectedApp(app)}
               onEdit={(app) => {
                 setSubmitError(null)
+                setSelectedApp(null)
                 setEditingApp(app)
               }}
               onDelete={(app) => {
