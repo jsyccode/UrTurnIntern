@@ -4,7 +4,7 @@ const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; col
   wishlist:  { border: '#7F77DD', bg: '#EEEDFE', color: '#3C3489', label: 'Wishlist' },
   applied:   { border: '#378ADD', bg: '#E6F1FB', color: '#0C447C', label: 'Applied' },
   oa:        { border: '#BA7517', bg: '#FAEEDA', color: '#633806', label: 'OA' },
-  interview: { border: '#1D9E75', bg: '#E1F5EE', color: '#085041', label: 'Interview' },
+  interview: { border: '#0891B2', bg: '#E0F7FE', color: '#155E75', label: 'Interview' },
   offer:     { border: '#639922', bg: '#EAF3DE', color: '#27500A', label: 'Offer' },
   rejected:  { border: '#E24B4A', bg: '#FCEBEB', color: '#791F1F', label: 'Rejected' },
 }
