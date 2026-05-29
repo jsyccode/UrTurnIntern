@@ -119,9 +119,9 @@ Done when: a teammate can clone, install, create env files, start Supabase, run 
 - [x] Create application form connected to backend.
 - [x] Kanban board reads real data.
 - [x] Backend supports application CRUD.
-- [ ] Add delete button and confirmation UI.
-- [ ] Add edit application modal using the existing form with `prefill`.
-- [ ] Add query-parameter prefill for company, role, platform, URL, and job description.
+- [x] Add delete button and confirmation UI.
+- [x] Add edit application modal using the existing form with `prefill`.
+- [x] Add query-parameter prefill for company, role, platform, URL, and job description.
 - [ ] Add empty states per Kanban column.
 - [ ] Add card click behavior for details.
 - [ ] Create a simple application detail panel/modal before building full routing.
