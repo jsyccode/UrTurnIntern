@@ -22,11 +22,22 @@ import { useApplications } from '@/features/applications/hooks/useApplications'
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 
+function formatDisplayDate(date: string) {
+  return date.slice(0, 10)
+}
+
 interface Props {
   accessToken: string
   userEmail: string
   onLogout: () => void | Promise<void>
   onOpenDocuments?: () => void
+}
+
+interface UploadedDocument {
+  id: string
+  name: string
+  type: string
+  url: string
 }
 
 export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments }: Props) {
@@ -43,6 +54,7 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
   const [editingApp, setEditingApp] = useState<Application | null>(null)
   const [selectedApp, setSelectedApp] = useState<Application | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [documentsByApplication, setDocumentsByApplication] = useState<Record<string, UploadedDocument[]>>({})
 
   // Called by the AddApplicationForm. Delegates to the hook's `create`.
   // Error handling here is purely for UX; the hook throws on auth missing.
@@ -97,6 +109,22 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
       setSubmitError(err instanceof Error ? err.message : 'Failed to update status')
     }
   }
+
+  function handleAddDocuments(app: Application, files: FileList) {
+    const newDocuments = Array.from(files).map((file, index) => ({
+      id: `${app.id}-${Date.now()}-${index}-${file.name}`,
+      name: file.name,
+      type: file.type,
+      url: URL.createObjectURL(file),
+    }))
+
+    setDocumentsByApplication(current => ({
+      ...current,
+      [app.id]: [...(current[app.id] ?? []), ...newDocuments],
+    }))
+  }
+
+  const selectedDocuments = selectedApp ? documentsByApplication[selectedApp.id] ?? [] : []
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -205,7 +233,9 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
               {selectedApp.deadline && (
                 <div className="flex justify-between gap-3">
                   <span className="text-xs font-medium text-gray-500">Deadline</span>
-                  <span className="text-right text-gray-800">{selectedApp.deadline}</span>
+                  <span className="text-right text-gray-800">
+                    {formatDisplayDate(selectedApp.deadline)}
+                  </span>
                 </div>
               )}
               {selectedApp.url && (
@@ -229,6 +259,10 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
                   <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.notes}</p>
                 </div>
               )}
+              <DocumentUploadSection
+                documents={selectedDocuments}
+                onAddDocuments={(files) => handleAddDocuments(selectedApp, files)}
+              />
             </div>
           </div>
         </div>
@@ -280,6 +314,89 @@ function isPlatform(value: string | null | undefined): value is Platform {
 
 function isStatus(value: unknown): value is ApplicationStatus {
   return STATUSES.includes(value as ApplicationStatus)
+}
+
+function DocumentUploadSection({
+  documents,
+  onAddDocuments,
+}: {
+  documents: UploadedDocument[]
+  onAddDocuments: (files: FileList) => void
+}) {
+  const [previewDocument, setPreviewDocument] = useState<UploadedDocument | null>(null)
+
+  function handleFiles(files: FileList | null) {
+    if (files && files.length > 0) {
+      onAddDocuments(files)
+    }
+  }
+
+  return (
+    <div className="pt-2">
+      <p className="text-xs font-medium text-gray-500 mb-1">Documents</p>
+      <input
+        id="selected-application-documents"
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(event) => {
+          handleFiles(event.target.files)
+          event.target.value = ''
+        }}
+      />
+      <label
+        htmlFor="selected-application-documents"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault()
+          handleFiles(event.dataTransfer.files)
+        }}
+        className="block rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-500 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+      >
+        Drop files here or browse
+      </label>
+      {documents.length > 0 && (
+        <div className="mt-2 space-y-1">
+          {documents.map(document => (
+            <button
+              key={document.id}
+              type="button"
+              onClick={() => setPreviewDocument(document)}
+              className="block w-full text-left text-sm text-blue-600 hover:underline truncate"
+            >
+              {document.name}
+            </button>
+          ))}
+        </div>
+      )}
+      {previewDocument && (
+        <div className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-2">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <p className="text-xs font-medium text-gray-600 truncate">{previewDocument.name}</p>
+            <a
+              href={previewDocument.url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-blue-600 hover:underline flex-shrink-0"
+            >
+              Open file
+            </a>
+          </div>
+          {previewDocument.type.startsWith('image/') ? (
+            <img
+              src={previewDocument.url}
+              alt={previewDocument.name}
+              className="max-h-64 w-full rounded-md object-contain bg-white"
+            />
+          ) : (
+            <p className="text-xs text-gray-500">
+              Preview is only available for images. Use Open file to view this document.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function getInitialAddPrefill(): Partial<Application> | undefined {
