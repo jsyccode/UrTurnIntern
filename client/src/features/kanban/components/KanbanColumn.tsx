@@ -14,9 +14,17 @@ interface Props {
   status: ApplicationStatus
   applications: Application[]
   onCardClick?: (app: Application) => void
+  onEdit?: (app: Application) => void
+  onDelete?: (app: Application) => void
 }
 
-export function KanbanColumn({ status, applications, onCardClick }: Props) {
+export function KanbanColumn({
+  status,
+  applications,
+  onCardClick,
+  onEdit,
+  onDelete,
+}: Props) {
   const s = COLUMN_STYLES[status]
 
   return (
@@ -29,7 +37,13 @@ export function KanbanColumn({ status, applications, onCardClick }: Props) {
       </div>
       <div className="bg-gray-50 rounded-b-xl p-2 flex flex-col gap-2 min-h-64">
         {applications.map(app => (
-          <ApplicationCard key={app.id} application={app} onClick={() => onCardClick?.(app)} />
+          <ApplicationCard
+            key={app.id}
+            application={app}
+            onClick={() => onCardClick?.(app)}
+            onEdit={() => onEdit?.(app)}
+            onDelete={() => onDelete?.(app)}
+          />
         ))}
       </div>
     </div>

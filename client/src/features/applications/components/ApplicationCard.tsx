@@ -17,9 +17,11 @@ function formatDate(dateStr: string) {
 interface Props {
   application: Application
   onClick?: () => void
+  onEdit?: () => void
+  onDelete?: () => void
 }
 
-export function ApplicationCard({ application, onClick }: Props) {
+export function ApplicationCard({ application, onClick, onEdit, onDelete }: Props) {
   const s = STATUS_STYLES[application.status]
 
   return (
@@ -28,8 +30,36 @@ export function ApplicationCard({ application, onClick }: Props) {
       className="bg-white rounded-xl border-l-4 border border-gray-100 p-3 cursor-pointer hover:border-gray-300 transition-colors"
       style={{ borderLeftColor: s.border }}
     >
-      <p className="text-sm font-medium text-gray-900 mb-0.5 truncate">{application.company}</p>
-      <p className="text-xs text-gray-500 mb-2 truncate">{application.role}</p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-gray-900 mb-0.5 truncate">{application.company}</p>
+          <p className="text-xs text-gray-500 mb-2 truncate">{application.role}</p>
+        </div>
+        <div className="flex gap-1 flex-shrink-0">
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onEdit?.()
+            }}
+            className="text-[11px] text-gray-500 hover:text-gray-900"
+            aria-label={`Edit ${application.company} application`}
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onDelete?.()
+            }}
+            className="text-[11px] text-red-500 hover:text-red-700"
+            aria-label={`Delete ${application.company} application`}
+          >
+            Delete
+          </button>
+        </div>
+      </div>
 
       <div className="flex items-center justify-between gap-1">
         <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 truncate max-w-[90px]">

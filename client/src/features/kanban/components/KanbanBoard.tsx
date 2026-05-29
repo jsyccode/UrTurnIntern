@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Application, ApplicationStatus } from '@/features/applications/types'
+import type { Application, ApplicationStatus, Platform } from '@/features/applications/types'
 import { KanbanColumn } from './KanbanColumn'
 import { AddApplicationForm } from '@/features/applications/components/AddApplicationForm'
 import { useApplications } from '@/features/applications/hooks/useApplications'
@@ -12,6 +12,7 @@ import { useApplications } from '@/features/applications/hooks/useApplications'
 // the hook and services.
 
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
+const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 
 interface Props {
   accessToken: string
@@ -21,9 +22,12 @@ interface Props {
 }
 
 export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments }: Props) {
-  // The hook encapsulates all application data operations using the token.
-  const { applications, loading, error, create } = useApplications(accessToken)
-  const [showForm, setShowForm] = useState(false)
+  const { applications, loading, error, create, update, remove } = useApplications(accessToken)
+  const [addPrefill, setAddPrefill] = useState<Partial<Application> | undefined>(
+    () => getInitialAddPrefill()
+  )
+  const [showForm, setShowForm] = useState(() => Boolean(addPrefill))
+  const [editingApp, setEditingApp] = useState<Application | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   // Called by the AddApplicationForm. Delegates to the hook's `create`.
@@ -33,8 +37,34 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
       setSubmitError(null)
       await create(data)
       setShowForm(false)
+      setAddPrefill(undefined)
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to create')
+    }
+  }
+
+  async function handleUpdate(data: Omit<Application, 'id' | 'createdAt'>) {
+    if (!editingApp) return
+    try {
+      setSubmitError(null)
+      await update(editingApp.id, data)
+      setEditingApp(null)
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to update')
+    }
+  }
+
+  async function handleDelete(app: Application) {
+    const confirmed = window.confirm(
+      `Delete ${app.company}'s ${app.role} application?`
+    )
+    if (!confirmed) return
+
+    try {
+      setSubmitError(null)
+      await remove(app.id)
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to delete')
     }
   }
 
@@ -56,7 +86,17 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
             Documents
           </button>
           <button
-            onClick={() => setShowForm(true)}
+            onClick={() => onOpenDocuments?.()}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Documents
+          </button>
+          <button
+            onClick={() => {
+              setAddPrefill(undefined)
+              setSubmitError(null)
+              setShowForm(true)
+            }}
             className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
           >
             + Add application
@@ -75,9 +115,33 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
           <div>
             <AddApplicationForm
+              key={addPrefill ? 'prefilled' : 'blank'}
+              prefill={addPrefill}
               onSubmit={handleAdd}
               onCancel={() => {
                 setShowForm(false)
+                setAddPrefill(undefined)
+                setSubmitError(null)
+              }}
+            />
+            {submitError && (
+              <p className="text-xs text-red-600 mt-2 text-center">{submitError}</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {editingApp && (
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
+          <div>
+            <AddApplicationForm
+              key={editingApp.id}
+              title="Edit application"
+              submitLabel="Update application"
+              prefill={editingApp}
+              onSubmit={handleUpdate}
+              onCancel={() => {
+                setEditingApp(null)
                 setSubmitError(null)
               }}
             />
@@ -104,10 +168,42 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
               key={status}
               status={status}
               applications={applications.filter(a => a.status === status)}
+              onEdit={(app) => {
+                setSubmitError(null)
+                setEditingApp(app)
+              }}
+              onDelete={(app) => {
+                setSubmitError(null)
+                void handleDelete(app)
+              }}
             />
           ))}
         </div>
       </div>
     </div>
   )
+}
+
+function isPlatform(value: string | null | undefined): value is Platform {
+  return PLATFORMS.includes(value as Platform)
+}
+
+function getInitialAddPrefill(): Partial<Application> | undefined {
+  const params = new URLSearchParams(window.location.search)
+  const company = params.get('company')?.trim()
+  const role = params.get('role')?.trim()
+  const platformParam = params.get('platform')?.trim()
+  const url = params.get('url')?.trim()
+  const notes = (params.get('jobDescription') ?? params.get('notes'))?.trim()
+
+  if (!company && !role && !platformParam && !url && !notes) return undefined
+
+  return {
+    company: company ?? undefined,
+    role: role ?? undefined,
+    platform: isPlatform(platformParam) ? platformParam : undefined,
+    url: url ?? undefined,
+    notes: notes ?? undefined,
+    status: 'wishlist',
+  }
 }
