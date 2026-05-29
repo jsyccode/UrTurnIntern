@@ -118,6 +118,17 @@ file_size_limit = "50MiB"
 # allowed_mime_types = ["image/png", "image/jpeg"]
 # objects_path = "./images"
 
+# Private bucket for user documents (resumes, cover letters, transcripts, certificates).
+# Files are access-controlled; the documents table references them via storage_path.
+[storage.buckets.documents]
+public = false
+file_size_limit = "10MiB"
+allowed_mime_types = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+]
+
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
 enabled = true
