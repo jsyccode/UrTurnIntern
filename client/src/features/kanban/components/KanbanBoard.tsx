@@ -26,9 +26,10 @@ interface Props {
   accessToken: string
   userEmail: string
   onLogout: () => void | Promise<void>
+  onOpenDocuments?: () => void
 }
 
-export function KanbanBoard({ accessToken, userEmail, onLogout }: Props) {
+export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments }: Props) {
   const { applications, loading, error, create, update, remove } = useApplications(accessToken)
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -108,6 +109,12 @@ export function KanbanBoard({ accessToken, userEmail, onLogout }: Props) {
         <div className="flex items-center gap-3">
           {/* Show the current user's email for quick context. */}
           <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
+          <button
+            onClick={() => onOpenDocuments?.()}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Documents
+          </button>
           <button
             onClick={() => {
               setAddPrefill(undefined)

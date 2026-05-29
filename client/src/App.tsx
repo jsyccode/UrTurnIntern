@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { LoginPage } from '@/features/auth/components/LoginPage'
 import { SignUpPage } from '@/features/auth/components/SignUpPage'
 import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
+import { DocumentLibrary } from '@/features/documents/components/DocumentLibrary'
 
 // App-level component: wires client-side Supabase session state to the UI.
 // Responsibilities:
@@ -16,6 +17,7 @@ import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
 //   `accessToken` down so child components can call the server API.
 
 type AuthView = 'login' | 'signup'
+type MainView = 'board' | 'documents'
 
 export default function App() {
     // `session` holds the Supabase session object returned by the client SDK.
@@ -26,6 +28,8 @@ export default function App() {
     const [loadingSession, setLoadingSession] = useState(true)
     // Local UI state to switch between login and sign-up views.
     const [view, setView] = useState<AuthView>('login')
+    // Local UI state to switch between the board and documents views.
+    const [mainView, setMainView] = useState<MainView>('board')
 
     useEffect(() => {
         let active = true
@@ -90,6 +94,11 @@ export default function App() {
         )
     }
 
+    // Authenticated with the documents view selected: render the document library.
+    if (mainView === 'documents') {
+        return <DocumentLibrary onBack={() => setMainView('board')} />
+    }
+
     // Authenticated: render the protected application and pass down the
     // `accessToken` extracted from the session. Child components use the
     // token to authenticate server API requests (sent in Authorization header).
@@ -98,6 +107,7 @@ export default function App() {
             accessToken={session.access_token}
             userEmail={session.user.email ?? ''}
             onLogout={handleLogout}
+            onOpenDocuments={() => setMainView('documents')}
         />
     )
 }

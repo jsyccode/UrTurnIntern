@@ -130,13 +130,13 @@ Done when: create, edit, delete, refresh, and view detail all work for applicati
 
 ### Member 3 - Documents Foundation
 
-- [ ] Create `client/src/features/documents`.
-- [ ] Add static document library UI.
-- [ ] Add static resume upload UI.
-- [ ] Draft migration for `documents`.
-- [ ] Draft migration for `application_documents`.
-- [ ] Decide where raw resume files live: Supabase Storage bucket `documents`.
-- [ ] Decide where extracted resume text lives: `documents.extracted_text`.
+- [x] Create `client/src/features/documents`.
+- [x] Add static document library UI.
+- [x] Add static resume upload UI.
+- [x] Draft migration for `documents`.
+- [x] Draft migration for `application_documents`.
+- [x] Decide where raw resume files live: Supabase Storage bucket `documents`. (Can be stored in Supabase Storage section by creating a bucket)
+- [x] Decide where extracted resume text lives: `documents.extracted_text`. (Can be added to a database column that will be decided later) (After teammate pull, run npx supabase migration up --local to update local database and run npx supabase stop and npx supabase start to restart the supabase)
 
 Done when: the document UI exists and the database/storage design is reviewed, even if upload is not connected yet.
 
