@@ -86,12 +86,6 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
             Documents
           </button>
           <button
-            onClick={() => onOpenDocuments?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Documents
-          </button>
-          <button
             onClick={() => {
               setAddPrefill(undefined)
               setSubmitError(null)
