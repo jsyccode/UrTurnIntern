@@ -1,4 +1,12 @@
 import { useState } from 'react'
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
 import type { Application, ApplicationStatus, Platform } from '@/features/applications/types'
 import { KanbanColumn } from './KanbanColumn'
 import { AddApplicationForm } from '@/features/applications/components/AddApplicationForm'
@@ -22,6 +30,11 @@ interface Props {
 
 export function KanbanBoard({ accessToken, userEmail, onLogout }: Props) {
   const { applications, loading, error, create, update, remove } = useApplications(accessToken)
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    })
+  )
   const [addPrefill, setAddPrefill] = useState<Partial<Application> | undefined>(
     () => getInitialAddPrefill()
   )
@@ -65,6 +78,22 @@ export function KanbanBoard({ accessToken, userEmail, onLogout }: Props) {
       await remove(app.id)
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to delete')
+    }
+  }
+
+  async function handleDragEnd(event: DragEndEvent) {
+    const nextStatus = event.over?.id
+    if (!isStatus(nextStatus)) return
+
+    const app = applications.find(application => application.id === event.active.id)
+    if (!app || app.status === nextStatus) return
+
+    try {
+      setSubmitError(null)
+      setSelectedApp(null)
+      await update(app.id, { status: nextStatus })
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to update status')
     }
   }
 
@@ -208,25 +237,31 @@ export function KanbanBoard({ accessToken, userEmail, onLogout }: Props) {
 
       {/* Board */}
       <div className="p-4 overflow-x-auto">
-        <div className="flex gap-3 min-w-max">
-          {STATUSES.map(status => (
-            <KanbanColumn
-              key={status}
-              status={status}
-              applications={applications.filter(a => a.status === status)}
-              onCardClick={(app) => setSelectedApp(app)}
-              onEdit={(app) => {
-                setSubmitError(null)
-                setSelectedApp(null)
-                setEditingApp(app)
-              }}
-              onDelete={(app) => {
-                setSubmitError(null)
-                void handleDelete(app)
-              }}
-            />
-          ))}
-        </div>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <div className="flex gap-3 min-w-max">
+            {STATUSES.map(status => (
+              <KanbanColumn
+                key={status}
+                status={status}
+                applications={applications.filter(a => a.status === status)}
+                onCardClick={(app) => setSelectedApp(app)}
+                onEdit={(app) => {
+                  setSubmitError(null)
+                  setSelectedApp(null)
+                  setEditingApp(app)
+                }}
+                onDelete={(app) => {
+                  setSubmitError(null)
+                  void handleDelete(app)
+                }}
+              />
+            ))}
+          </div>
+        </DndContext>
       </div>
     </div>
   )
@@ -234,6 +269,10 @@ export function KanbanBoard({ accessToken, userEmail, onLogout }: Props) {
 
 function isPlatform(value: string | null | undefined): value is Platform {
   return PLATFORMS.includes(value as Platform)
+}
+
+function isStatus(value: unknown): value is ApplicationStatus {
+  return STATUSES.includes(value as ApplicationStatus)
 }
 
 function getInitialAddPrefill(): Partial<Application> | undefined {
