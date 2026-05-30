@@ -1,54 +1,114 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides essential, permanent guidance for developers working on InternshipTracker.
+
+---
+
+## Stack
+
+- **Frontend**: React + Vite + TypeScript
+- **Backend**: Node + Express
+- **Styling**: Tailwind CSS
+- **Database & Auth**: Supabase
+- **AI Calls**: Must go through the backend, never directly from the client
+
+---
+
+## Project Structure
+
+```
+InternshipTracker/
+├── client/               → React + Vite frontend
+├── server/               → Express API
+├── server/routes/        → Route definitions
+├── server/openaiService.js → OpenAI/AI integration logic
+├── supabase/             → Database migrations
+└── docs/                 → Project documentation (for detailed guides)
+```
+
+---
 
 ## Commands
 
-From the repo root:
+**From repo root:**
 
 ```bash
-npm run install:all      # install deps for root, client, and server
-npm run dev              # run client (port 3000) and server (port 8000) concurrently
-npm run dev:client       # Next.js only
-npm run dev:server       # Express API only
+npm run dev              # Run client (port 3000) + server (port 8000) concurrently
+npm run dev:client       # Client only
+npm run dev:server       # Server only
+npm run install:all      # Install all deps
+npm run supabase:start   # Start local database
+npm run supabase:stop    # Stop local database
+npm run supabase:reset   # Reset database to clean state
 ```
 
-Client-specific (run from `client/` or via `npm --prefix client`):
+**Client only** (from `client/`):
 
 ```bash
-npm run build            # next build
-npm run lint             # eslint
+npm run dev              # Vite dev server
+npm run build            # Production build
+npm run lint             # ESLint check
 ```
 
-Server-specific (run from `server/` or via `npm --prefix server`):
+**Server only** (from `server/`):
 
 ```bash
-npm run build            # tsc
-npm run start            # node dist/index.js
+npm run dev              # Express with hot reload
+npm run build            # Compile TypeScript
+npm run start            # Run production build
 ```
 
-## Architecture
+---
 
-This is a monorepo with two packages:
+## Rules
 
-- **`client/`** — Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4
-- **`server/`** — Express 5, TypeScript 6, `tsx` for dev hot-reload
+- **Never commit `.env`** — Add to `.gitignore` and document required variables
+- **Frontend env variables** must use `VITE_` prefix
+- **AI calls** must route through backend (`server/openaiService.js`), never direct client calls
+- **No force-push to main** — Use PRs for all changes
+- **TypeScript strict mode** — Always use explicit types
+- **Component naming** — PascalCase (e.g., `ApplicationCard.tsx`)
+- **Hooks** — Prefix with `use` (e.g., `useApplications.ts`)
 
-### Auth flow
+---
 
-Supabase handles auth on both sides but with different strategies:
+## Environment Variables
 
-- **Client browser requests:** `lib/supabase/client.ts` creates a browser client using the public anon key.
-- **Server Components / Server Actions:** `lib/supabase/server.ts` creates a server-side client using cookies from `next/headers`.
-- **Middleware:** `middleware.ts` runs on every non-static request to refresh the Supabase session cookie.
-- **Express API calls:** The client passes the Supabase JWT as a `Bearer` token. `server/src/auth.ts` exports `requireUser` middleware that validates it against Supabase using the service role key (`server/src/supabase.ts`).
+**Client** (`.env.local`):
+```env
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
+```
 
-### Key details
+**Server** (`.env`):
+```env
+PORT=8000
+CORS_ORIGIN=http://localhost:3000
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+OPENAI_API_KEY=
+```
 
-- The `@/*` path alias in the client resolves to the `client/` directory root (e.g. `@/lib/supabase/client`).
-- The client dev script forces webpack (`next dev --webpack`) despite Turbopack being configured in `next.config.ts`.
-- The server reads `CLIENT_ORIGIN`, `PORT`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` from env. The client reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+---
 
-### Version warnings
+## Key Architecture Notes
 
-Next.js 16, Express 5, Tailwind CSS v4, and TypeScript 6 all have breaking changes from prior major versions. Before working in any of these, check `node_modules/next/dist/docs/` for Next.js specifics, and be aware that Express 5 route handlers and error signatures differ from Express 4.
+- **Monorepo structure**: Both client and server are independent npm packages
+- **Auth**: Supabase handles auth; client gets JWT token → server validates with service role key
+- **Database**: PostgreSQL with Row Level Security (RLS) for data isolation by user
+- **AI Integration**: All OpenAI calls go through `server/openaiService.js` with JWT auth from client
+
+---
+
+## For Detailed Guides
+
+See the `docs/` folder for:
+- Database schema details
+- API endpoint reference
+- Development workflows
+- Deployment instructions
+- Debugging tips
+
+---
+
+**Repository**: https://github.com/jsyccode/InternshipTracker
