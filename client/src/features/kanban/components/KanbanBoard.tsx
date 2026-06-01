@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import {
   DndContext,
   PointerSensor,
@@ -8,6 +8,13 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import type { Application, ApplicationStatus, Platform } from '@/features/applications/types'
+import type {
+  ApplicationDocument,
+  Document,
+  DocumentKind,
+  LinkedApplicationDocument,
+  UploadedApplicationDocument,
+} from '@/features/documents/types'
 import { KanbanColumn } from './KanbanColumn'
 import { AddApplicationForm } from '@/features/applications/components/AddApplicationForm'
 import { useApplications } from '@/features/applications/hooks/useApplications'
@@ -21,6 +28,13 @@ import { useApplications } from '@/features/applications/hooks/useApplications'
 
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
+const DOCUMENT_KIND_OPTIONS: { value: DocumentKind; label: string }[] = [
+  { value: 'resume', label: 'Resumes' },
+  { value: 'cover_letter', label: 'CV / Cover Letters' },
+  { value: 'transcript', label: 'Transcripts' },
+  { value: 'certificate', label: 'Certificates' },
+  { value: 'other', label: 'Other' },
+]
 
 function formatDisplayDate(date: string) {
   return date.slice(0, 10)
@@ -31,16 +45,20 @@ interface Props {
   userEmail: string
   onLogout: () => void | Promise<void>
   onOpenDocuments?: () => void
+  libraryDocuments?: Document[]
+  documentsByApplication: Record<string, ApplicationDocument[]>
+  onDocumentsByApplicationChange: Dispatch<SetStateAction<Record<string, ApplicationDocument[]>>>
 }
 
-interface UploadedDocument {
-  id: string
-  name: string
-  type: string
-  url: string
-}
-
-export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments }: Props) {
+export function KanbanBoard({
+  accessToken,
+  userEmail,
+  onLogout,
+  onOpenDocuments,
+  libraryDocuments = [],
+  documentsByApplication,
+  onDocumentsByApplicationChange,
+}: Props) {
   const { applications, loading, error, create, update, remove } = useApplications(accessToken)
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -54,7 +72,6 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
   const [editingApp, setEditingApp] = useState<Application | null>(null)
   const [selectedApp, setSelectedApp] = useState<Application | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [documentsByApplication, setDocumentsByApplication] = useState<Record<string, UploadedDocument[]>>({})
 
   // Called by the AddApplicationForm. Delegates to the hook's `create`.
   // Error handling here is purely for UX; the hook throws on auth missing.
@@ -89,6 +106,11 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
     try {
       setSubmitError(null)
       await remove(app.id)
+      onDocumentsByApplicationChange(current => {
+        const next = { ...current }
+        delete next[app.id]
+        return next
+      })
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to delete')
     }
@@ -114,14 +136,48 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
     const newDocuments = Array.from(files).map((file, index) => ({
       id: `${app.id}-${Date.now()}-${index}-${file.name}`,
       name: file.name,
+      source: 'upload' as const,
       type: file.type,
       url: URL.createObjectURL(file),
     }))
 
-    setDocumentsByApplication(current => ({
+    onDocumentsByApplicationChange(current => ({
       ...current,
       [app.id]: [...(current[app.id] ?? []), ...newDocuments],
     }))
+  }
+
+  function handleLinkLibraryDocument(app: Application, document: Document) {
+    const linkedDocument: LinkedApplicationDocument = {
+      id: `${app.id}-library-${document.id}`,
+      name: document.name,
+      source: 'library',
+      fileName: document.fileName,
+      libraryDocumentId: document.id,
+    }
+
+    onDocumentsByApplicationChange(current => {
+      const existing = current[app.id] ?? []
+      if (existing.some(item => item.source === 'library' && item.libraryDocumentId === document.id)) {
+        return current
+      }
+
+      return {
+        ...current,
+        [app.id]: [...existing, linkedDocument],
+      }
+    })
+  }
+
+  function handleRemoveDocument(app: Application, documentId: string) {
+    onDocumentsByApplicationChange(current => ({
+      ...current,
+      [app.id]: (current[app.id] ?? []).filter(document => document.id !== documentId),
+    }))
+  }
+
+  function getApplicationDocumentCount(appId: string) {
+    return documentsByApplication[appId]?.length ?? 0
   }
 
   const selectedDocuments = selectedApp ? documentsByApplication[selectedApp.id] ?? [] : []
@@ -261,7 +317,11 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
               )}
               <DocumentUploadSection
                 documents={selectedDocuments}
+                libraryDocuments={libraryDocuments}
                 onAddDocuments={(files) => handleAddDocuments(selectedApp, files)}
+                onLinkLibraryDocument={(document) => handleLinkLibraryDocument(selectedApp, document)}
+                onRemoveDocument={(documentId) => handleRemoveDocument(selectedApp, documentId)}
+                onOpenDocuments={onOpenDocuments}
               />
             </div>
           </div>
@@ -299,6 +359,7 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenDocuments 
                   setSubmitError(null)
                   void handleDelete(app)
                 }}
+                getDocumentCount={getApplicationDocumentCount}
               />
             ))}
           </div>
@@ -318,12 +379,25 @@ function isStatus(value: unknown): value is ApplicationStatus {
 
 function DocumentUploadSection({
   documents,
+  libraryDocuments,
   onAddDocuments,
+  onLinkLibraryDocument,
+  onRemoveDocument,
+  onOpenDocuments,
 }: {
-  documents: UploadedDocument[]
+  documents: ApplicationDocument[]
+  libraryDocuments: Document[]
   onAddDocuments: (files: FileList) => void
+  onLinkLibraryDocument: (document: Document) => void
+  onRemoveDocument: (documentId: string) => void
+  onOpenDocuments?: () => void
 }) {
-  const [previewDocument, setPreviewDocument] = useState<UploadedDocument | null>(null)
+  const [previewDocument, setPreviewDocument] = useState<UploadedApplicationDocument | null>(null)
+  const [showLibraryPicker, setShowLibraryPicker] = useState(false)
+  const [selectedLibraryKind, setSelectedLibraryKind] = useState<DocumentKind | null>(null)
+  const filteredLibraryDocuments = selectedLibraryKind
+    ? libraryDocuments.filter(document => document.kind === selectedLibraryKind)
+    : []
 
   function handleFiles(files: FileList | null) {
     if (files && files.length > 0) {
@@ -333,7 +407,16 @@ function DocumentUploadSection({
 
   return (
     <div className="pt-2">
-      <p className="text-xs font-medium text-gray-500 mb-1">Documents</p>
+      <div className="flex items-center justify-between gap-3 mb-2">
+        <p className="text-xs font-medium text-gray-500">Documents</p>
+        <button
+          type="button"
+          onClick={onOpenDocuments}
+          className="text-xs text-emerald-700 hover:text-emerald-900"
+        >
+          Open Documents tab
+        </button>
+      </div>
       <input
         id="selected-application-documents"
         type="file"
@@ -344,28 +427,128 @@ function DocumentUploadSection({
           event.target.value = ''
         }}
       />
-      <label
-        htmlFor="selected-application-documents"
-        onDragOver={(event) => event.preventDefault()}
-        onDrop={(event) => {
-          event.preventDefault()
-          handleFiles(event.dataTransfer.files)
-        }}
-        className="block rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-500 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
-      >
-        Drop files here or browse
-      </label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label
+          htmlFor="selected-application-documents"
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault()
+            handleFiles(event.dataTransfer.files)
+          }}
+          className="block rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-500 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+        >
+          Upload from computer
+        </label>
+        <button
+          type="button"
+          onClick={() => {
+            setShowLibraryPicker(current => !current)
+            setSelectedLibraryKind(null)
+          }}
+          className="rounded-lg border border-gray-200 px-3 py-4 text-center text-xs text-gray-600 hover:border-gray-300 hover:bg-gray-50"
+        >
+          Attach from Documents
+        </button>
+      </div>
+      {showLibraryPicker && (
+        <div className="mt-2 rounded-lg border border-gray-100 bg-gray-50 p-2">
+          {libraryDocuments.length === 0 ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-gray-500">No documents in the Documents tab yet.</p>
+              <button
+                type="button"
+                onClick={onOpenDocuments}
+                className="text-xs text-emerald-700 hover:text-emerald-900 flex-shrink-0"
+              >
+                Upload there
+              </button>
+            </div>
+          ) : !selectedLibraryKind ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+              {DOCUMENT_KIND_OPTIONS.map(option => {
+                const count = libraryDocuments.filter(document => document.kind === option.value).length
+
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => setSelectedLibraryKind(option.value)}
+                    className="rounded-md px-2 py-2 text-left text-xs hover:bg-white"
+                  >
+                    <span className="block font-medium text-gray-700">{option.label}</span>
+                    <span className="block text-gray-400">{count} available</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <div>
+              <button
+                type="button"
+                onClick={() => setSelectedLibraryKind(null)}
+                className="mb-2 text-xs text-gray-500 hover:text-gray-900"
+              >
+                Back to categories
+              </button>
+              {filteredLibraryDocuments.length === 0 ? (
+                <p className="text-xs text-gray-500">No documents in this category yet.</p>
+              ) : (
+                <div className="space-y-1 max-h-36 overflow-y-auto">
+                  {filteredLibraryDocuments.map(document => {
+                    const alreadyLinked = documents.some(item => (
+                      item.source === 'library' && item.libraryDocumentId === document.id
+                    ))
+
+                    return (
+                      <button
+                        key={document.id}
+                        type="button"
+                        onClick={() => onLinkLibraryDocument(document)}
+                        disabled={alreadyLinked}
+                        className="w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-white disabled:cursor-default disabled:text-gray-400"
+                      >
+                        <span className="block font-medium text-gray-700">{document.name}</span>
+                        <span className="block text-gray-400">
+                          {alreadyLinked ? 'Already attached' : document.fileName}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {documents.length > 0 && (
         <div className="mt-2 space-y-1">
           {documents.map(document => (
-            <button
-              key={document.id}
-              type="button"
-              onClick={() => setPreviewDocument(document)}
-              className="block w-full text-left text-sm text-blue-600 hover:underline truncate"
-            >
-              {document.name}
-            </button>
+            <div key={document.id} className="flex items-center justify-between gap-2 rounded-md bg-gray-50 px-2 py-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (document.source === 'upload') {
+                    setPreviewDocument(document)
+                  } else {
+                    setPreviewDocument(null)
+                    onOpenDocuments?.()
+                  }
+                }}
+                className="min-w-0 text-left text-sm text-blue-600 hover:underline truncate"
+              >
+                {document.name}
+                <span className="ml-1 text-xs text-gray-400">
+                  {document.source === 'library' ? '(Documents tab)' : '(Uploaded)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemoveDocument(document.id)}
+                className="text-xs text-gray-400 hover:text-red-600 flex-shrink-0"
+              >
+                Remove
+              </button>
+            </div>
           ))}
         </div>
       )}
