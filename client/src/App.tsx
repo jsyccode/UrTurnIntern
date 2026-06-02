@@ -6,6 +6,9 @@ import { LoginPage } from '@/features/auth/components/LoginPage'
 import { SignUpPage } from '@/features/auth/components/SignUpPage'
 import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
 import { DocumentLibrary } from '@/features/documents/components/DocumentLibrary'
+import { SAMPLE_DOCUMENTS } from '@/features/documents/sampleDocuments'
+import type { ApplicationDocument, Document } from '@/features/documents/types'
+import type { UploadInput } from '@/features/documents/components/UploadDropzone'
 
 // App-level component: wires client-side Supabase session state to the UI.
 // Responsibilities:
@@ -30,6 +33,8 @@ export default function App() {
     const [view, setView] = useState<AuthView>('login')
     // Local UI state to switch between the board and documents views.
     const [mainView, setMainView] = useState<MainView>('board')
+    const [documents, setDocuments] = useState<Document[]>(SAMPLE_DOCUMENTS)
+    const [documentsByApplication, setDocumentsByApplication] = useState<Record<string, ApplicationDocument[]>>({})
 
     useEffect(() => {
         let active = true
@@ -65,6 +70,36 @@ export default function App() {
         await supabase.auth.signOut()
     }
 
+    function handleUploadDocument(input: UploadInput) {
+        setDocuments(prev => [
+            {
+                id: crypto.randomUUID(),
+                name: input.name,
+                kind: input.kind,
+                fileName: input.fileName,
+                sizeBytes: input.sizeBytes,
+                uploadedAt: new Date().toISOString(),
+            },
+            ...prev,
+        ])
+    }
+
+    function handleDeleteDocument(id: string) {
+        setDocuments(prev => prev.filter(document => document.id !== id))
+        setDocumentsByApplication(current => {
+            const next = Object.fromEntries(
+                Object.entries(current).map(([applicationId, applicationDocuments]) => [
+                    applicationId,
+                    applicationDocuments.filter(document => (
+                        document.source !== 'library' || document.libraryDocumentId !== id
+                    )),
+                ])
+            )
+
+            return next
+        })
+    }
+
     if (loadingSession) {
         // While the initial session check is in progress, show a full-screen
         // loading indicator so children don't attempt API calls without a token.
@@ -96,7 +131,14 @@ export default function App() {
 
     // Authenticated with the documents view selected: render the document library.
     if (mainView === 'documents') {
-        return <DocumentLibrary onBack={() => setMainView('board')} />
+        return (
+            <DocumentLibrary
+                documents={documents}
+                onBack={() => setMainView('board')}
+                onDeleteDocument={handleDeleteDocument}
+                onUploadDocument={handleUploadDocument}
+            />
+        )
     }
 
     // Authenticated: render the protected application and pass down the
@@ -108,6 +150,9 @@ export default function App() {
             userEmail={session.user.email ?? ''}
             onLogout={handleLogout}
             onOpenDocuments={() => setMainView('documents')}
+            libraryDocuments={documents}
+            documentsByApplication={documentsByApplication}
+            onDocumentsByApplicationChange={setDocumentsByApplication}
         />
     )
 }

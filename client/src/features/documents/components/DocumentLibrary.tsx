@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import type { Document, DocumentKind } from '../types'
-import { SAMPLE_DOCUMENTS } from '../sampleDocuments'
 import { DocumentCard } from './DocumentCard'
 import { DocumentDetailsModal } from './DocumentDetailsModal'
 import { UploadDropzone, type UploadInput } from './UploadDropzone'
@@ -17,11 +16,18 @@ const FILTERS: { value: Filter; label: string }[] = [
 ]
 
 interface Props {
+  documents: Document[]
   onBack?: () => void
+  onDeleteDocument?: (id: string) => void
+  onUploadDocument?: (input: UploadInput) => void
 }
 
-export function DocumentLibrary({ onBack }: Props) {
-  const [documents, setDocuments] = useState<Document[]>(SAMPLE_DOCUMENTS)
+export function DocumentLibrary({
+  documents,
+  onBack,
+  onDeleteDocument,
+  onUploadDocument,
+}: Props) {
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<Document | null>(null)
 
@@ -31,21 +37,12 @@ export function DocumentLibrary({ onBack }: Props) {
   )
 
   function handleUpload(input: UploadInput) {
-    setDocuments(prev => [
-      {
-        id: crypto.randomUUID(),
-        name: input.name,
-        kind: input.kind,
-        fileName: input.fileName,
-        sizeBytes: input.sizeBytes,
-        uploadedAt: new Date().toISOString(),
-      },
-      ...prev,
-    ])
+    onUploadDocument?.(input)
   }
 
   function handleDelete(id: string) {
-    setDocuments(prev => prev.filter(d => d.id !== id))
+    onDeleteDocument?.(id)
+    setSelected(current => current?.id === id ? null : current)
   }
 
   return (

@@ -19,9 +19,10 @@ interface Props {
   onClick?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  documentCount?: number
 }
 
-export function ApplicationCard({ application, onClick, onEdit, onDelete }: Props) {
+export function ApplicationCard({ application, onClick, onEdit, onDelete, documentCount = 0 }: Props) {
   const s = STATUS_STYLES[application.status]
 
   return (
@@ -76,6 +77,12 @@ export function ApplicationCard({ application, onClick, onEdit, onDelete }: Prop
       {application.deadline && (
         <p className="text-xs text-gray-400 mt-1.5">{formatDate(application.deadline)}</p>
       )}
+
+      <div className="mt-2 border-t border-gray-100 pt-2">
+        <span className="text-xs text-gray-500">
+          Documents: {documentCount}
+        </span>
+      </div>
     </div>
   )
 }
