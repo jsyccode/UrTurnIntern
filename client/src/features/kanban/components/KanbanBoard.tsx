@@ -11,7 +11,6 @@ import type { Application, ApplicationStatus, Platform } from '@/features/applic
 import type {
   ApplicationDocument,
   Document,
-  DocumentKind,
   LinkedApplicationDocument,
   UploadedApplicationDocument,
 } from '@/features/documents/types'
@@ -28,13 +27,6 @@ import { useApplications } from '@/features/applications/hooks/useApplications'
 
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
-const DOCUMENT_KIND_OPTIONS: { value: DocumentKind; label: string }[] = [
-  { value: 'resume', label: 'Resumes' },
-  { value: 'cover_letter', label: 'CV / Cover Letters' },
-  { value: 'transcript', label: 'Transcripts' },
-  { value: 'certificate', label: 'Certificates' },
-  { value: 'other', label: 'Other' },
-]
 
 function formatDisplayDate(date: string) {
   return date.slice(0, 10)
@@ -394,10 +386,6 @@ function DocumentUploadSection({
 }) {
   const [previewDocument, setPreviewDocument] = useState<UploadedApplicationDocument | null>(null)
   const [showLibraryPicker, setShowLibraryPicker] = useState(false)
-  const [selectedLibraryKind, setSelectedLibraryKind] = useState<DocumentKind | null>(null)
-  const filteredLibraryDocuments = selectedLibraryKind
-    ? libraryDocuments.filter(document => document.kind === selectedLibraryKind)
-    : []
 
   function handleFiles(files: FileList | null) {
     if (files && files.length > 0) {
@@ -443,7 +431,6 @@ function DocumentUploadSection({
           type="button"
           onClick={() => {
             setShowLibraryPicker(current => !current)
-            setSelectedLibraryKind(null)
           }}
           className="rounded-lg border border-gray-200 px-3 py-4 text-center text-xs text-gray-600 hover:border-gray-300 hover:bg-gray-50"
         >
@@ -463,59 +450,28 @@ function DocumentUploadSection({
                 Upload there
               </button>
             </div>
-          ) : !selectedLibraryKind ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-              {DOCUMENT_KIND_OPTIONS.map(option => {
-                const count = libraryDocuments.filter(document => document.kind === option.value).length
+          ) : (
+            <div className="space-y-1 max-h-36 overflow-y-auto">
+              {libraryDocuments.map(document => {
+                const alreadyLinked = documents.some(item => (
+                  item.source === 'library' && item.libraryDocumentId === document.id
+                ))
 
                 return (
                   <button
-                    key={option.value}
+                    key={document.id}
                     type="button"
-                    onClick={() => setSelectedLibraryKind(option.value)}
-                    className="rounded-md px-2 py-2 text-left text-xs hover:bg-white"
+                    onClick={() => onLinkLibraryDocument(document)}
+                    disabled={alreadyLinked}
+                    className="w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-white disabled:cursor-default disabled:text-gray-400"
                   >
-                    <span className="block font-medium text-gray-700">{option.label}</span>
-                    <span className="block text-gray-400">{count} available</span>
+                    <span className="block font-medium text-gray-700">{document.name}</span>
+                    <span className="block text-gray-400">
+                      {alreadyLinked ? 'Already attached' : document.fileName}
+                    </span>
                   </button>
                 )
               })}
-            </div>
-          ) : (
-            <div>
-              <button
-                type="button"
-                onClick={() => setSelectedLibraryKind(null)}
-                className="mb-2 text-xs text-gray-500 hover:text-gray-900"
-              >
-                Back to categories
-              </button>
-              {filteredLibraryDocuments.length === 0 ? (
-                <p className="text-xs text-gray-500">No documents in this category yet.</p>
-              ) : (
-                <div className="space-y-1 max-h-36 overflow-y-auto">
-                  {filteredLibraryDocuments.map(document => {
-                    const alreadyLinked = documents.some(item => (
-                      item.source === 'library' && item.libraryDocumentId === document.id
-                    ))
-
-                    return (
-                      <button
-                        key={document.id}
-                        type="button"
-                        onClick={() => onLinkLibraryDocument(document)}
-                        disabled={alreadyLinked}
-                        className="w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-white disabled:cursor-default disabled:text-gray-400"
-                      >
-                        <span className="block font-medium text-gray-700">{document.name}</span>
-                        <span className="block text-gray-400">
-                          {alreadyLinked ? 'Already attached' : document.fileName}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
             </div>
           )}
         </div>

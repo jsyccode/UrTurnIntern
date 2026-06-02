@@ -118,7 +118,7 @@ file_size_limit = "50MiB"
 # allowed_mime_types = ["image/png", "image/jpeg"]
 # objects_path = "./images"
 
-# Private bucket for user documents (resumes, cover letters, transcripts, certificates).
+# Private bucket for user resume files.
 # Files are access-controlled; the documents table references them via storage_path.
 [storage.buckets.documents]
 public = false

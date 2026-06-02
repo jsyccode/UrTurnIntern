@@ -1,12 +1,6 @@
-import type { Document, DocumentKind } from '../types'
+import type { Document } from '../types'
 
-const KIND_STYLES: Record<DocumentKind, { bg: string; color: string; label: string }> = {
-  resume:       { bg: '#E1F5EE', color: '#085041', label: 'Resume' },
-  cover_letter: { bg: '#E6F1FB', color: '#0C447C', label: 'Cover Letter' },
-  transcript:   { bg: '#EEEDFE', color: '#3C3489', label: 'Transcript' },
-  certificate:  { bg: '#FAEEDA', color: '#633806', label: 'Certificate' },
-  other:        { bg: '#F1F1F1', color: '#475569', label: 'Other' },
-}
+const RESUME_STYLE = { bg: '#E1F5EE', color: '#085041', label: 'Resume' }
 
 function formatDate(dateStr: string) {
   const date = new Date(dateStr)
@@ -26,15 +20,13 @@ interface Props {
 }
 
 export function DocumentCard({ document, onView, onDelete }: Props) {
-  const k = KIND_STYLES[document.kind]
-
   return (
     <div className="bg-white rounded-xl border border-gray-100 p-4 flex flex-col gap-3 hover:border-gray-300 transition-colors">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
           <div
             className="w-9 h-9 rounded-lg flex items-center justify-center text-base flex-shrink-0"
-            style={{ background: k.bg, color: k.color }}
+            style={{ background: RESUME_STYLE.bg, color: RESUME_STYLE.color }}
             aria-hidden
           >
             📄
@@ -46,9 +38,9 @@ export function DocumentCard({ document, onView, onDelete }: Props) {
         </div>
         <span
           className="text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0"
-          style={{ background: k.bg, color: k.color }}
+          style={{ background: RESUME_STYLE.bg, color: RESUME_STYLE.color }}
         >
-          {k.label}
+          {RESUME_STYLE.label}
         </span>
       </div>
 

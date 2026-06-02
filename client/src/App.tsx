@@ -75,7 +75,6 @@ export default function App() {
             {
                 id: crypto.randomUUID(),
                 name: input.name,
-                kind: input.kind,
                 fileName: input.fileName,
                 sizeBytes: input.sizeBytes,
                 uploadedAt: new Date().toISOString(),

@@ -1,13 +1,5 @@
 import { Button } from '@/components/ui/button'
-import type { Document, DocumentKind } from '../types'
-
-const KIND_LABELS: Record<DocumentKind, string> = {
-  resume: 'Resume',
-  cover_letter: 'Cover Letter',
-  transcript: 'Transcript',
-  certificate: 'Certificate',
-  other: 'Other',
-}
+import type { Document } from '../types'
 
 function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -40,7 +32,7 @@ export function DocumentDetailsModal({ document, onClose }: Props) {
         <dl className="text-sm divide-y divide-gray-100">
           <div className="flex justify-between py-2">
             <dt className="text-gray-500">Type</dt>
-            <dd className="text-gray-900">{KIND_LABELS[document.kind]}</dd>
+            <dd className="text-gray-900">Resume</dd>
           </div>
           <div className="flex justify-between py-2">
             <dt className="text-gray-500">Size</dt>
