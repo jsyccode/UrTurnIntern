@@ -6,9 +6,11 @@ import { LoginPage } from '@/features/auth/components/LoginPage'
 import { SignUpPage } from '@/features/auth/components/SignUpPage'
 import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
 import { DocumentLibrary } from '@/features/documents/components/DocumentLibrary'
+import { AnalyticsDashboard } from '@/features/analytics/components/AnalyticsDashboard'
 import { SAMPLE_DOCUMENTS } from '@/features/documents/sampleDocuments'
 import type { ApplicationDocument, Document } from '@/features/documents/types'
 import type { UploadInput } from '@/features/documents/components/UploadDropzone'
+import type { Application } from '@/features/applications/types'
 
 // App-level component: wires client-side Supabase session state to the UI.
 // Responsibilities:
@@ -20,7 +22,7 @@ import type { UploadInput } from '@/features/documents/components/UploadDropzone
 //   `accessToken` down so child components can call the server API.
 
 type AuthView = 'login' | 'signup'
-type MainView = 'board' | 'documents'
+type MainView = 'board' | 'documents' | 'analytics'
 
 export default function App() {
     // `session` holds the Supabase session object returned by the client SDK.
@@ -33,6 +35,7 @@ export default function App() {
     const [view, setView] = useState<AuthView>('login')
     // Local UI state to switch between the board and documents views.
     const [mainView, setMainView] = useState<MainView>('board')
+    const [analyticsApplications, setAnalyticsApplications] = useState<Application[]>([])
     const [documents, setDocuments] = useState<Document[]>(SAMPLE_DOCUMENTS)
     const [documentsByApplication, setDocumentsByApplication] = useState<Record<string, ApplicationDocument[]>>({})
 
@@ -141,6 +144,19 @@ export default function App() {
         )
     }
 
+    if (mainView === 'analytics') {
+        return (
+            <AnalyticsDashboard
+                applications={analyticsApplications}
+                userEmail={session.user.email ?? ''}
+                onBack={() => setMainView('board')}
+                onOpenBoard={() => setMainView('board')}
+                onOpenDocuments={() => setMainView('documents')}
+                onLogout={handleLogout}
+            />
+        )
+    }
+
     // Authenticated: render the protected application and pass down the
     // `accessToken` extracted from the session. Child components use the
     // token to authenticate server API requests (sent in Authorization header).
@@ -150,6 +166,10 @@ export default function App() {
             userEmail={session.user.email ?? ''}
             onLogout={handleLogout}
             onOpenDocuments={() => setMainView('documents')}
+            onOpenAnalytics={(applications) => {
+                setAnalyticsApplications(applications)
+                setMainView('analytics')
+            }}
             libraryDocuments={documents}
             documentsByApplication={documentsByApplication}
             onDocumentsByApplicationChange={setDocumentsByApplication}

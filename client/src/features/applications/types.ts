@@ -23,6 +23,9 @@ export interface Application {
   deadline?: string
   url?: string
   resumeVersion?: string
+  roleCategory?: string
+  industry?: string
+  location?: string
   notes?: string
   createdAt: string
 }

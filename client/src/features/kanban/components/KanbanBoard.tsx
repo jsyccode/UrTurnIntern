@@ -35,7 +35,6 @@ const DOCUMENT_KIND_OPTIONS: { value: DocumentKind; label: string }[] = [
   { value: 'certificate', label: 'Certificates' },
   { value: 'other', label: 'Other' },
 ]
-
 function formatDisplayDate(date: string) {
   return date.slice(0, 10)
 }
@@ -45,6 +44,7 @@ interface Props {
   userEmail: string
   onLogout: () => void | Promise<void>
   onOpenDocuments?: () => void
+  onOpenAnalytics?: (applications: Application[]) => void
   libraryDocuments?: Document[]
   documentsByApplication: Record<string, ApplicationDocument[]>
   onDocumentsByApplicationChange: Dispatch<SetStateAction<Record<string, ApplicationDocument[]>>>
@@ -55,6 +55,7 @@ export function KanbanBoard({
   userEmail,
   onLogout,
   onOpenDocuments,
+  onOpenAnalytics,
   libraryDocuments = [],
   documentsByApplication,
   onDocumentsByApplicationChange,
@@ -193,6 +194,12 @@ export function KanbanBoard({
         <div className="flex items-center gap-3">
           {/* Show the current user's email for quick context. */}
           <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
+          <button
+            onClick={() => onOpenAnalytics?.(applications)}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Analytics
+          </button>
           <button
             onClick={() => onOpenDocuments?.()}
             className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
@@ -335,7 +342,6 @@ export function KanbanBoard({
       {error && (
         <div className="px-5 py-2 text-xs text-red-600">{error}</div>
       )}
-
       {/* Board */}
       <div className="p-4 overflow-x-auto">
         <DndContext

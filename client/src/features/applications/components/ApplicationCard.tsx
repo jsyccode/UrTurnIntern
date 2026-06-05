@@ -36,30 +36,36 @@ export function ApplicationCard({ application, onClick, onEdit, onDelete, docume
           <p className="text-sm font-medium text-gray-900 mb-0.5 truncate">{application.company}</p>
           <p className="text-xs text-gray-500 mb-2 truncate">{application.role}</p>
         </div>
-        <div className="flex gap-1 flex-shrink-0">
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation()
-              onEdit?.()
-            }}
-            className="text-[11px] text-gray-500 hover:text-gray-900"
-            aria-label={`Edit ${application.company} application`}
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation()
-              onDelete?.()
-            }}
-            className="text-[11px] text-red-500 hover:text-red-700"
-            aria-label={`Delete ${application.company} application`}
-          >
-            Delete
-          </button>
-        </div>
+        {(onEdit || onDelete) && (
+          <div className="flex gap-1 flex-shrink-0">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onEdit()
+                }}
+                className="text-[11px] text-gray-500 hover:text-gray-900"
+                aria-label={`Edit ${application.company} application`}
+              >
+                Edit
+              </button>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onDelete()
+                }}
+                className="text-[11px] text-red-500 hover:text-red-700"
+                aria-label={`Delete ${application.company} application`}
+              >
+                Delete
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex items-center justify-between gap-1">
