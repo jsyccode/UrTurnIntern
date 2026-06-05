@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import {
   DndContext,
   PointerSensor,
@@ -72,6 +72,17 @@ export function KanbanBoard({
   const [editingApp, setEditingApp] = useState<Application | null>(null)
   const [selectedApp, setSelectedApp] = useState<Application | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!addPrefill) return
+
+    const url = new URL(window.location.href)
+    const prefillParams = ['company', 'role', 'platform', 'url', 'jobDescription', 'notes']
+    prefillParams.forEach(param => {
+      url.searchParams.delete(param)
+    })
+    window.history.replaceState({}, '', url)
+  }, [addPrefill])
 
   // Called by the AddApplicationForm. Delegates to the hook's `create`.
   // Error handling here is purely for UX; the hook throws on auth missing.
