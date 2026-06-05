@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useState } from 'react'
 import {
   DndContext,
   PointerSensor,
@@ -8,13 +8,6 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import type { Application, ApplicationStatus, Platform } from '@/features/applications/types'
-import type {
-  ApplicationDocument,
-  Document,
-  DocumentKind,
-  LinkedApplicationDocument,
-  UploadedApplicationDocument,
-} from '@/features/documents/types'
 import { KanbanColumn } from './KanbanColumn'
 import { AddApplicationForm, type AddApplicationSubmit } from '@/features/applications/components/AddApplicationForm'
 import { useApplications } from '@/features/applications/hooks/useApplications'
@@ -32,13 +25,6 @@ import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
-const DOCUMENT_KIND_OPTIONS: { value: DocumentKind; label: string }[] = [
-  { value: 'resume', label: 'Resumes' },
-  { value: 'cover_letter', label: 'CV / Cover Letters' },
-  { value: 'transcript', label: 'Transcripts' },
-  { value: 'certificate', label: 'Certificates' },
-  { value: 'other', label: 'Other' },
-]
 
 function formatDisplayDate(date: string) {
   return date.slice(0, 10)
@@ -147,11 +133,6 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, o
     try {
       setSubmitError(null)
       await remove(app.id)
-      onDocumentsByApplicationChange(current => {
-        const next = { ...current }
-        delete next[app.id]
-        return next
-      })
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to delete')
     }
@@ -392,7 +373,6 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, o
                   setSubmitError(null)
                   void handleDelete(app)
                 }}
-                getDocumentCount={getApplicationDocumentCount}
               />
             ))}
           </div>
