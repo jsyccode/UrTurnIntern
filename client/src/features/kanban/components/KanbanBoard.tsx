@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useState } from 'react'
 import {
   DndContext,
   PointerSensor,
@@ -8,16 +8,13 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import type { Application, ApplicationStatus, Platform } from '@/features/applications/types'
-import type {
-  ApplicationDocument,
-  Document,
-  DocumentKind,
-  LinkedApplicationDocument,
-  UploadedApplicationDocument,
-} from '@/features/documents/types'
 import { KanbanColumn } from './KanbanColumn'
-import { AddApplicationForm } from '@/features/applications/components/AddApplicationForm'
+import { AddApplicationForm, type AddApplicationSubmit } from '@/features/applications/components/AddApplicationForm'
 import { useApplications } from '@/features/applications/hooks/useApplications'
+import { ApplicationJobContextTab } from '@/features/applications/components/ApplicationJobContextTab'
+import { ApplicationDocumentsSection } from '@/features/applications/components/ApplicationDocumentsSection'
+import { uploadDocuments } from '@/features/applications/hooks/useDocuments'
+import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -28,13 +25,6 @@ import { useApplications } from '@/features/applications/hooks/useApplications'
 
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
-const DOCUMENT_KIND_OPTIONS: { value: DocumentKind; label: string }[] = [
-  { value: 'resume', label: 'Resumes' },
-  { value: 'cover_letter', label: 'CV / Cover Letters' },
-  { value: 'transcript', label: 'Transcripts' },
-  { value: 'certificate', label: 'Certificates' },
-  { value: 'other', label: 'Other' },
-]
 
 function formatDisplayDate(date: string) {
   return date.slice(0, 10)
@@ -44,21 +34,11 @@ interface Props {
   accessToken: string
   userEmail: string
   onLogout: () => void | Promise<void>
-  onOpenDocuments?: () => void
-  libraryDocuments?: Document[]
-  documentsByApplication: Record<string, ApplicationDocument[]>
-  onDocumentsByApplicationChange: Dispatch<SetStateAction<Record<string, ApplicationDocument[]>>>
+  onOpenResumes?: () => void
+  onOpenAIBuilder?: () => void
 }
 
-export function KanbanBoard({
-  accessToken,
-  userEmail,
-  onLogout,
-  onOpenDocuments,
-  libraryDocuments = [],
-  documentsByApplication,
-  onDocumentsByApplicationChange,
-}: Props) {
+export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, onOpenAIBuilder }: Props) {
   const { applications, loading, error, create, update, remove } = useApplications(accessToken)
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -72,15 +52,62 @@ export function KanbanBoard({
   const [editingApp, setEditingApp] = useState<Application | null>(null)
   const [selectedApp, setSelectedApp] = useState<Application | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [detailsTab, setDetailsTab] = useState<'overview' | 'jobContext'>('overview')
+  // Applications whose JD is being analyzed in the background (post-create). When
+  // one finishes we bump `jobContextReloadKey` so an open Job Context tab refetches.
+  const [analyzingAppIds, setAnalyzingAppIds] = useState<string[]>([])
+  const [jobContextReloadKey, setJobContextReloadKey] = useState(0)
 
-  // Called by the AddApplicationForm. Delegates to the hook's `create`.
-  // Error handling here is purely for UX; the hook throws on auth missing.
-  async function handleAdd(data: Omit<Application, 'id' | 'createdAt'>) {
+  // Called by the AddApplicationForm. Creates the application first (so it is
+  // never lost), then runs the optional post-create steps — uploading any
+  // dropped documents and analyzing a pasted job description. Those steps are
+  // non-blocking: if either fails, the application still exists and the user can
+  // retry from the detail panel.
+  async function handleAdd(data: AddApplicationSubmit) {
     try {
       setSubmitError(null)
-      await create(data)
+      const { documents, jobDescription, ...appFields } = data
+      const newApp = await create(appFields)
+
+      if (documents && documents.length > 0) {
+        try {
+          await uploadDocuments(newApp.id, documents, accessToken)
+        } catch (err) {
+          setSubmitError(
+            `Application saved, but document upload failed: ${
+              err instanceof Error ? err.message : 'unknown error'
+            }`
+          )
+        }
+      }
+
+      // Close the form right away — the JD analysis is a slow AI call, so it runs
+      // in the BACKGROUND. The Job Context fills in when it's done; the user can
+      // keep working and open it whenever.
       setShowForm(false)
       setAddPrefill(undefined)
+
+      if (jobDescription && jobDescription.trim().length >= 50) {
+        const jd = jobDescription
+        setAnalyzingAppIds((prev) => [...prev, newApp.id])
+        void analyzeJobContext(
+          newApp.id,
+          { sourceUrl: newApp.url || null, pastedJobDescription: jd },
+          accessToken
+        )
+          .catch((err) => {
+            setSubmitError(
+              `Job analysis failed for ${newApp.company}: ${
+                err instanceof Error ? err.message : 'unknown error'
+              }`
+            )
+          })
+          .finally(() => {
+            setAnalyzingAppIds((prev) => prev.filter((id) => id !== newApp.id))
+            // Bump so an open Job Context tab refetches the freshly-saved analysis.
+            setJobContextReloadKey((k) => k + 1)
+          })
+      }
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to create')
     }
@@ -106,11 +133,6 @@ export function KanbanBoard({
     try {
       setSubmitError(null)
       await remove(app.id)
-      onDocumentsByApplicationChange(current => {
-        const next = { ...current }
-        delete next[app.id]
-        return next
-      })
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to delete')
     }
@@ -132,56 +154,6 @@ export function KanbanBoard({
     }
   }
 
-  function handleAddDocuments(app: Application, files: FileList) {
-    const newDocuments = Array.from(files).map((file, index) => ({
-      id: `${app.id}-${Date.now()}-${index}-${file.name}`,
-      name: file.name,
-      source: 'upload' as const,
-      type: file.type,
-      url: URL.createObjectURL(file),
-    }))
-
-    onDocumentsByApplicationChange(current => ({
-      ...current,
-      [app.id]: [...(current[app.id] ?? []), ...newDocuments],
-    }))
-  }
-
-  function handleLinkLibraryDocument(app: Application, document: Document) {
-    const linkedDocument: LinkedApplicationDocument = {
-      id: `${app.id}-library-${document.id}`,
-      name: document.name,
-      source: 'library',
-      fileName: document.fileName,
-      libraryDocumentId: document.id,
-    }
-
-    onDocumentsByApplicationChange(current => {
-      const existing = current[app.id] ?? []
-      if (existing.some(item => item.source === 'library' && item.libraryDocumentId === document.id)) {
-        return current
-      }
-
-      return {
-        ...current,
-        [app.id]: [...existing, linkedDocument],
-      }
-    })
-  }
-
-  function handleRemoveDocument(app: Application, documentId: string) {
-    onDocumentsByApplicationChange(current => ({
-      ...current,
-      [app.id]: (current[app.id] ?? []).filter(document => document.id !== documentId),
-    }))
-  }
-
-  function getApplicationDocumentCount(appId: string) {
-    return documentsByApplication[appId]?.length ?? 0
-  }
-
-  const selectedDocuments = selectedApp ? documentsByApplication[selectedApp.id] ?? [] : []
-
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Topbar */}
@@ -194,10 +166,16 @@ export function KanbanBoard({
           {/* Show the current user's email for quick context. */}
           <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
           <button
-            onClick={() => onOpenDocuments?.()}
+            onClick={() => onOpenResumes?.()}
             className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
           >
-            Documents
+            Resumes
+          </button>
+          <button
+            onClick={() => onOpenAIBuilder?.()}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            AI Builder
           </button>
           <button
             onClick={() => {
@@ -225,6 +203,7 @@ export function KanbanBoard({
             <AddApplicationForm
               key={addPrefill ? 'prefilled' : 'blank'}
               prefill={addPrefill}
+              enableJobAndDocuments
               onSubmit={handleAdd}
               onCancel={() => {
                 setShowForm(false)
@@ -262,67 +241,91 @@ export function KanbanBoard({
 
       {selectedApp && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
-          <div className="bg-white border border-gray-100 rounded-2xl p-5 max-w-md w-full">
-            <div className="flex items-start justify-between gap-4 mb-4">
-              <div>
-                <h2 className="text-base font-semibold">{selectedApp.company}</h2>
-                <p className="text-sm text-gray-500">{selectedApp.role}</p>
+          <div className="bg-white border border-gray-100 rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col">
+            <div className="p-5 pb-0 flex-shrink-0">
+              <div className="flex items-start justify-between gap-4 mb-3">
+                <div>
+                  <h2 className="text-base font-semibold">{selectedApp.company}</h2>
+                  <p className="text-sm text-gray-500">{selectedApp.role}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setSelectedApp(null); setDetailsTab('overview') }}
+                  className="text-xs text-gray-500 hover:text-gray-900"
+                >
+                  Close
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedApp(null)}
-                className="text-xs text-gray-500 hover:text-gray-900"
-              >
-                Close
-              </button>
+
+              <div className="flex gap-4 border-b border-gray-100">
+                <button
+                  onClick={() => setDetailsTab('overview')}
+                  className={`pb-2 text-sm ${detailsTab === 'overview' ? 'border-b-2 border-blue-600 font-medium' : 'text-gray-500'}`}
+                >
+                  Overview
+                </button>
+                <button
+                  onClick={() => setDetailsTab('jobContext')}
+                  className={`pb-2 text-sm ${detailsTab === 'jobContext' ? 'border-b-2 border-blue-600 font-medium' : 'text-gray-500'}`}
+                >
+                  Job Context
+                </button>
+              </div>
             </div>
 
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between gap-3">
-                <span className="text-xs font-medium text-gray-500">Status</span>
-                <span className="text-right text-gray-800">{selectedApp.status}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-xs font-medium text-gray-500">Platform</span>
-                <span className="text-right text-gray-800">{selectedApp.platform}</span>
-              </div>
-              {selectedApp.deadline && (
+            <div className="p-5 pt-4 overflow-y-auto">
+            {detailsTab === 'overview' ? (
+              <div className="space-y-2 text-sm">
                 <div className="flex justify-between gap-3">
-                  <span className="text-xs font-medium text-gray-500">Deadline</span>
-                  <span className="text-right text-gray-800">
-                    {formatDisplayDate(selectedApp.deadline)}
-                  </span>
+                  <span className="text-xs font-medium text-gray-500">Status</span>
+                  <span className="text-right text-gray-800">{selectedApp.status}</span>
                 </div>
-              )}
-              {selectedApp.url && (
                 <div className="flex justify-between gap-3">
-                  <span className="text-xs font-medium text-gray-500">Listing</span>
-                  <span className="text-right text-gray-800">
-                    <a
-                      href={selectedApp.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-blue-600 hover:underline break-all"
-                    >
-                      {selectedApp.url}
-                    </a>
-                  </span>
+                  <span className="text-xs font-medium text-gray-500">Platform</span>
+                  <span className="text-right text-gray-800">{selectedApp.platform}</span>
                 </div>
-              )}
-              {selectedApp.notes && (
-                <div>
-                  <p className="text-xs font-medium text-gray-500 mb-1">Notes</p>
-                  <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.notes}</p>
-                </div>
-              )}
-              <DocumentUploadSection
-                documents={selectedDocuments}
-                libraryDocuments={libraryDocuments}
-                onAddDocuments={(files) => handleAddDocuments(selectedApp, files)}
-                onLinkLibraryDocument={(document) => handleLinkLibraryDocument(selectedApp, document)}
-                onRemoveDocument={(documentId) => handleRemoveDocument(selectedApp, documentId)}
-                onOpenDocuments={onOpenDocuments}
+                {selectedApp.deadline && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-xs font-medium text-gray-500">Deadline</span>
+                    <span className="text-right text-gray-800">
+                      {formatDisplayDate(selectedApp.deadline)}
+                    </span>
+                  </div>
+                )}
+                {selectedApp.url && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-xs font-medium text-gray-500">Listing</span>
+                    <span className="text-right text-gray-800">
+                      <a
+                        href={selectedApp.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-blue-600 hover:underline break-all"
+                      >
+                        {selectedApp.url}
+                      </a>
+                    </span>
+                  </div>
+                )}
+                {selectedApp.notes && (
+                  <div>
+                    <p className="text-xs font-medium text-gray-500 mb-1">Notes</p>
+                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.notes}</p>
+                  </div>
+                )}
+                <ApplicationDocumentsSection
+                  applicationId={selectedApp.id}
+                  accessToken={accessToken}
+                />
+              </div>
+            ) : (
+              <ApplicationJobContextTab
+                applicationId={selectedApp.id}
+                accessToken={accessToken}
+                pendingAnalysis={analyzingAppIds.includes(selectedApp.id)}
+                reloadKey={jobContextReloadKey}
               />
+            )}
             </div>
           </div>
         </div>
@@ -334,6 +337,17 @@ export function KanbanBoard({
       )}
       {error && (
         <div className="px-5 py-2 text-xs text-red-600">{error}</div>
+      )}
+      {/* Surfaces post-create partial failures (the form has already closed). */}
+      {submitError && !showForm && !editingApp && (
+        <div className="px-5 py-2 text-xs text-red-600">{submitError}</div>
+      )}
+      {/* Background JD analysis indicator (non-blocking). */}
+      {analyzingAppIds.length > 0 && (
+        <div className="px-5 py-2 text-xs text-blue-600 flex items-center gap-2">
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
+          Analyzing job description in the background — it'll appear under Job Context when ready.
+        </div>
       )}
 
       {/* Board */}
@@ -359,7 +373,6 @@ export function KanbanBoard({
                   setSubmitError(null)
                   void handleDelete(app)
                 }}
-                getDocumentCount={getApplicationDocumentCount}
               />
             ))}
           </div>
@@ -375,211 +388,6 @@ function isPlatform(value: string | null | undefined): value is Platform {
 
 function isStatus(value: unknown): value is ApplicationStatus {
   return STATUSES.includes(value as ApplicationStatus)
-}
-
-function DocumentUploadSection({
-  documents,
-  libraryDocuments,
-  onAddDocuments,
-  onLinkLibraryDocument,
-  onRemoveDocument,
-  onOpenDocuments,
-}: {
-  documents: ApplicationDocument[]
-  libraryDocuments: Document[]
-  onAddDocuments: (files: FileList) => void
-  onLinkLibraryDocument: (document: Document) => void
-  onRemoveDocument: (documentId: string) => void
-  onOpenDocuments?: () => void
-}) {
-  const [previewDocument, setPreviewDocument] = useState<UploadedApplicationDocument | null>(null)
-  const [showLibraryPicker, setShowLibraryPicker] = useState(false)
-  const [selectedLibraryKind, setSelectedLibraryKind] = useState<DocumentKind | null>(null)
-  const filteredLibraryDocuments = selectedLibraryKind
-    ? libraryDocuments.filter(document => document.kind === selectedLibraryKind)
-    : []
-
-  function handleFiles(files: FileList | null) {
-    if (files && files.length > 0) {
-      onAddDocuments(files)
-    }
-  }
-
-  return (
-    <div className="pt-2">
-      <div className="flex items-center justify-between gap-3 mb-2">
-        <p className="text-xs font-medium text-gray-500">Documents</p>
-        <button
-          type="button"
-          onClick={onOpenDocuments}
-          className="text-xs text-emerald-700 hover:text-emerald-900"
-        >
-          Open Documents tab
-        </button>
-      </div>
-      <input
-        id="selected-application-documents"
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(event) => {
-          handleFiles(event.target.files)
-          event.target.value = ''
-        }}
-      />
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <label
-          htmlFor="selected-application-documents"
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => {
-            event.preventDefault()
-            handleFiles(event.dataTransfer.files)
-          }}
-          className="block rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-500 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
-        >
-          Upload from computer
-        </label>
-        <button
-          type="button"
-          onClick={() => {
-            setShowLibraryPicker(current => !current)
-            setSelectedLibraryKind(null)
-          }}
-          className="rounded-lg border border-gray-200 px-3 py-4 text-center text-xs text-gray-600 hover:border-gray-300 hover:bg-gray-50"
-        >
-          Attach from Documents
-        </button>
-      </div>
-      {showLibraryPicker && (
-        <div className="mt-2 rounded-lg border border-gray-100 bg-gray-50 p-2">
-          {libraryDocuments.length === 0 ? (
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs text-gray-500">No documents in the Documents tab yet.</p>
-              <button
-                type="button"
-                onClick={onOpenDocuments}
-                className="text-xs text-emerald-700 hover:text-emerald-900 flex-shrink-0"
-              >
-                Upload there
-              </button>
-            </div>
-          ) : !selectedLibraryKind ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-              {DOCUMENT_KIND_OPTIONS.map(option => {
-                const count = libraryDocuments.filter(document => document.kind === option.value).length
-
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setSelectedLibraryKind(option.value)}
-                    className="rounded-md px-2 py-2 text-left text-xs hover:bg-white"
-                  >
-                    <span className="block font-medium text-gray-700">{option.label}</span>
-                    <span className="block text-gray-400">{count} available</span>
-                  </button>
-                )
-              })}
-            </div>
-          ) : (
-            <div>
-              <button
-                type="button"
-                onClick={() => setSelectedLibraryKind(null)}
-                className="mb-2 text-xs text-gray-500 hover:text-gray-900"
-              >
-                Back to categories
-              </button>
-              {filteredLibraryDocuments.length === 0 ? (
-                <p className="text-xs text-gray-500">No documents in this category yet.</p>
-              ) : (
-                <div className="space-y-1 max-h-36 overflow-y-auto">
-                  {filteredLibraryDocuments.map(document => {
-                    const alreadyLinked = documents.some(item => (
-                      item.source === 'library' && item.libraryDocumentId === document.id
-                    ))
-
-                    return (
-                      <button
-                        key={document.id}
-                        type="button"
-                        onClick={() => onLinkLibraryDocument(document)}
-                        disabled={alreadyLinked}
-                        className="w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-white disabled:cursor-default disabled:text-gray-400"
-                      >
-                        <span className="block font-medium text-gray-700">{document.name}</span>
-                        <span className="block text-gray-400">
-                          {alreadyLinked ? 'Already attached' : document.fileName}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-      {documents.length > 0 && (
-        <div className="mt-2 space-y-1">
-          {documents.map(document => (
-            <div key={document.id} className="flex items-center justify-between gap-2 rounded-md bg-gray-50 px-2 py-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (document.source === 'upload') {
-                    setPreviewDocument(document)
-                  } else {
-                    setPreviewDocument(null)
-                    onOpenDocuments?.()
-                  }
-                }}
-                className="min-w-0 text-left text-sm text-blue-600 hover:underline truncate"
-              >
-                {document.name}
-                <span className="ml-1 text-xs text-gray-400">
-                  {document.source === 'library' ? '(Documents tab)' : '(Uploaded)'}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onRemoveDocument(document.id)}
-                className="text-xs text-gray-400 hover:text-red-600 flex-shrink-0"
-              >
-                Remove
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {previewDocument && (
-        <div className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-2">
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <p className="text-xs font-medium text-gray-600 truncate">{previewDocument.name}</p>
-            <a
-              href={previewDocument.url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs text-blue-600 hover:underline flex-shrink-0"
-            >
-              Open file
-            </a>
-          </div>
-          {previewDocument.type.startsWith('image/') ? (
-            <img
-              src={previewDocument.url}
-              alt={previewDocument.name}
-              className="max-h-64 w-full rounded-md object-contain bg-white"
-            />
-          ) : (
-            <p className="text-xs text-gray-500">
-              Preview is only available for images. Use Open file to view this document.
-            </p>
-          )}
-        </div>
-      )}
-    </div>
-  )
 }
 
 function getInitialAddPrefill(): Partial<Application> | undefined {

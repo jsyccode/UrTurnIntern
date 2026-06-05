@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Application, ApplicationStatus, Platform } from '../types'
+import { DocumentUploadSection, type DocumentDisplayItem } from './DocumentUploadSection'
+import { JobDescriptionFields } from './JobDescriptionFields'
 
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
@@ -9,12 +11,22 @@ function toDateInputValue(value?: string) {
   return value?.slice(0, 10) ?? ''
 }
 
+// Submit payload: the application fields plus, when `enableJobAndDocuments` is on,
+// the files to upload and the JD to analyze once the application has been created.
+export type AddApplicationSubmit = Omit<Application, 'id' | 'createdAt'> & {
+  documents?: File[]
+  jobDescription?: string
+}
+
 interface Props {
-  onSubmit?: (data: Omit<Application, 'id' | 'createdAt'>) => void | Promise<void>
+  onSubmit?: (data: AddApplicationSubmit) => void | Promise<void>
   onCancel?: () => void
   prefill?: Partial<Application>
   title?: string
   submitLabel?: string
+  // When true, show the document drop zone + JD textarea (Add page only). The
+  // Edit usage leaves this off since the detail panel already covers both.
+  enableJobAndDocuments?: boolean
 }
 
 export function AddApplicationForm({
@@ -23,6 +35,7 @@ export function AddApplicationForm({
   prefill,
   title = 'Add application',
   submitLabel = 'Save application',
+  enableJobAndDocuments = false,
 }: Props) {
   const [company, setCompany]   = useState(prefill?.company ?? '')
   const [role, setRole]         = useState(prefill?.role ?? '')
@@ -32,6 +45,35 @@ export function AddApplicationForm({
   const [url, setUrl]           = useState(prefill?.url ?? '')
   const [notes, setNotes]       = useState(prefill?.notes ?? '')
   const [error, setError]       = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  // Files chosen before the application exists. Held locally with object-URL
+  // previews and uploaded by the parent once the application is created.
+  const [pendingDocs, setPendingDocs] = useState<{ id: string; file: File; url: string }[]>([])
+  const [jobDescription, setJobDescription] = useState('')
+
+  function handleAddFiles(files: FileList) {
+    const added = Array.from(files).map((file, i) => ({
+      id: `${Date.now()}-${i}-${file.name}`,
+      file,
+      url: URL.createObjectURL(file),
+    }))
+    setPendingDocs((prev) => [...prev, ...added])
+  }
+
+  function handleRemoveFile(id: string) {
+    setPendingDocs((prev) => {
+      const found = prev.find((d) => d.id === id)
+      if (found) URL.revokeObjectURL(found.url)
+      return prev.filter((d) => d.id !== id)
+    })
+  }
+
+  const docItems: DocumentDisplayItem[] = pendingDocs.map((d) => ({
+    id: d.id,
+    name: d.file.name,
+    type: d.file.type,
+    url: d.url,
+  }))
 
   async function handleSubmit() {
     if (!company.trim() || !role.trim()) {
@@ -39,19 +81,27 @@ export function AddApplicationForm({
       return
     }
     setError('')
-    await onSubmit?.({
-      company: company.trim(),
-      role: role.trim(),
-      platform,
-      status,
-      deadline,
-      url: url.trim(),
-      notes: notes.trim(),
-    })
+    setSubmitting(true)
+    try {
+      await onSubmit?.({
+        company: company.trim(),
+        role: role.trim(),
+        platform,
+        status,
+        deadline,
+        url: url.trim(),
+        notes: notes.trim(),
+        ...(enableJobAndDocuments
+          ? { documents: pendingDocs.map((d) => d.file), jobDescription: jobDescription.trim() }
+          : {}),
+      })
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 max-w-lg w-full">
+    <div className="bg-white border border-gray-100 rounded-2xl p-5 max-w-lg w-full max-h-[90vh] overflow-y-auto">
       <h2 className="text-base font-semibold mb-4">{title}</h2>
 
       <div className="grid grid-cols-2 gap-3 mb-3">
@@ -134,15 +184,45 @@ export function AddApplicationForm({
           rows={3}
           value={notes}
           onChange={e => setNotes(e.target.value)}
-          placeholder="Job description or anything worth noting..."
+          placeholder="Anything worth noting..."
         />
       </div>
+
+      {enableJobAndDocuments && (
+        <>
+          <div className="mb-4">
+            <label className="text-xs text-gray-500 mb-1 block">
+              Job description <span className="text-gray-400">(optional — for AI analysis)</span>
+            </label>
+            <JobDescriptionFields
+              jobDescription={jobDescription}
+              onJobDescriptionChange={setJobDescription}
+              showUrl={false}
+              rows={5}
+              disabled={submitting}
+            />
+            <p className="text-[11px] text-gray-400 mt-1">
+              Paste the full posting to auto-analyze it after saving. Uses the Listing URL above as the source.
+            </p>
+          </div>
+
+          <div className="mb-4">
+            <DocumentUploadSection
+              documents={docItems}
+              onAddDocuments={handleAddFiles}
+              onRemove={handleRemoveFile}
+            />
+          </div>
+        </>
+      )}
 
       {error && <p className="text-xs text-red-600 mb-3">{error}</p>}
 
       <div className="flex justify-between">
-        <Button variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button onClick={handleSubmit}>{submitLabel}</Button>
+        <Button variant="outline" onClick={onCancel} disabled={submitting}>Cancel</Button>
+        <Button onClick={handleSubmit} disabled={submitting}>
+          {submitting ? 'Saving…' : submitLabel}
+        </Button>
       </div>
     </div>
   )

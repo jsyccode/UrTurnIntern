@@ -4,6 +4,9 @@ import { ZodError } from "zod";
 import { env } from "./config/env.js";
 import { healthRouter } from "./modules/health/healthRoutes.js";
 import { applicationsRouter } from "./modules/applications/applicationRoutes.js";
+import { resumesRouter } from "./modules/resumes/resumeRoutes.js";
+import { jobContextsRouter } from "./modules/jobContexts/jobContextRoutes.js";
+import { documentsRouter } from "./modules/documents/documentRoutes.js";
 
 export const app = express();
 
@@ -12,6 +15,9 @@ app.use(express.json());
 
 app.use("/api/health", healthRouter);
 app.use("/api/applications", applicationsRouter);
+app.use("/api/resumes", resumesRouter);
+app.use("/api/job-contexts", jobContextsRouter);
+app.use("/api/documents", documentsRouter);
 
 app.use((req, res) => {
   res.status(404).json({ error: `Route not found: ${req.method} ${req.path}` });

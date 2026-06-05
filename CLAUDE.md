@@ -21,7 +21,7 @@ InternshipTracker/
 ├── client/               → React + Vite frontend
 ├── server/               → Express API
 ├── server/routes/        → Route definitions
-├── server/openaiService.js → OpenAI/AI integration logic
+├── server/src/modules/ai/ → Gemini/AI integration logic
 ├── supabase/             → Database migrations
 └── docs/                 → Project documentation (for detailed guides)
 ```
@@ -64,7 +64,7 @@ npm run start            # Run production build
 
 - **Never commit `.env`** — Add to `.gitignore` and document required variables
 - **Frontend env variables** must use `VITE_` prefix
-- **AI calls** must route through backend (`server/openaiService.js`), never direct client calls
+- **AI calls** must route through backend (`server/src/modules/ai/`), never direct client calls
 - **No force-push to main** — Use PRs for all changes
 - **TypeScript strict mode** — Always use explicit types
 - **Component naming** — PascalCase (e.g., `ApplicationCard.tsx`)
@@ -86,7 +86,7 @@ PORT=8000
 CORS_ORIGIN=http://localhost:3000
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
-OPENAI_API_KEY=
+GEMINI_API_KEY=
 ```
 
 ---
@@ -96,7 +96,7 @@ OPENAI_API_KEY=
 - **Monorepo structure**: Both client and server are independent npm packages
 - **Auth**: Supabase handles auth; client gets JWT token → server validates with service role key
 - **Database**: PostgreSQL with Row Level Security (RLS) for data isolation by user
-- **AI Integration**: All OpenAI calls go through `server/openaiService.js` with JWT auth from client
+- **AI Integration**: All Gemini calls go through `server/src/modules/ai/` with JWT auth from client
 
 ---
 

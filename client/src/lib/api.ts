@@ -51,3 +51,42 @@ export async function api<T>(path: string, options: ApiOptions): Promise<T> {
 
   return data as T
 }
+
+// Multipart upload helper for file endpoints. Unlike `api`, this sends a
+// `FormData` body and intentionally omits `Content-Type` so the browser sets
+// the multipart boundary itself. Files are appended under the `files` field,
+// matching the server's `upload.array("files")`.
+export async function apiUpload<T>(
+  path: string,
+  options: { files: File[]; accessToken: string }
+): Promise<T> {
+  const { files, accessToken } = options
+  const form = new FormData()
+  for (const file of files) {
+    form.append('files', file)
+  }
+
+  const response = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: form,
+  })
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    const message =
+      (data && typeof data === 'object' && 'error' in data
+        ? String((data as { error: unknown }).error)
+        : null) ?? `Request failed with status ${response.status}`
+    throw new Error(message)
+  }
+
+  return data as T
+}
