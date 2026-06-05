@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   DndContext,
   PointerSensor,
@@ -52,6 +52,17 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, o
   const [editingApp, setEditingApp] = useState<Application | null>(null)
   const [selectedApp, setSelectedApp] = useState<Application | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!addPrefill) return
+
+    const url = new URL(window.location.href)
+    const prefillParams = ['company', 'role', 'platform', 'url', 'jobDescription', 'notes']
+    prefillParams.forEach(param => {
+      url.searchParams.delete(param)
+    })
+    window.history.replaceState({}, '', url)
+  }, [addPrefill])
   const [detailsTab, setDetailsTab] = useState<'overview' | 'jobContext'>('overview')
   // Applications whose JD is being analyzed in the background (post-create). When
   // one finishes we bump `jobContextReloadKey` so an open Job Context tab refetches.

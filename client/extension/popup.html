@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Track Job</title>
+    <link rel="stylesheet" href="src/popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header>
+        <p class="eyebrow">InternshipTracker</p>
+        <h1>Track Job</h1>
+      </header>
+
+      <section id="status" class="status">Extracting...</section>
+
+      <dl class="fields">
+        <div class="field" data-field="company">
+          <dt>Company</dt>
+          <dd id="company">-</dd>
+        </div>
+        <div class="field" data-field="role">
+          <dt>Role</dt>
+          <dd id="role">-</dd>
+        </div>
+        <div class="field" data-field="platform">
+          <dt>Platform</dt>
+          <dd id="platform">-</dd>
+        </div>
+        <div class="field" data-field="url">
+          <dt>URL</dt>
+          <dd id="url">-</dd>
+        </div>
+        <div class="field" data-field="jobDescription">
+          <dt>Job description</dt>
+          <dd id="jobDescription">-</dd>
+        </div>
+      </dl>
+
+      <p id="error" class="error" hidden></p>
+
+      <button id="trackButton" type="button" disabled>Track Job</button>
+    </main>
+    <script src="dist/popup.js"></script>
+  </body>
+</html>
