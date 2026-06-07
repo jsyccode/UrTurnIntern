@@ -22,6 +22,10 @@ type ApplicationDto = {
   status: ApplicationStatus
   notes: string | null
   deadline: string | null
+  roleCategory: string | null
+  industry: string | null
+  analyticsConfidence: number | null
+  analyticsReason: string | null
   createdAt: string
   updatedAt: string
 }
@@ -37,6 +41,10 @@ function toApplication(dto: ApplicationDto): Application {
     url: dto.url ?? undefined,
     notes: dto.notes ?? undefined,
     deadline: dto.deadline ?? undefined,
+    roleCategory: dto.roleCategory ?? undefined,
+    industry: dto.industry ?? undefined,
+    analyticsConfidence: dto.analyticsConfidence ?? undefined,
+    analyticsReason: dto.analyticsReason ?? undefined,
     createdAt: dto.createdAt,
   }
 }
@@ -50,7 +58,7 @@ export function useApplications(accessToken: string | null) {
   // - Only runs if `accessToken` is present.
   // - The `api` helper will include the Authorization header.
   const refresh = useCallback(async () => {
-    if (!accessToken) return
+    if (!accessToken) return []
     setLoading(true)
     setError(null)
     try {
@@ -59,9 +67,12 @@ export function useApplications(accessToken: string | null) {
         { accessToken }
       )
       // Map server DTOs to the local model used by the UI.
-      setApplications(data.applications.map(toApplication))
+      const nextApplications = data.applications.map(toApplication)
+      setApplications(nextApplications)
+      return nextApplications
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load applications')
+      return []
     } finally {
       setLoading(false)
     }

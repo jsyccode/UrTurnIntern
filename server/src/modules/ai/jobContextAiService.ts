@@ -2,6 +2,8 @@ import { GoogleGenAI } from "@google/genai";
 import { env } from "../../config/env.js";
 import type { JobContext } from "../jobContexts/jobContextTypes.js";
 import { jobContextSchema } from "../jobContexts/jobContextSchema.js";
+import { parseAiJson } from "./aiJsonService.js";
+import { withAiRetry } from "./aiRetryService.js";
 
 // Lazily construct the client so the server boots even without a key configured.
 function getClient(): GoogleGenAI {
@@ -48,30 +50,35 @@ Return JSON with exactly these keys:
   "softSkillKeywords": [ /* same shape */ ],
   "resumeSignalsWanted": [{ "signal": string, "reason": string, "priority": "high"|"medium"|"low", "evidence": string }],
   "tailoringStrategy": { "summaryFocus": string[], "projectFocus": string[], "experienceFocus": string[], "skillsToEmphasise": string[], "skillsToAvoidOveremphasising": string[] },
+  "analyticsClassification": {
+    "roleCategory": string,
+    "industry": string,
+    "confidence": number,
+    "reason": string
+  },
   "confidence": number,
   "warnings": string[]
 }
-"confidence" is a number from 0 to 1.`;
+"analyticsClassification.roleCategory" should be a human-friendly role family for dashboard grouping, such as "Software Engineering", "Investment / Finance", "Client Advisory", "Consulting", "Data / Analytics", "Product", "Marketing", "Operations", "Design / UX", "Research", "Risk / Compliance", or "Other". 
+"analyticsClassification.industry" should be the employer or job industry, such as "Banking & Finance", "Technology", "Consulting", "Healthcare", "Retail", "Government", "Education", "Media", "Real Estate", "Energy", or "Other". 
+Use the company, role title, responsibilities, required skills, and business context together. Do not rely on a single keyword when the job text suggests a different industry. 
+Both "confidence" values are numbers from 0 to 1.`;
 
-  const response = await ai.models.generateContent({
-    model: env.GEMINI_MODEL,
-    contents: userPrompt,
-    config: {
-      systemInstruction: systemPrompt,
-      temperature: 0,
-      responseMimeType: "application/json",
-    },
+  const parsed = await withAiRetry(async () => {
+    const response = await ai.models.generateContent({
+      model: env.GEMINI_MODEL,
+      contents: userPrompt,
+      config: {
+        systemInstruction: systemPrompt,
+        temperature: 0,
+        responseMimeType: "application/json",
+      },
+    });
+
+    const content = response.text;
+    if (!content) throw new Error("Empty AI response");
+    return parseAiJson(content);
   });
-
-  const content = response.text;
-  if (!content) throw new Error("Empty AI response");
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new Error("AI did not return valid JSON");
-  }
 
   // Throws ZodError on shape mismatch → central handler maps to 400.
   return jobContextSchema.parse(parsed);

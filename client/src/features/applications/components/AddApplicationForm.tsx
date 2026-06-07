@@ -21,7 +21,7 @@ export type AddApplicationSubmit = Omit<Application, 'id' | 'createdAt'> & {
 interface Props {
   onSubmit?: (data: AddApplicationSubmit) => void | Promise<void>
   onCancel?: () => void
-  prefill?: Partial<Application>
+  prefill?: Partial<Application> & { jobDescription?: string }
   title?: string
   submitLabel?: string
   // When true, show the document drop zone + JD textarea (Add page only). The
@@ -49,7 +49,7 @@ export function AddApplicationForm({
   // Files chosen before the application exists. Held locally with object-URL
   // previews and uploaded by the parent once the application is created.
   const [pendingDocs, setPendingDocs] = useState<{ id: string; file: File; url: string }[]>([])
-  const [jobDescription, setJobDescription] = useState('')
+  const [jobDescription, setJobDescription] = useState(prefill?.jobDescription ?? '')
 
   function handleAddFiles(files: FileList) {
     const added = Array.from(files).map((file, i) => ({

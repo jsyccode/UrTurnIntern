@@ -5,21 +5,22 @@ import { supabase } from '@/lib/supabase'
 import { LoginPage } from '@/features/auth/components/LoginPage'
 import { SignUpPage } from '@/features/auth/components/SignUpPage'
 import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
+import { AnalyticsDashboard } from '@/features/analytics/components/AnalyticsDashboard'
 import { ResumeLibraryPage } from '@/features/resumes/components/ResumeLibraryPage'
 import { ResumeDetailPage } from '@/features/resumes/components/ResumeDetailPage'
 import { AIResumeBuilderPage } from '@/features/resumeBuilder/components/AIResumeBuilderPage'
+import type { Application } from '@/features/applications/types'
 
 type AuthView = 'login' | 'signup'
-// Documents view removed; Resumes + AI Resume Builder added.
-type MainView = 'board' | 'resumes' | 'resumeDetail' | 'aiResumeBuilder'
+type MainView = 'board' | 'analytics' | 'resumes' | 'resumeDetail' | 'aiResumeBuilder'
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [loadingSession, setLoadingSession] = useState(true)
   const [view, setView] = useState<AuthView>('login')
   const [mainView, setMainView] = useState<MainView>('board')
-  // The resume being viewed/edited or opened in the AI Builder (null = none).
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null)
+  const [analyticsApplications, setAnalyticsApplications] = useState<Application[]>([])
 
   useEffect(() => {
     let active = true
@@ -71,6 +72,19 @@ export default function App() {
     )
   }
 
+  if (mainView === 'analytics') {
+    return (
+      <AnalyticsDashboard
+        applications={analyticsApplications}
+        userEmail={session.user.email ?? ''}
+        onBack={() => setMainView('board')}
+        onOpenBoard={() => setMainView('board')}
+        onOpenResumes={() => setMainView('resumes')}
+        onLogout={handleLogout}
+      />
+    )
+  }
+
   if (mainView === 'resumes') {
     return (
       <ResumeLibraryPage
@@ -119,6 +133,10 @@ export default function App() {
       accessToken={session.access_token}
       userEmail={session.user.email ?? ''}
       onLogout={handleLogout}
+      onOpenAnalytics={(applications) => {
+        setAnalyticsApplications(applications)
+        setMainView('analytics')
+      }}
       onOpenResumes={() => setMainView('resumes')}
       onOpenAIBuilder={() => {
         setSelectedResumeId(null)

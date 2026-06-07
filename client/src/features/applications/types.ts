@@ -23,6 +23,11 @@ export interface Application {
   deadline?: string
   url?: string
   resumeVersion?: string
+  roleCategory?: string
+  industry?: string
+  analyticsConfidence?: number
+  analyticsReason?: string
+  location?: string
   notes?: string
   createdAt: string
 }

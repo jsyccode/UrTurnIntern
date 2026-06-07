@@ -9,6 +9,8 @@ import type {
   ResumeJson,
 } from "../resumes/resumeTypes.js";
 import { resumeJsonSchema } from "../resumes/resumeSchema.js";
+import { parseAiJson } from "./aiJsonService.js";
+import { withAiRetry } from "./aiRetryService.js";
 
 // Lazily construct the client so the server boots even without a key configured
 // (mirrors jobContextAiService.getClient).
@@ -163,26 +165,22 @@ export async function parseResumeWithAi(input: {
     contents.push({ text: `Resume text:\n"""\n${text}\n"""` });
   }
 
-  const response = await ai.models.generateContent({
-    model: env.GEMINI_MODEL,
-    // The SDK accepts an array of parts; cast keeps us off its verbose Part typings.
-    contents: contents as never,
-    config: {
-      systemInstruction: SYSTEM_PROMPT,
-      temperature: 0,
-      responseMimeType: "application/json",
-    },
+  const parsed = await withAiRetry(async () => {
+    const response = await ai.models.generateContent({
+      model: env.GEMINI_MODEL,
+      // The SDK accepts an array of parts; cast keeps us off its verbose Part typings.
+      contents: contents as never,
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        temperature: 0,
+        responseMimeType: "application/json",
+      },
+    });
+
+    const content = response.text;
+    if (!content) throw new Error("Empty AI response");
+    return parseAiJson(content);
   });
-
-  const content = response.text;
-  if (!content) throw new Error("Empty AI response");
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new Error("AI did not return valid JSON");
-  }
 
   // Normalize (assign ids, default isIncluded) then validate. ZodError → 400.
   return normalizeResumeJson(parsed);

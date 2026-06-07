@@ -24,6 +24,13 @@ export const tailoringStrategySchema = z.object({
   skillsToAvoidOveremphasising: z.array(z.string()),
 });
 
+export const analyticsClassificationSchema = z.object({
+  roleCategory: z.string().min(1),
+  industry: z.string().min(1),
+  confidence: z.number().min(0).max(1),
+  reason: z.string(),
+});
+
 // Validates the JSON returned by the AI. Keep in sync with JobContext in jobContextTypes.ts.
 export const jobContextSchema = z.object({
   roleSummary: z.string(),
@@ -39,6 +46,12 @@ export const jobContextSchema = z.object({
   softSkillKeywords: z.array(jobSignalSchema),
   resumeSignalsWanted: z.array(resumeSignalSchema),
   tailoringStrategy: tailoringStrategySchema,
+  analyticsClassification: analyticsClassificationSchema.default({
+    roleCategory: "Other",
+    industry: "Unknown industry",
+    confidence: 0,
+    reason: "No analytics classification available.",
+  }),
   confidence: z.number().min(0).max(1),
   warnings: z.array(z.string()),
 });

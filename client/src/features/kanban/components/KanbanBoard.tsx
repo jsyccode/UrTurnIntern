@@ -34,18 +34,26 @@ interface Props {
   accessToken: string
   userEmail: string
   onLogout: () => void | Promise<void>
+  onOpenAnalytics?: (applications: Application[]) => void
   onOpenResumes?: () => void
   onOpenAIBuilder?: () => void
 }
 
-export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, onOpenAIBuilder }: Props) {
-  const { applications, loading, error, create, update, remove } = useApplications(accessToken)
+export function KanbanBoard({
+  accessToken,
+  userEmail,
+  onLogout,
+  onOpenAnalytics,
+  onOpenResumes,
+  onOpenAIBuilder,
+}: Props) {
+  const { applications, loading, error, refresh, create, update, remove } = useApplications(accessToken)
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
     })
   )
-  const [addPrefill, setAddPrefill] = useState<Partial<Application> | undefined>(
+  const [addPrefill, setAddPrefill] = useState<AddApplicationPrefill | undefined>(
     () => getInitialAddPrefill()
   )
   const [showForm, setShowForm] = useState(() => Boolean(addPrefill))
@@ -78,7 +86,10 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, o
     try {
       setSubmitError(null)
       const { documents, jobDescription, ...appFields } = data
-      const newApp = await create(appFields)
+      const newApp = await create({
+        ...appFields,
+        notes: appFields.notes || jobDescription || undefined,
+      })
 
       if (documents && documents.length > 0) {
         try {
@@ -117,6 +128,7 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, o
             setAnalyzingAppIds((prev) => prev.filter((id) => id !== newApp.id))
             // Bump so an open Job Context tab refetches the freshly-saved analysis.
             setJobContextReloadKey((k) => k + 1)
+            void refresh()
           })
       }
     } catch (err) {
@@ -176,6 +188,15 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, o
         <div className="flex items-center gap-3">
           {/* Show the current user's email for quick context. */}
           <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
+          <button
+            onClick={async () => {
+              const latestApplications = await refresh()
+              onOpenAnalytics?.(latestApplications.length > 0 ? latestApplications : applications)
+            }}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Analytics
+          </button>
           <button
             onClick={() => onOpenResumes?.()}
             className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
@@ -256,8 +277,8 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, o
             <div className="p-5 pb-0 flex-shrink-0">
               <div className="flex items-start justify-between gap-4 mb-3">
                 <div>
-                  <h2 className="text-base font-semibold">{selectedApp.company}</h2>
-                  <p className="text-sm text-gray-500">{selectedApp.role}</p>
+                  <h2 className="text-base font-semibold">{selectedApp.role}</h2>
+                  <p className="text-sm text-gray-500">{selectedApp.company}</p>
                 </div>
                 <button
                   type="button"
@@ -335,6 +356,8 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, o
                 accessToken={accessToken}
                 pendingAnalysis={analyzingAppIds.includes(selectedApp.id)}
                 reloadKey={jobContextReloadKey}
+                initialSourceUrl={selectedApp.url}
+                initialJobDescription={selectedApp.notes}
               />
             )}
             </div>
@@ -360,7 +383,6 @@ export function KanbanBoard({ accessToken, userEmail, onLogout, onOpenResumes, o
           Analyzing job description in the background — it'll appear under Job Context when ready.
         </div>
       )}
-
       {/* Board */}
       <div className="p-4 overflow-x-auto">
         <DndContext
@@ -401,15 +423,18 @@ function isStatus(value: unknown): value is ApplicationStatus {
   return STATUSES.includes(value as ApplicationStatus)
 }
 
-function getInitialAddPrefill(): Partial<Application> | undefined {
+type AddApplicationPrefill = Partial<Application> & { jobDescription?: string }
+
+function getInitialAddPrefill(): AddApplicationPrefill | undefined {
   const params = new URLSearchParams(window.location.search)
   const company = params.get('company')?.trim()
   const role = params.get('role')?.trim()
   const platformParam = params.get('platform')?.trim()
   const url = params.get('url')?.trim()
-  const notes = (params.get('jobDescription') ?? params.get('notes'))?.trim()
+  const jobDescription = params.get('jobDescription')?.trim()
+  const notes = params.get('notes')?.trim()
 
-  if (!company && !role && !platformParam && !url && !notes) return undefined
+  if (!company && !role && !platformParam && !url && !jobDescription && !notes) return undefined
 
   return {
     company: company ?? undefined,
@@ -417,6 +442,7 @@ function getInitialAddPrefill(): Partial<Application> | undefined {
     platform: isPlatform(platformParam) ? platformParam : undefined,
     url: url ?? undefined,
     notes: notes ?? undefined,
+    jobDescription: jobDescription ?? undefined,
     status: 'wishlist',
   }
 }

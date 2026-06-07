@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
 import type {
+  ApplicationAnalyticsClassification,
   ApplicationDto,
   ApplicationRow,
   CreateApplicationInput,
@@ -11,7 +12,44 @@ import type {
 // privileged operations; we still scope queries by `user_id` to enforce
 // per-user isolation at the application level.
 
-function toDto(row: ApplicationRow): ApplicationDto {
+type ApplicationWithJobContext = ApplicationRow & {
+  job_contexts?:
+    | { status: string; context_json: unknown }
+    | { status: string; context_json: unknown }[]
+    | null;
+};
+
+function getAnalyticsClassification(
+  row: ApplicationWithJobContext
+): ApplicationAnalyticsClassification | null {
+  const contexts = Array.isArray(row.job_contexts)
+    ? row.job_contexts
+    : row.job_contexts
+      ? [row.job_contexts]
+      : [];
+  const readyContext = contexts.find((context) => context.status === "ready");
+  const contextJson = readyContext?.context_json;
+  if (!contextJson || typeof contextJson !== "object") return null;
+
+  const classification = (contextJson as {
+    analyticsClassification?: Partial<ApplicationAnalyticsClassification>;
+  }).analyticsClassification;
+  if (!classification) return null;
+
+  return {
+    roleCategory:
+      typeof classification.roleCategory === "string" ? classification.roleCategory : "Other",
+    industry:
+      typeof classification.industry === "string" ? classification.industry : "Unknown industry",
+    confidence:
+      typeof classification.confidence === "number" ? classification.confidence : 0,
+    reason: typeof classification.reason === "string" ? classification.reason : "",
+  };
+}
+
+function toDto(row: ApplicationWithJobContext): ApplicationDto {
+  const analytics = getAnalyticsClassification(row);
+
   // Map database row column names to the DTO shape consumed by the API.
   return {
     id: row.id,
@@ -22,6 +60,10 @@ function toDto(row: ApplicationRow): ApplicationDto {
     status: row.status,
     notes: row.job_description,
     deadline: row.deadline,
+    roleCategory: analytics?.roleCategory ?? null,
+    industry: analytics?.industry ?? null,
+    analyticsConfidence: analytics?.confidence ?? null,
+    analyticsReason: analytics?.reason ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -31,12 +73,12 @@ export async function listApplications(userId: string): Promise<ApplicationDto[]
   // Query all applications for the given user, newest first.
   const { data, error } = await supabaseAdmin
     .from("applications")
-    .select("*")
+    .select("*, job_contexts(status, context_json)")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
 
   if (error) throw new Error(error.message);
-  return (data as ApplicationRow[]).map(toDto);
+  return (data as ApplicationWithJobContext[]).map(toDto);
 }
 
 export async function createApplication(

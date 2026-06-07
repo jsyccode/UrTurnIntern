@@ -23,6 +23,13 @@ export type TailoringStrategy = {
   skillsToAvoidOveremphasising: string[]
 }
 
+export type AnalyticsClassification = {
+  roleCategory: string
+  industry: string
+  confidence: number
+  reason: string
+}
+
 export type JobContext = {
   roleSummary: string
   roleCategory:
@@ -36,6 +43,7 @@ export type JobContext = {
   softSkillKeywords: JobSignal[]
   resumeSignalsWanted: ResumeSignal[]
   tailoringStrategy: TailoringStrategy
+  analyticsClassification: AnalyticsClassification
   confidence: number
   warnings: string[]
 }
@@ -103,6 +111,12 @@ export function createEmptyJobContext(): JobContext {
       experienceFocus: [],
       skillsToEmphasise: [],
       skillsToAvoidOveremphasising: [],
+    },
+    analyticsClassification: {
+      roleCategory: 'Other',
+      industry: 'Unknown industry',
+      confidence: 0,
+      reason: 'No analytics classification available.',
     },
     confidence: 0,
     warnings: [],
