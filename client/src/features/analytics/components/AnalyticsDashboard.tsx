@@ -44,7 +44,7 @@ interface Props {
   userEmail: string
   onBack: () => void
   onOpenBoard: () => void
-  onOpenDocuments?: () => void
+  onOpenResumes: () => void
   onLogout: () => void | Promise<void>
 }
 
@@ -53,7 +53,7 @@ export function AnalyticsDashboard({
   userEmail,
   onBack,
   onOpenBoard,
-  onOpenDocuments,
+  onOpenResumes,
   onLogout,
 }: Props) {
   const displayedApplications = applications
@@ -91,11 +91,11 @@ export function AnalyticsDashboard({
           </button>
           <button
             type="button"
-            onClick={onOpenDocuments}
+            onClick={onOpenResumes}
             className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
           >
             <FileText size={14} />
-            Documents
+            Resumes
           </button>
           <button
             type="button"

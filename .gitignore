@@ -1,9 +1,13 @@
 # dependencies
 node_modules/
 
-# build output (client = Vite, server = tsc; matched at any depth)
+# build output
 dist
 dist-ssr
+
+# allow extension build files to be committed
+!client/extension/dist/
+!client/extension/dist/**
 
 # env files / secrets (keep *.example templates tracked)
 .env

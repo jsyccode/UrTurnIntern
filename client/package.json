@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:extension": "tsc -p extension/tsconfig.json",
+    "check:extension": "tsc -p extension/tsconfig.json --noEmit",
     "lint": "eslint .",
     "preview": "vite preview"
   },
