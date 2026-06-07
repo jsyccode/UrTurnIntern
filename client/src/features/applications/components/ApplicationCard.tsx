@@ -33,8 +33,8 @@ export function ApplicationCard({ application, onClick, onEdit, onDelete, docume
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-gray-900 mb-0.5 truncate">{application.company}</p>
-          <p className="text-xs text-gray-500 mb-2 truncate">{application.role}</p>
+          <p className="text-sm font-medium text-gray-900 mb-0.5 truncate">{application.role}</p>
+          <p className="text-xs text-gray-500 mb-2 truncate">{application.company}</p>
         </div>
         {(onEdit || onDelete) && (
           <div className="flex gap-1 flex-shrink-0">

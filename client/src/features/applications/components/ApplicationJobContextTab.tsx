@@ -10,6 +10,8 @@ interface ApplicationJobContextTabProps {
   // for this application. Bump `reloadKey` when it finishes so this tab refetches.
   pendingAnalysis?: boolean
   reloadKey?: number
+  initialSourceUrl?: string
+  initialJobDescription?: string
 }
 
 export function ApplicationJobContextTab({
@@ -17,21 +19,23 @@ export function ApplicationJobContextTab({
   accessToken,
   pendingAnalysis = false,
   reloadKey = 0,
+  initialSourceUrl = '',
+  initialJobDescription = '',
 }: ApplicationJobContextTabProps) {
   const { jobContext, loading, analyzing, error, analyzeJob } = useJobContext(
     applicationId,
     accessToken,
     reloadKey
   )
-  const [sourceUrl, setSourceUrl] = useState('')
-  const [jobDescription, setJobDescription] = useState('')
+  const [sourceUrl, setSourceUrl] = useState(initialSourceUrl)
+  const [jobDescription, setJobDescription] = useState(initialJobDescription)
   // When a job context already exists, the input form is hidden until the user
   // chooses to edit. Entering edit mode pre-fills the fields with what's saved.
   const [editing, setEditing] = useState(false)
 
   function startEditing() {
-    setSourceUrl(jobContext?.sourceUrl ?? '')
-    setJobDescription(jobContext?.sourceText ?? '')
+    setSourceUrl(jobContext?.sourceUrl ?? initialSourceUrl)
+    setJobDescription(jobContext?.sourceText ?? initialJobDescription)
     setEditing(true)
   }
 
@@ -54,7 +58,7 @@ export function ApplicationJobContextTab({
   }
 
   // Show the editor when there's nothing yet, or the user opted to edit.
-  const showEditor = !jobContext || editing
+  const showEditor = !jobContext || jobContext.status !== 'ready' || editing
 
   return (
     <div className="space-y-4 text-sm">

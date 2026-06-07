@@ -25,6 +25,8 @@ export interface Application {
   resumeVersion?: string
   roleCategory?: string
   industry?: string
+  analyticsConfidence?: number
+  analyticsReason?: string
   location?: string
   notes?: string
   createdAt: string

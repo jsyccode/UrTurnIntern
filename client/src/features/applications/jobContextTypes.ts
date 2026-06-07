@@ -24,6 +24,13 @@ export type TailoringStrategy = {
   skillsToAvoidOveremphasising: string[]
 }
 
+export type AnalyticsClassification = {
+  roleCategory: string
+  industry: string
+  confidence: number
+  reason: string
+}
+
 export type JobContext = {
   roleSummary: string
   roleCategory:
@@ -37,6 +44,7 @@ export type JobContext = {
   softSkillKeywords: JobSignal[]
   resumeSignalsWanted: ResumeSignal[]
   tailoringStrategy: TailoringStrategy
+  analyticsClassification: AnalyticsClassification
   confidence: number
   warnings: string[]
 }

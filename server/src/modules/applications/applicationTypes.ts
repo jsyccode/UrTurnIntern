@@ -20,6 +20,13 @@ export type ApplicationRow = {
   updated_at: string;
 };
 
+export type ApplicationAnalyticsClassification = {
+  roleCategory: string;
+  industry: string;
+  confidence: number;
+  reason: string;
+};
+
 export type ApplicationDto = {
   id: string;
   company: string;
@@ -29,6 +36,10 @@ export type ApplicationDto = {
   status: ApplicationStatus;
   notes: string | null;
   deadline: string | null;
+  roleCategory: string | null;
+  industry: string | null;
+  analyticsConfidence: number | null;
+  analyticsReason: string | null;
   createdAt: string;
   updatedAt: string;
 };

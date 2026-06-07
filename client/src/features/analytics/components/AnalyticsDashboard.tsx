@@ -577,16 +577,26 @@ function getPerformanceColor(score: number) {
 }
 
 function getTreemapCategory(application: Application, groupBy: TreemapGroup) {
-  if (groupBy === 'industry') return application.industry ?? 'Unknown industry'
+  if (groupBy === 'industry') return application.industry ?? getIndustryCategory(application)
   if (groupBy === 'platform') return application.platform
   return application.roleCategory ?? getRoleCategory(application.role)
+}
+
+function getApplicationSearchText(application: Application) {
+  return [
+    application.company,
+    application.role,
+    application.notes,
+    application.url,
+  ].filter(Boolean).join(' ').toLowerCase()
 }
 
 function getRoleCategory(role: string) {
   const normalizedRole = role.toLowerCase()
   const roleTokens = normalizedRole.split(/[^a-z0-9+]+/).filter(Boolean)
   if (normalizedRole.includes('machine') || normalizedRole.includes('ai')) return 'AI / ML'
-  if (normalizedRole.includes('finance') || normalizedRole.includes('investment') || normalizedRole.includes('risk')) return 'Finance'
+  if (normalizedRole.includes('client advisor') || normalizedRole.includes('relationship manager')) return 'Client Advisory'
+  if (normalizedRole.includes('finance') || normalizedRole.includes('investment') || normalizedRole.includes('risk')) return 'Investment / Finance'
   if (normalizedRole.includes('data') || normalizedRole.includes('analytics') || normalizedRole.includes('analyst')) return 'Data / Analytics'
   if (normalizedRole.includes('design') || normalizedRole.includes('ux') || normalizedRole.includes('visual')) return 'Design / UX'
   if (normalizedRole.includes('product')) return 'Product'
@@ -606,6 +616,68 @@ function getRoleCategory(role: string) {
     return 'Software Engineering'
   }
   return 'Other'
+}
+
+function getIndustryCategory(application: Application) {
+  const text = getApplicationSearchText(application)
+
+  if (matchesAny(text, [
+    'teacher', 'teaching', 'tutor', 'tuition', 'education', 'academic',
+    'school', 'academy', 'learning', 'student', 'curriculum',
+  ])) {
+    return 'Education'
+  }
+
+  if (matchesAny(text, [
+    'hotel', 'hospitality', 'resort', 'tourism', 'guest', 'marina bay sands',
+    'casino', 'travel',
+  ])) {
+    return 'Hospitality & Tourism'
+  }
+
+  if (matchesAny(text, [
+    'bank', 'banking', 'finance', 'financial', 'investment', 'asset management',
+    'wealth', 'insurance', 'fintech', 'capital', 'securities',
+  ])) {
+    return 'Banking & Finance'
+  }
+
+  if (matchesAny(text, [
+    'software', 'technology', 'tech', 'saas', 'cloud', 'cyber', 'developer',
+    'engineering', 'platform', 'data pipeline', 'dashboard', 'analytics',
+  ])) {
+    return 'Technology'
+  }
+
+  if (matchesAny(text, ['consulting', 'consultant', 'advisory', 'strategy'])) {
+    return 'Consulting'
+  }
+
+  if (matchesAny(text, ['healthcare', 'health', 'medical', 'clinic', 'hospital', 'pharma'])) {
+    return 'Healthcare'
+  }
+
+  if (matchesAny(text, ['retail', 'e-commerce', 'commerce', 'consumer', 'fmcg'])) {
+    return 'Retail & Consumer'
+  }
+
+  if (matchesAny(text, ['government', 'public sector', 'ministry', 'statutory board'])) {
+    return 'Government'
+  }
+
+  if (matchesAny(text, ['media', 'content', 'advertising', 'marketing', 'campaign'])) {
+    return 'Media & Marketing'
+  }
+
+  if (matchesAny(text, ['real estate', 'property', 'construction', 'built environment'])) {
+    return 'Real Estate'
+  }
+
+  return 'Other'
+}
+
+function matchesAny(text: string, phrases: string[]) {
+  return phrases.some((phrase) => text.includes(phrase))
 }
 
 function interpolateHexColor(start: string, end: string, amount: number) {
