@@ -30,7 +30,7 @@ export async function listDocuments(
 
 // Hook: loads, uploads and deletes documents for a single application. Mirrors
 // useJobContext (load on mount, expose async actions that update local state).
-export function useDocuments(applicationId: string, accessToken: string | null) {
+export function useDocuments(applicationId: string, accessToken: string | null, onDocumentsChanged?: () => void) {
   const [documents, setDocuments] = useState<DocumentDto[]>([])
   const [loading, setLoading] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -66,6 +66,7 @@ export function useDocuments(applicationId: string, accessToken: string | null) 
       try {
         const created = await uploadDocuments(applicationId, files, accessToken)
         setDocuments((prev) => [...prev, ...created])
+        onDocumentsChanged?.()
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to upload documents')
         throw err
@@ -86,6 +87,7 @@ export function useDocuments(applicationId: string, accessToken: string | null) 
           accessToken,
         })
         setDocuments((prev) => prev.filter((d) => d.id !== documentId))
+        onDocumentsChanged?.()
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to delete document')
         throw err

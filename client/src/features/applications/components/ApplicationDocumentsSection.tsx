@@ -4,15 +4,17 @@ import { DocumentUploadSection, type DocumentDisplayItem } from './DocumentUploa
 interface Props {
   applicationId: string
   accessToken: string
+  onDocumentsChanged?: () => void
 }
 
 // Detail-panel documents section: persists uploads to the backend via
 // useDocuments. Mirrors how ApplicationJobContextTab wraps useJobContext, so the
 // hook is only mounted while the panel is open.
-export function ApplicationDocumentsSection({ applicationId, accessToken }: Props) {
+export function ApplicationDocumentsSection({ applicationId, accessToken, onDocumentsChanged }: Props) {
   const { documents, loading, uploading, error, upload, remove } = useDocuments(
     applicationId,
-    accessToken
+    accessToken,
+    onDocumentsChanged
   )
 
   const items: DocumentDisplayItem[] = documents.map((doc) => ({

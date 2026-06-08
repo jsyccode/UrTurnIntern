@@ -17,6 +17,7 @@ type ApplicationWithJobContext = ApplicationRow & {
     | { status: string; context_json: unknown }
     | { status: string; context_json: unknown }[]
     | null;
+  documents?: { id: string }[] | null;
 };
 
 function getAnalyticsClassification(
@@ -66,6 +67,7 @@ function toDto(row: ApplicationWithJobContext): ApplicationDto {
     analyticsReason: analytics?.reason ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    documentCount: row.documents?.length ?? 0,
   };
 }
 
@@ -73,7 +75,7 @@ export async function listApplications(userId: string): Promise<ApplicationDto[]
   // Query all applications for the given user, newest first.
   const { data, error } = await supabaseAdmin
     .from("applications")
-    .select("*, job_contexts(status, context_json)")
+    .select("*, job_contexts(status, context_json), documents(id)")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
 

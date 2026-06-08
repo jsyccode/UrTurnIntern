@@ -17,7 +17,6 @@ interface Props {
   onCardClick?: (app: Application) => void
   onEdit?: (app: Application) => void
   onDelete?: (app: Application) => void
-  getDocumentCount?: (appId: string) => number
 }
 
 export function KanbanColumn({
@@ -25,8 +24,7 @@ export function KanbanColumn({
   applications,
   onCardClick,
   onEdit,
-  onDelete,
-  getDocumentCount,
+  onDelete
 }: Props) {
   const s = COLUMN_STYLES[status]
   const { isOver, setNodeRef } = useDroppable({ id: status })
@@ -57,7 +55,7 @@ export function KanbanColumn({
               onClick={() => onCardClick?.(app)}
               onEdit={() => onEdit?.(app)}
               onDelete={() => onDelete?.(app)}
-              documentCount={getDocumentCount?.(app.id) ?? 0}
+              documentCount={app.documentCount ?? 0}
             />
           ))
         )}

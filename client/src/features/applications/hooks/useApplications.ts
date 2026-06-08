@@ -28,6 +28,7 @@ type ApplicationDto = {
   analyticsReason: string | null
   createdAt: string
   updatedAt: string
+  documentCount: number
 }
 
 // Convert API DTOs to the client-side `Application` shape used in the UI.
@@ -46,6 +47,7 @@ function toApplication(dto: ApplicationDto): Application {
     analyticsConfidence: dto.analyticsConfidence ?? undefined,
     analyticsReason: dto.analyticsReason ?? undefined,
     createdAt: dto.createdAt,
+    documentCount: dto.documentCount,
   }
 }
 

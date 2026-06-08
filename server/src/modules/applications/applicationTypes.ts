@@ -42,6 +42,7 @@ export type ApplicationDto = {
   analyticsReason: string | null;
   createdAt: string;
   updatedAt: string;
+  documentCount: number;
 };
 
 export type CreateApplicationInput = {

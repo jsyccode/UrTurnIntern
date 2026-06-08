@@ -94,6 +94,7 @@ export function KanbanBoard({
       if (documents && documents.length > 0) {
         try {
           await uploadDocuments(newApp.id, documents, accessToken)
+          await refresh()
         } catch (err) {
           setSubmitError(
             `Application saved, but document upload failed: ${
@@ -348,6 +349,7 @@ export function KanbanBoard({
                 <ApplicationDocumentsSection
                   applicationId={selectedApp.id}
                   accessToken={accessToken}
+                  onDocumentsChanged={refresh}
                 />
               </div>
             ) : (

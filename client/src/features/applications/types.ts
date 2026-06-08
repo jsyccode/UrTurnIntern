@@ -30,4 +30,5 @@ export interface Application {
   location?: string
   notes?: string
   createdAt: string
+  documentCount?: number
 }
