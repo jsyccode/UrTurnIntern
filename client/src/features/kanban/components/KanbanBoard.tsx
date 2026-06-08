@@ -180,7 +180,7 @@ export function KanbanBoard({
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="h-screen bg-gray-50 flex flex-col overflow-hidden">
       {/* Topbar */}
       <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -393,13 +393,13 @@ export function KanbanBoard({
         </div>
       )}
       {/* Board */}
-      <div className="p-4 overflow-x-auto">
+      <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4">
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
           onDragEnd={handleDragEnd}
         >
-          <div className="flex gap-3 min-w-max">
+          <div className="flex gap-3 min-w-max h-full items-start">
             {STATUSES.map(status => (
               <KanbanColumn
                 key={status}
