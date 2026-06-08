@@ -1,4 +1,5 @@
 const TRACKER_BASE_URL = 'http://localhost:3000/'
+const TRACKER_TAB_URL_PATTERN = `${TRACKER_BASE_URL}*`
 
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
   if (message.type !== 'OPEN_TRACKER') return false
@@ -6,6 +7,51 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
   const payload = message.payload as OpenTrackerPayload
   const url = buildTrackerUrl(payload.data)
 
+  openOrReuseTrackerTab(url, sendResponse)
+
+  return true
+})
+
+function openOrReuseTrackerTab(url: string, sendResponse: (response?: unknown) => void) {
+  chrome.tabs.query({ url: TRACKER_TAB_URL_PATTERN }, (tabs) => {
+    const queryError = chrome.runtime.lastError
+    if (queryError) {
+      sendResponse({ ok: false, error: queryError.message })
+      return
+    }
+
+    const existingTab = tabs.find((tab) => typeof tab.id === 'number')
+    if (!existingTab?.id) {
+      createTrackerTab(url, sendResponse)
+      return
+    }
+
+    chrome.tabs.update(existingTab.id, { url, active: true }, (tab) => {
+      const updateError = chrome.runtime.lastError
+      if (updateError) {
+        sendResponse({ ok: false, error: updateError.message })
+        return
+      }
+
+      if (typeof tab?.windowId !== 'number') {
+        sendResponse({ ok: true, url })
+        return
+      }
+
+      chrome.windows.update(tab.windowId, { focused: true }, () => {
+        const windowError = chrome.runtime.lastError
+        if (windowError) {
+          sendResponse({ ok: false, error: windowError.message })
+          return
+        }
+
+        sendResponse({ ok: true, url })
+      })
+    })
+  })
+}
+
+function createTrackerTab(url: string, sendResponse: (response?: unknown) => void) {
   chrome.tabs.create({ url }, () => {
     const error = chrome.runtime.lastError
     if (error) {
@@ -15,9 +61,7 @@ chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendRe
 
     sendResponse({ ok: true, url })
   })
-
-  return true
-})
+}
 
 function buildTrackerUrl(data: ExtractedJobData): string {
   const params = [

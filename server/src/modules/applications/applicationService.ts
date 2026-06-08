@@ -14,8 +14,8 @@ import type {
 
 type ApplicationWithJobContext = ApplicationRow & {
   job_contexts?:
-    | { status: string; context_json: unknown }
-    | { status: string; context_json: unknown }[]
+    | { status: string; context_json: unknown; source_text: string | null }
+    | { status: string; context_json: unknown; source_text: string | null }[]
     | null;
   documents?: { id: string }[] | null;
 };
@@ -50,6 +50,12 @@ function getAnalyticsClassification(
 
 function toDto(row: ApplicationWithJobContext): ApplicationDto {
   const analytics = getAnalyticsClassification(row);
+  const contexts = Array.isArray(row.job_contexts)
+    ? row.job_contexts
+    : row.job_contexts
+      ? [row.job_contexts]
+      : [];
+  const jobDescription = contexts.find((context) => typeof context.source_text === "string")?.source_text ?? null;
 
   // Map database row column names to the DTO shape consumed by the API.
   return {
@@ -59,6 +65,7 @@ function toDto(row: ApplicationWithJobContext): ApplicationDto {
     platform: row.platform,
     url: row.url,
     status: row.status,
+    jobDescription,
     notes: row.job_description,
     deadline: row.deadline,
     roleCategory: analytics?.roleCategory ?? null,
@@ -75,7 +82,7 @@ export async function listApplications(userId: string): Promise<ApplicationDto[]
   // Query all applications for the given user, newest first.
   const { data, error } = await supabaseAdmin
     .from("applications")
-    .select("*, job_contexts(status, context_json), documents(id)")
+    .select("*, job_contexts(status, context_json, source_text), documents(id)")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
 

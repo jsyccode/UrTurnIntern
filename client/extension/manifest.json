@@ -3,7 +3,7 @@
   "name": "Internship Tracker Job Clipper",
   "version": "0.1.0",
   "description": "Extract supported job posting fields and open Internship Tracker with the add form prefilled.",
-  "permissions": ["activeTab", "scripting"],
+  "permissions": ["activeTab", "scripting", "tabs"],
   "action": {
     "default_title": "Track Job",
     "default_popup": "popup.html"
