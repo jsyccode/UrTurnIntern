@@ -28,6 +28,7 @@ export interface Application {
   analyticsConfidence?: number
   analyticsReason?: string
   location?: string
+  jobDescription?: string
   notes?: string
   createdAt: string
   documentCount?: number

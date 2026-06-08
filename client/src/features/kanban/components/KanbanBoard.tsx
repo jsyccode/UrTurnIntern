@@ -88,7 +88,8 @@ export function KanbanBoard({
       const { documents, jobDescription, ...appFields } = data
       const newApp = await create({
         ...appFields,
-        notes: appFields.notes || jobDescription || undefined,
+        notes: appFields.notes,
+        jobDescription,
       })
 
       if (documents && documents.length > 0) {
@@ -340,7 +341,13 @@ export function KanbanBoard({
                     </span>
                   </div>
                 )}
-                {selectedApp.notes && (
+                {selectedApp.jobDescription && (
+                  <div>
+                    <p className="text-xs font-medium text-gray-500 mb-1">Job description</p>
+                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.jobDescription}</p>
+                  </div>
+                )}
+                {selectedApp.notes && selectedApp.notes !== selectedApp.jobDescription && (
                   <div>
                     <p className="text-xs font-medium text-gray-500 mb-1">Notes</p>
                     <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.notes}</p>
@@ -359,7 +366,7 @@ export function KanbanBoard({
                 pendingAnalysis={analyzingAppIds.includes(selectedApp.id)}
                 reloadKey={jobContextReloadKey}
                 initialSourceUrl={selectedApp.url}
-                initialJobDescription={selectedApp.notes}
+                initialJobDescription={selectedApp.jobDescription ?? selectedApp.notes}
               />
             )}
             </div>

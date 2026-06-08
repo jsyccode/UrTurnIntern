@@ -34,6 +34,7 @@ export type ApplicationDto = {
   platform: string | null;
   url: string | null;
   status: ApplicationStatus;
+  jobDescription: string | null;
   notes: string | null;
   deadline: string | null;
   roleCategory: string | null;

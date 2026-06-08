@@ -26,10 +26,11 @@ declare namespace chrome {
     interface Tab {
       id?: number
       url?: string
+      windowId?: number
     }
 
     function query(
-      queryInfo: { active: boolean; currentWindow: boolean },
+      queryInfo: { active?: boolean; currentWindow?: boolean; url?: string },
       callback: (tabs: Tab[]) => void,
     ): void
 
@@ -41,6 +42,20 @@ declare namespace chrome {
 
     function create(
       createProperties: { url: string },
+      callback: () => void,
+    ): void
+
+    function update(
+      tabId: number,
+      updateProperties: { active?: boolean; url?: string },
+      callback: (tab?: Tab) => void,
+    ): void
+  }
+
+  namespace windows {
+    function update(
+      windowId: number,
+      updateInfo: { focused: boolean },
       callback: () => void,
     ): void
   }

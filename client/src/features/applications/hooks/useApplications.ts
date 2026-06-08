@@ -20,6 +20,7 @@ type ApplicationDto = {
   platform: string | null
   url: string | null
   status: ApplicationStatus
+  jobDescription: string | null
   notes: string | null
   deadline: string | null
   roleCategory: string | null
@@ -40,6 +41,7 @@ function toApplication(dto: ApplicationDto): Application {
     platform: (dto.platform ?? 'Other') as Platform,
     status: dto.status,
     url: dto.url ?? undefined,
+    jobDescription: dto.jobDescription ?? undefined,
     notes: dto.notes ?? undefined,
     deadline: dto.deadline ?? undefined,
     roleCategory: dto.roleCategory ?? undefined,
@@ -107,7 +109,10 @@ export function useApplications(accessToken: string | null) {
           },
         }
       )
-      const app = toApplication(data.application)
+      const app = {
+        ...toApplication(data.application),
+        jobDescription: input.jobDescription || data.application.jobDescription || undefined,
+      }
       // Prepend the created application to local state for immediate UX.
       setApplications((prev) => [app, ...prev])
       return app
