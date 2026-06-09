@@ -1,6 +1,7 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import type { Application, ApplicationStatus } from '@/features/applications/types'
 import { ApplicationCard } from '@/features/applications/components/ApplicationCard'
+import { useState } from 'react';
 
 const COLUMN_STYLES: Record<ApplicationStatus, { header: string; title: string; count: string; label: string }> = {
   wishlist:  { header: 'bg-violet-50',  title: 'text-violet-900', count: 'bg-violet-200 text-violet-900', label: 'Wishlist' },
@@ -28,14 +29,38 @@ export function KanbanColumn({
 }: Props) {
   const s = COLUMN_STYLES[status]
   const { isOver, setNodeRef } = useDroppable({ id: status })
+  const [searchCard, setSearchCard] = useState("")
+  const searchBarData = searchCard.toLowerCase().trim()
+  const filteredApplications = applications.filter((application) => {
+    const haystack = [
+      application.company,
+      application.role,
+      application.platform
+    ]
+      .join(" ")
+      .toLowerCase()
+    
+    return haystack.includes(searchBarData)
+  })
 
   return (
     <div className="w-52 h-full flex-shrink-0 flex flex-col min-h-0">
-      <div className={`${s.header} rounded-t-xl px-3 py-2 flex items-center justify-between flex-shrink-0`}>
-        <span className={`text-xs font-semibold ${s.title}`}>{s.label}</span>
-        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${s.count}`}>
-          {applications.length}
-        </span>
+      <div className={`${s.header} rounded-t-xl border-b border-white/70 px-3 py-2 flex-shrink-0`}>
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-xs font-semibold ${s.title}`}>{s.label}</span>
+          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${s.count}`}>
+            {filteredApplications.length}
+          </span>
+        </div>
+        <div className="mt-2">
+          <input
+            type="search"
+            value={searchCard}
+            onChange={(e) => setSearchCard(e.target.value)}
+            placeholder="🔍 Search this column..."
+            className="w-full rounded-md border border-white/80 bg-white/90 px-2 py-1 text-xs text-gray-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
+          />
+        </div>
       </div>
       <div
         ref={setNodeRef}
@@ -47,8 +72,12 @@ export function KanbanColumn({
           <div className="text-xs text-gray-400 text-center border border-dashed border-gray-200 rounded-lg p-3">
             No applications yet
           </div>
+        ) : filteredApplications.length === 0 ? (
+          <div className="text-xs text-gray-400 text-center border border-dashed border-gray-200 rounded-lg p-3">
+            No matching applications
+          </div>
         ) : (
-          applications.map(app => (
+          filteredApplications.map((app) => (
             <DraggableApplicationCard
               key={app.id}
               application={app}
