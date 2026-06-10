@@ -60,6 +60,15 @@ export function KanbanBoard({
   const [editingApp, setEditingApp] = useState<Application | null>(null)
   const [selectedApp, setSelectedApp] = useState<Application | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<'all' | ApplicationStatus>('all')
+  const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
+  const [showFilterMenu, setShowFilterMenu] = useState(false)
+
+  const visibleApplications = applications.filter((app) => {
+    const matchesStatus = statusFilter === 'all' || app.status === statusFilter
+    const matchesPlatform = platformFilter === 'all' || app.platform === platformFilter
+    return matchesStatus && matchesPlatform
+  })
 
   useEffect(() => {
     if (!addPrefill) return
@@ -188,8 +197,73 @@ export function KanbanBoard({
           <span className="text-sm font-semibold">InternshipTracker</span>
         </div>
         <div className="flex items-center gap-3">
-          {/* Show the current user's email for quick context. */}
-          <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
+          <div className="relative">
+            <button
+              onClick={() => setShowFilterMenu((prev) => !prev)}
+              className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
+            >
+              ⚙️ Filter
+            </button>
+            {showFilterMenu && (
+              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-20">
+                <div className="space-y-3 text-xs text-gray-700">
+                  <label className="block">
+                    <span className="mb-1 block font-medium text-gray-500">Status</span>
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value as 'all' | ApplicationStatus)}
+                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                    >
+                      <option value="all">All statuses</option>
+                      <option value="wishlist">Wishlist</option>
+                      <option value="applied">Applied</option>
+                      <option value="oa">OA</option>
+                      <option value="interview">Interview</option>
+                      <option value="offer">Offer</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 block font-medium text-gray-500">Platform</span>
+                    <select
+                      value={platformFilter}
+                      onChange={(e) => setPlatformFilter(e.target.value as 'all' | Platform)}
+                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                    >
+                      <option value="all">All platforms</option>
+                      <option value="LinkedIn">LinkedIn</option>
+                      <option value="JobStreet">JobStreet</option>
+                      <option value="MyCareersFuture">MyCareersFuture</option>
+                      <option value="Company Portal">Company Portal</option>
+                      <option value="Indeed">Indeed</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('all')
+                      setPlatformFilter('all')
+                    }}
+                    className="text-xs text-gray-500 hover:text-gray-900"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowFilterMenu(false)}
+                    className="text-xs rounded-lg border border-gray-200 px-3 py-1.5 hover:bg-gray-50"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
           <button
             onClick={async () => {
               const latestApplications = await refresh()
@@ -221,6 +295,8 @@ export function KanbanBoard({
           >
             + Add application
           </button>
+          {/* Show the current user's email for quick context. */}
+          <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
           <button
             onClick={() => onLogout()}
             className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-gray-600"
@@ -404,7 +480,7 @@ export function KanbanBoard({
               <KanbanColumn
                 key={status}
                 status={status}
-                applications={applications.filter(a => a.status === status)}
+                applications={visibleApplications.filter(a => a.status === status)}
                 onCardClick={(app) => setSelectedApp(app)}
                 onEdit={(app) => {
                   setSubmitError(null)
