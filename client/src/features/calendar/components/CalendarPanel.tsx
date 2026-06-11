@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useCalendarEvents } from '../hooks/useCalendarEvents'
 import { CalendarMonthGrid } from './CalendarMonthGrid'
 import { EventDetailsModal } from './EventDetailsModal'
-import { AddEventForm } from './AddEventForm'
 import type { CalendarDisplayEvent } from '../types'
 import type { Application } from '@/features/applications/types'
 import { applicationDeadlineEvents, isApplicationDeadline } from '../applicationEvents'
@@ -23,14 +22,14 @@ interface Props {
 }
 
 // Embeddable calendar for the board's left sidebar. Items are coloured by their
-// application's kanban status (see STATUS_LEGEND); events not linked to an
-// application fall back to grey.
+// application's kanban status (see STATUS_LEGEND). Events come from applications
+// (deadlines) — there's no manual "add event" here, since applications are
+// created from the board's own "Add application" button.
 export function CalendarPanel({ accessToken, applications = [] }: Props) {
-  const { events, loading, error, create, remove } = useCalendarEvents(accessToken)
+  const { events, loading, error, remove } = useCalendarEvents(accessToken)
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [selectedDate, setSelectedDate] = useState<string>(() => toDateKey(new Date()))
   const [detailsEvent, setDetailsEvent] = useState<CalendarDisplayEvent | null>(null)
-  const [showAdd, setShowAdd] = useState(false)
 
   // Attach each event's application status (for colour). Deadline markers carry
   // it already; user-created events look it up via their applicationId.
@@ -47,15 +46,7 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
   return (
     <div className="flex flex-col gap-3">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-semibold">Calendar</span>
-        <button
-          onClick={() => setShowAdd(true)}
-          className="text-xs px-2.5 py-1 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-        >
-          + Add
-        </button>
-      </div>
+      <span className="text-sm font-semibold">Calendar</span>
 
       {/* Month grid */}
       <div className="bg-white border border-gray-100 rounded-2xl p-3">
@@ -139,17 +130,6 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
                   setDetailsEvent(null)
                 }
           }
-        />
-      )}
-
-      {showAdd && (
-        <AddEventForm
-          defaultDate={selectedDate}
-          onCancel={() => setShowAdd(false)}
-          onSubmit={async (input) => {
-            await create(input)
-            setShowAdd(false)
-          }}
         />
       )}
     </div>
