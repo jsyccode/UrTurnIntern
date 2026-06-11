@@ -1,0 +1,149 @@
+import type { Request, Response, NextFunction } from "express";
+import type { AuthenticatedRequest } from "../auth/authRequest.js";
+import { env } from "../../config/env.js";
+import { decryptSecret } from "../../lib/tokenCrypto.js";
+import {
+  buildAuthUrl,
+  createAppCalendar,
+  deleteAppCalendar,
+  exchangeCodeForTokens,
+  isGoogleConfigured,
+  revokeToken,
+} from "./googleOAuthService.js";
+import {
+  deleteConnection,
+  deleteEventLinks,
+  getAccessContext,
+  getConnection,
+  isConnected,
+  saveConnection,
+} from "./googleConnectionService.js";
+import { consumeState, createState } from "./oauthState.js";
+import { syncDeadlines } from "./googleSyncService.js";
+
+// POST /api/google-calendar/connect
+// Returns the Google consent URL for the authenticated user. The client then
+// redirects the browser to it.
+export async function connectHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    if (!isGoogleConfigured()) {
+      res.status(503).json({ error: "Google Calendar is not configured on the server" });
+      return;
+    }
+    const state = createState(req.user.id);
+    res.json({ url: buildAuthUrl(state) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// GET /api/google-calendar/callback
+// Google redirects the browser here after consent (NO auth header). We map the
+// `state` back to the user, store the refresh token, create the app calendar,
+// then bounce the browser back to the client app with a status query param.
+export async function callbackHandler(req: Request, res: Response) {
+  const appUrl = env.CLIENT_APP_URL;
+  try {
+    const code = typeof req.query.code === "string" ? req.query.code : null;
+    const state = typeof req.query.state === "string" ? req.query.state : null;
+    const oauthError = typeof req.query.error === "string" ? req.query.error : null;
+
+    if (oauthError) {
+      res.redirect(`${appUrl}/?google=denied`);
+      return;
+    }
+    if (!code || !state) {
+      res.redirect(`${appUrl}/?google=error`);
+      return;
+    }
+
+    const userId = consumeState(state);
+    if (!userId) {
+      res.redirect(`${appUrl}/?google=expired`);
+      return;
+    }
+
+    const tokens = await exchangeCodeForTokens(code);
+    if (!tokens.refresh_token) {
+      // Google only returns a refresh token on first consent. `prompt=consent`
+      // should force it; if it's still missing, ask the user to remove access
+      // at myaccount.google.com and reconnect.
+      res.redirect(`${appUrl}/?google=norefresh`);
+      return;
+    }
+
+    const calendarId = await createAppCalendar(tokens.access_token);
+    await saveConnection(userId, tokens.refresh_token, calendarId);
+    res.redirect(`${appUrl}/?google=connected`);
+  } catch {
+    res.redirect(`${appUrl}/?google=error`);
+  }
+}
+
+// GET /api/google-calendar/status
+export async function statusHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    res.json({
+      configured: isGoogleConfigured(),
+      connected: await isConnected(req.user.id),
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// DELETE /api/google-calendar/connect
+// Revoke the token at Google (best effort) and remove the stored connection.
+export async function disconnectHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const connection = await getConnection(req.user.id);
+    if (connection) {
+      // Best-effort: delete the InternshipTracker calendar (and its events) from
+      // the user's account. Needs a live access token, so skip if refresh fails.
+      try {
+        const ctx = await getAccessContext(req.user.id);
+        if (ctx) await deleteAppCalendar(ctx.accessToken, ctx.calendarId);
+      } catch {
+        // ignore — token may be expired/revoked
+      }
+      try {
+        await revokeToken(decryptSecret(connection.refresh_token_encrypted));
+      } catch {
+        // Ignore revoke failures — we still drop our copy below.
+      }
+      await deleteConnection(req.user.id);
+      // Clear sync links so a future reconnect re-syncs into the new calendar.
+      await deleteEventLinks(req.user.id);
+    }
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/google-calendar/sync
+// Reconcile the user's application deadlines into their Google calendar.
+export async function syncHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const result = await syncDeadlines(req.user.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}

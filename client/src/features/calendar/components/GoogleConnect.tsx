@@ -1,0 +1,58 @@
+import { useState } from 'react'
+import type { GoogleStatus } from '../hooks/useGoogleCalendar'
+
+interface Props {
+  status: GoogleStatus | null
+  onConnect: () => Promise<void>
+  onDisconnect: () => Promise<void>
+}
+
+// Connect / disconnect Google Calendar. Renders nothing until the server
+// reports Google is configured (credentials present), so it stays invisible
+// while Phase 2 isn't set up. State is owned by the parent's useGoogleCalendar.
+export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (!status || !status.configured) return null
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="px-1">
+      {status.connected ? (
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="flex items-center gap-1 text-emerald-600">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            Google Calendar connected
+          </span>
+          <button
+            onClick={() => run(onDisconnect)}
+            disabled={busy}
+            className="text-gray-400 hover:text-gray-700 disabled:opacity-50"
+          >
+            Disconnect
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={() => run(onConnect)}
+          disabled={busy}
+          className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        >
+          {busy ? 'Connecting…' : 'Connect Google Calendar'}
+        </button>
+      )}
+      {error && <p className="mt-1 text-[11px] text-red-600">{error}</p>}
+    </div>
+  )
+}

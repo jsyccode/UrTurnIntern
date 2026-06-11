@@ -1,0 +1,235 @@
+import { env } from "../../config/env.js";
+
+// Low-level Google OAuth + Calendar REST helpers. No DB access here. We call
+// Google's HTTP endpoints directly with the built-in `fetch` (Node 18+), so no
+// Google SDK dependency is needed.
+
+const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
+const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
+const REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
+const CALENDAR_API = "https://www.googleapis.com/calendar/v3";
+
+// Narrow, privacy-preserving scopes: manage ONLY our own app-created calendar,
+// and read free/busy availability (no event details). Verified against
+// https://developers.google.com/workspace/calendar/api/auth
+export const GOOGLE_SCOPES = [
+  "https://www.googleapis.com/auth/calendar.app.created",
+  "https://www.googleapis.com/auth/calendar.freebusy",
+];
+
+export function isGoogleConfigured(): boolean {
+  return Boolean(
+    env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REDIRECT_URI
+  );
+}
+
+function requireConfig(): {
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+} {
+  if (!isGoogleConfigured()) {
+    throw new Error(
+      "Google Calendar is not configured (set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI)"
+    );
+  }
+  return {
+    clientId: env.GOOGLE_CLIENT_ID as string,
+    clientSecret: env.GOOGLE_CLIENT_SECRET as string,
+    redirectUri: env.GOOGLE_REDIRECT_URI as string,
+  };
+}
+
+// Build the Google consent URL the user is sent to. `access_type=offline` +
+// `prompt=consent` ensures we receive a refresh token.
+export function buildAuthUrl(state: string): string {
+  const { clientId, redirectUri } = requireConfig();
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: GOOGLE_SCOPES.join(" "),
+    access_type: "offline",
+    prompt: "consent",
+    include_granted_scopes: "true",
+    state,
+  });
+  return `${AUTH_ENDPOINT}?${params.toString()}`;
+}
+
+export type GoogleTokenResponse = {
+  access_token: string;
+  expires_in: number;
+  refresh_token?: string;
+  scope?: string;
+  token_type?: string;
+};
+
+export async function exchangeCodeForTokens(
+  code: string
+): Promise<GoogleTokenResponse> {
+  const { clientId, clientSecret, redirectUri } = requireConfig();
+  const res = await fetch(TOKEN_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Google token exchange failed: ${res.status} ${await res.text()}`);
+  }
+  return (await res.json()) as GoogleTokenResponse;
+}
+
+export async function refreshAccessToken(
+  refreshToken: string
+): Promise<GoogleTokenResponse> {
+  const { clientId, clientSecret } = requireConfig();
+  const res = await fetch(TOKEN_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret,
+      grant_type: "refresh_token",
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`Google token refresh failed: ${res.status} ${await res.text()}`);
+  }
+  return (await res.json()) as GoogleTokenResponse;
+}
+
+// Best-effort revoke (used on disconnect). Failures are swallowed by the caller.
+export async function revokeToken(token: string): Promise<void> {
+  await fetch(`${REVOKE_ENDPOINT}?token=${encodeURIComponent(token)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+  });
+}
+
+// Create the dedicated secondary calendar in the user's account and return its
+// id. With the `calendar.app.created` scope the app can only ever touch this
+// calendar — never the user's personal events.
+export async function createAppCalendar(accessToken: string): Promise<string> {
+  const res = await fetch(`${CALENDAR_API}/calendars`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ summary: "InternshipTracker" }),
+  });
+  if (!res.ok) {
+    throw new Error(`Create calendar failed: ${res.status} ${await res.text()}`);
+  }
+  const data = (await res.json()) as { id: string };
+  return data.id;
+}
+
+function addDaysIso(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+// Insert an all-day event. Google treats `end.date` as exclusive, so it's the
+// day after `dateStr`. Returns the new event id.
+export async function insertAllDayEvent(
+  accessToken: string,
+  calendarId: string,
+  summary: string,
+  dateStr: string,
+  description?: string
+): Promise<string> {
+  const res = await fetch(
+    `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        summary,
+        description,
+        start: { date: dateStr },
+        end: { date: addDaysIso(dateStr, 1) },
+      }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Insert event failed: ${res.status} ${await res.text()}`);
+  }
+  const data = (await res.json()) as { id: string };
+  return data.id;
+}
+
+export async function patchAllDayEvent(
+  accessToken: string,
+  calendarId: string,
+  eventId: string,
+  summary: string,
+  dateStr: string
+): Promise<void> {
+  const res = await fetch(
+    `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        summary,
+        start: { date: dateStr },
+        end: { date: addDaysIso(dateStr, 1) },
+      }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Patch event failed: ${res.status} ${await res.text()}`);
+  }
+}
+
+export async function deleteEvent(
+  accessToken: string,
+  calendarId: string,
+  eventId: string
+): Promise<void> {
+  const res = await fetch(
+    `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  // 404 / 410 mean it's already gone — treat as success.
+  if (!res.ok && res.status !== 404 && res.status !== 410) {
+    throw new Error(`Delete event failed: ${res.status} ${await res.text()}`);
+  }
+}
+
+// Delete the dedicated InternshipTracker calendar (and all its events) from the
+// user's account. Used on disconnect to remove our footprint.
+export async function deleteAppCalendar(
+  accessToken: string,
+  calendarId: string
+): Promise<void> {
+  const res = await fetch(
+    `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+  if (!res.ok && res.status !== 404 && res.status !== 410) {
+    throw new Error(`Delete calendar failed: ${res.status} ${await res.text()}`);
+  }
+}

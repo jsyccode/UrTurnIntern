@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useCalendarEvents } from '../hooks/useCalendarEvents'
 import { CalendarMonthGrid } from './CalendarMonthGrid'
 import { EventDetailsModal } from './EventDetailsModal'
+import { GoogleConnect } from './GoogleConnect'
+import { useGoogleCalendar } from '../hooks/useGoogleCalendar'
 import type { CalendarDisplayEvent } from '../types'
 import type { Application } from '@/features/applications/types'
 import { applicationDeadlineEvents, isApplicationDeadline } from '../applicationEvents'
@@ -30,6 +32,49 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [selectedDate, setSelectedDate] = useState<string>(() => toDateKey(new Date()))
   const [detailsEvent, setDetailsEvent] = useState<CalendarDisplayEvent | null>(null)
+  const [googleMessage, setGoogleMessage] = useState<{ text: string; ok: boolean } | null>(null)
+
+  // Google Calendar connection + automatic deadline sync.
+  const {
+    status: googleStatus,
+    connect: googleConnect,
+    disconnect: googleDisconnect,
+    sync: googleSync,
+  } = useGoogleCalendar(accessToken)
+  const googleConnected = googleStatus?.connected ?? false
+  // Stable signature of (application, deadline) pairs — changes when a deadline
+  // is added, edited, or removed, which is exactly when we want to re-sync.
+  const deadlineSignature = applications
+    .filter((a) => a.deadline)
+    .map((a) => `${a.id}:${a.deadline}`)
+    .sort()
+    .join('|')
+  useEffect(() => {
+    if (googleConnected) void googleSync()
+  }, [googleConnected, deadlineSignature, googleSync])
+
+  // Show a one-off message after the Google OAuth redirect, then strip the
+  // `?google=…` param from the URL so it doesn't linger.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const g = params.get('google')
+    if (!g) return
+    const messages: Record<string, string> = {
+      connected: '✓ Google Calendar connected',
+      denied: 'Google connection was cancelled.',
+      expired: 'That connection link expired — please try again.',
+      norefresh:
+        "Couldn't get permission. Remove the app's access in your Google account, then reconnect.",
+      error: "Couldn't connect to Google — please try again.",
+    }
+    const text = messages[g]
+    if (text) setGoogleMessage({ text, ok: g === 'connected' })
+    params.delete('google')
+    const qs = params.toString()
+    window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : ''))
+    const timer = window.setTimeout(() => setGoogleMessage(null), 6000)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   // Attach each event's application status (for colour). Deadline markers carry
   // it already; user-created events look it up via their applicationId.
@@ -115,6 +160,18 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
           </span>
         ))}
       </div>
+
+      {/* Google Calendar connect (Phase 2) — hidden until configured server-side */}
+      {googleMessage && (
+        <p className={`px-1 text-[11px] ${googleMessage.ok ? 'text-emerald-600' : 'text-red-600'}`}>
+          {googleMessage.text}
+        </p>
+      )}
+      <GoogleConnect
+        status={googleStatus}
+        onConnect={googleConnect}
+        onDisconnect={googleDisconnect}
+      />
 
       {detailsEvent && (
         <EventDetailsModal

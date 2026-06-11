@@ -22,6 +22,8 @@ InternshipTracker/
 ├── server/               → Express API
 ├── server/routes/        → Route definitions
 ├── server/src/modules/ai/ → Gemini/AI integration logic
+├── server/src/modules/googleCalendar/ → Google Calendar OAuth + deadline sync
+├── client/src/features/calendar/ → In-app calendar UI (board sidebar)
 ├── supabase/             → Database migrations
 └── docs/                 → Project documentation (for detailed guides)
 ```
@@ -87,6 +89,13 @@ CORS_ORIGIN=http://localhost:3000
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
 GEMINI_API_KEY=
+
+# Google Calendar integration (optional — calendar features work without these)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://localhost:8000/api/google-calendar/callback
+CLIENT_APP_URL=http://localhost:3000
+TOKEN_ENCRYPTION_KEY=        # 32-byte hex; encrypts the stored Google refresh token
 ```
 
 ---
@@ -97,6 +106,8 @@ GEMINI_API_KEY=
 - **Auth**: Supabase handles auth; client gets JWT token → server validates with service role key
 - **Database**: PostgreSQL with Row Level Security (RLS) for data isolation by user
 - **AI Integration**: All Gemini calls go through `server/src/modules/ai/` with JWT auth from client
+- **Calendar**: In-app calendar in the board's left sidebar (`client/src/features/calendar/`), backed by the `calendar_events` table; items are coloured by application status, and application deadlines appear automatically.
+- **Google Calendar (opt-in)**: `server/src/modules/googleCalendar/` handles OAuth (encrypted refresh token + a dedicated "InternshipTracker" calendar) and pushes application deadlines as all-day events. Minimal scopes (`calendar.app.created` + `calendar.freebusy`) mean the app cannot read personal events. All Google calls route through the backend.
 
 ---
 
