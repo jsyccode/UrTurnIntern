@@ -15,6 +15,7 @@ import { ApplicationJobContextTab } from '@/features/applications/components/App
 import { ApplicationDocumentsSection } from '@/features/applications/components/ApplicationDocumentsSection'
 import { uploadDocuments } from '@/features/applications/hooks/useDocuments'
 import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
+import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -492,33 +493,40 @@ export function KanbanBoard({
           Analyzing job description in the background — it'll appear under Job Context when ready.
         </div>
       )}
-      {/* Board */}
-      <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4">
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
-          <div className="flex gap-3 min-w-max h-full items-start">
-            {STATUSES.map(status => (
-              <KanbanColumn
-                key={status}
-                status={status}
-                applications={sortedApplications.filter(a => a.status === status)}
-                onCardClick={(app) => setSelectedApp(app)}
-                onEdit={(app) => {
-                  setSubmitError(null)
-                  setSelectedApp(null)
-                  setEditingApp(app)
-                }}
-                onDelete={(app) => {
-                  setSubmitError(null)
-                  void handleDelete(app)
-                }}
-              />
-            ))}
-          </div>
-        </DndContext>
+      {/* Body: leftmost calendar sidebar + board */}
+      <div className="flex-1 min-h-0 flex">
+        {/* Calendar sidebar — quick reference without leaving the board. */}
+        <aside className="w-80 shrink-0 border-r border-gray-100 overflow-y-auto p-3">
+          <CalendarPanel accessToken={accessToken} applications={applications} />
+        </aside>
+        {/* Board */}
+        <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <div className="flex gap-3 min-w-max h-full items-start">
+              {STATUSES.map(status => (
+                <KanbanColumn
+                  key={status}
+                  status={status}
+                  applications={sortedApplications.filter(a => a.status === status)}
+                  onCardClick={(app) => setSelectedApp(app)}
+                  onEdit={(app) => {
+                    setSubmitError(null)
+                    setSelectedApp(null)
+                    setEditingApp(app)
+                  }}
+                  onDelete={(app) => {
+                    setSubmitError(null)
+                    void handleDelete(app)
+                  }}
+                />
+              ))}
+            </div>
+          </DndContext>
+        </div>
       </div>
     </div>
   )

@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import { useCalendarEvents } from '../hooks/useCalendarEvents'
+import { CalendarMonthGrid } from './CalendarMonthGrid'
+import { EventDetailsModal } from './EventDetailsModal'
+import { AddEventForm } from './AddEventForm'
+import type { CalendarDisplayEvent } from '../types'
+import type { Application } from '@/features/applications/types'
+import { applicationDeadlineEvents, isApplicationDeadline } from '../applicationEvents'
+import { STATUS_LEGEND, statusColor } from '../eventColors'
+import {
+  MONTH_NAMES,
+  addMonths,
+  eventDateKey,
+  formatDateLong,
+  formatTime,
+  startOfMonth,
+  toDateKey,
+} from '../dateUtils'
+
+interface Props {
+  accessToken: string
+  applications?: Application[]
+}
+
+// Embeddable calendar for the board's left sidebar. Items are coloured by their
+// application's kanban status (see STATUS_LEGEND); events not linked to an
+// application fall back to grey.
+export function CalendarPanel({ accessToken, applications = [] }: Props) {
+  const { events, loading, error, create, remove } = useCalendarEvents(accessToken)
+  const [month, setMonth] = useState(() => startOfMonth(new Date()))
+  const [selectedDate, setSelectedDate] = useState<string>(() => toDateKey(new Date()))
+  const [detailsEvent, setDetailsEvent] = useState<CalendarDisplayEvent | null>(null)
+  const [showAdd, setShowAdd] = useState(false)
+
+  // Attach each event's application status (for colour). Deadline markers carry
+  // it already; user-created events look it up via their applicationId.
+  const appStatusById = new Map(applications.map((a) => [a.id, a.status] as const))
+  const displayEvents: CalendarDisplayEvent[] = [
+    ...events.map((e) => ({
+      ...e,
+      applicationStatus: e.applicationId ? appStatusById.get(e.applicationId) ?? null : null,
+    })),
+    ...applicationDeadlineEvents(applications),
+  ]
+  const dayEvents = displayEvents.filter((e) => eventDateKey(e) === selectedDate)
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-semibold">Calendar</span>
+        <button
+          onClick={() => setShowAdd(true)}
+          className="text-xs px-2.5 py-1 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+        >
+          + Add
+        </button>
+      </div>
+
+      {/* Month grid */}
+      <div className="bg-white border border-gray-100 rounded-2xl p-3">
+        <div className="flex items-center justify-between mb-2">
+          <button
+            onClick={() => setMonth((m) => addMonths(m, -1))}
+            className="px-2 py-0.5 rounded-lg hover:bg-gray-100 text-gray-600"
+            aria-label="Previous month"
+          >
+            ‹
+          </button>
+          <h2 className="text-xs font-semibold">
+            {MONTH_NAMES[month.getMonth()]} {month.getFullYear()}
+          </h2>
+          <button
+            onClick={() => setMonth((m) => addMonths(m, 1))}
+            className="px-2 py-0.5 rounded-lg hover:bg-gray-100 text-gray-600"
+            aria-label="Next month"
+          >
+            ›
+          </button>
+        </div>
+        <CalendarMonthGrid
+          month={month}
+          events={displayEvents}
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+        />
+      </div>
+
+      {/* Selected day's events */}
+      <div className="bg-white border border-gray-100 rounded-2xl p-3">
+        <h3 className="text-xs font-semibold mb-0.5">{formatDateLong(selectedDate)}</h3>
+        <p className="text-[11px] text-gray-400 mb-2">
+          {dayEvents.length === 0
+            ? 'No events'
+            : `${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}`}
+        </p>
+        {loading && <p className="text-[11px] text-gray-400">Loading…</p>}
+        {error && <p className="text-[11px] text-red-600">{error}</p>}
+        <div className="space-y-1.5">
+          {dayEvents.map((e) => (
+            <button
+              key={e.id}
+              onClick={() => setDetailsEvent(e)}
+              className="w-full text-left rounded-xl border border-gray-100 hover:border-emerald-200 hover:bg-emerald-50/40 px-2.5 py-1.5 transition-colors"
+            >
+              <div className="flex items-center gap-2">
+                <span className={`h-2 w-2 rounded-full ${statusColor(e.applicationStatus)}`} />
+                <span className="text-xs font-medium text-gray-800 truncate">{e.title}</span>
+              </div>
+              <p className="text-[11px] text-gray-400 mt-0.5 ml-4 capitalize">
+                {e.allDay ? 'All day' : formatTime(e.startsAt)} · {e.eventType}
+              </p>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Legend — colours match the kanban columns */}
+      <div className="flex flex-wrap gap-x-3 gap-y-1 px-1">
+        {STATUS_LEGEND.map((s) => (
+          <span key={s.status} className="flex items-center gap-1 text-[11px] text-gray-500">
+            <span className={`h-2 w-2 rounded-full ${s.color}`} />
+            {s.label}
+          </span>
+        ))}
+      </div>
+
+      {detailsEvent && (
+        <EventDetailsModal
+          event={detailsEvent}
+          onClose={() => setDetailsEvent(null)}
+          // Application-deadline markers are read-only (edit them from the
+          // application card), so no delete action for those.
+          onDelete={
+            isApplicationDeadline(detailsEvent)
+              ? undefined
+              : async () => {
+                  await remove(detailsEvent.id)
+                  setDetailsEvent(null)
+                }
+          }
+        />
+      )}
+
+      {showAdd && (
+        <AddEventForm
+          defaultDate={selectedDate}
+          onCancel={() => setShowAdd(false)}
+          onSubmit={async (input) => {
+            await create(input)
+            setShowAdd(false)
+          }}
+        />
+      )}
+    </div>
+  )
+}
