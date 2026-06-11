@@ -63,6 +63,8 @@ export function KanbanBoard({
   const [statusFilter, setStatusFilter] = useState<'all' | ApplicationStatus>('all')
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
   const [showFilterMenu, setShowFilterMenu] = useState(false)
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
+  const [showSortMenu, setShowSortMenu] = useState(false)
 
   const visibleApplications = applications.filter((app) => {
     const matchesStatus = statusFilter === 'all' || app.status === statusFilter
@@ -70,6 +72,13 @@ export function KanbanBoard({
     return matchesStatus && matchesPlatform
   })
 
+  const sortedApplications = [...visibleApplications].sort((a, b) => {
+    if (sortBy === 'company') return a.company.localeCompare(b.company)
+    if (sortBy === 'role') return a.role.localeCompare(b.role)
+    if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  })
+  
   useEffect(() => {
     if (!addPrefill) return
 
@@ -202,7 +211,7 @@ export function KanbanBoard({
               onClick={() => setShowFilterMenu((prev) => !prev)}
               className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
             >
-              ⚙️ Filter
+              ⚙️ Filter & Sort
             </button>
             {showFilterMenu && (
               <div className="absolute right-0 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-20">
@@ -240,6 +249,20 @@ export function KanbanBoard({
                       <option value="Other">Other</option>
                     </select>
                   </label>
+
+                  <label className="block">
+                    <span className="mb-1 block font-medium text-gray-500">Sort</span>
+                    <select
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'company' | 'role')}
+                      className="text-xs border border-gray-200 rounded-lg px-2 py-1"
+                    >
+                      <option value="newest">Newest first</option>
+                      <option value="oldest">Oldest first</option>
+                      <option value="company">Company A–Z</option>
+                      <option value="role">Role A–Z</option>
+                    </select>
+                  </label>
                 </div>
 
                 <div className="mt-3 flex items-center justify-between gap-2">
@@ -248,6 +271,7 @@ export function KanbanBoard({
                     onClick={() => {
                       setStatusFilter('all')
                       setPlatformFilter('all')
+                      setSortBy('newest')
                     }}
                     className="text-xs text-gray-500 hover:text-gray-900"
                   >
@@ -264,6 +288,7 @@ export function KanbanBoard({
               </div>
             )}
           </div>
+          
           <button
             onClick={async () => {
               const latestApplications = await refresh()
@@ -480,7 +505,7 @@ export function KanbanBoard({
               <KanbanColumn
                 key={status}
                 status={status}
-                applications={visibleApplications.filter(a => a.status === status)}
+                applications={sortedApplications.filter(a => a.status === status)}
                 onCardClick={(app) => setSelectedApp(app)}
                 onEdit={(app) => {
                   setSubmitError(null)
