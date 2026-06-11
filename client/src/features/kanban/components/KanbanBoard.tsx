@@ -64,7 +64,6 @@ export function KanbanBoard({
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
   const [showFilterMenu, setShowFilterMenu] = useState(false)
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
-  const [showSortMenu, setShowSortMenu] = useState(false)
 
   const visibleApplications = applications.filter((app) => {
     const matchesStatus = statusFilter === 'all' || app.status === statusFilter
