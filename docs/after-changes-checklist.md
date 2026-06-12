@@ -25,11 +25,7 @@ Only use `Load unpacked` again if the extension is no longer loaded in Chrome.
 
 This means files in `supabase/migrations` changed.
 
-1. Run `npm run supabase:start`
-2. Run `npm run supabase:reset`
-3. Wait for it to finish
-4. Restart the app if it was already running
-5. Refresh the page and test again
+1. Run `npx supabase migration up --local`
 
 ## Dependencies changed
 
