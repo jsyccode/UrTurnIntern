@@ -63,7 +63,16 @@ export function KanbanBoard({
   const [statusFilter, setStatusFilter] = useState<'all' | ApplicationStatus>('all')
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
   const [showFilterMenu, setShowFilterMenu] = useState(false)
+  const [showColumnPanel, setShowColumnPanel] = useState(false)
+  const [showGhostedColumn, setShowGhostedColumn] = useState(() => {
+    if (typeof window === 'undefined') return false
+
+    const saved = window.localStorage.getItem('kanban-show-ghosted')
+    return saved === null ? false : saved === 'true'
+  })
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
+
+  const visibleStatuses = STATUSES.filter((status) => showGhostedColumn || status !== 'ghosted')
 
   const visibleApplications = applications.filter((app) => {
     const matchesStatus = statusFilter === 'all' || app.status === statusFilter
@@ -78,6 +87,10 @@ export function KanbanBoard({
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   })
   
+  useEffect(() => {
+    window.localStorage.setItem('kanban-show-ghosted', String(showGhostedColumn))
+  }, [showGhostedColumn])
+
   useEffect(() => {
     if (!addPrefill) return
 
@@ -251,6 +264,19 @@ export function KanbanBoard({
                   </label>
 
                   <label className="block">
+                    <span className="mb-1 block font-medium text-gray-500">Columns</span>
+                    <label className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 px-2.5 py-2 text-sm text-gray-700">
+                      <span>Show Ghosted</span>
+                      <input
+                        type="checkbox"
+                        checked={showGhostedColumn}
+                        onChange={(e) => setShowGhostedColumn(e.target.checked)}
+                        className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                    </label>
+                  </label>
+
+                  <label className="block">
                     <span className="mb-1 block font-medium text-gray-500">Sort</span>
                     <select
                       value={sortBy}
@@ -272,6 +298,7 @@ export function KanbanBoard({
                       setStatusFilter('all')
                       setPlatformFilter('all')
                       setSortBy('newest')
+                      setShowGhostedColumn(false)
                     }}
                     className="text-xs text-gray-500 hover:text-gray-900"
                   >
@@ -289,6 +316,13 @@ export function KanbanBoard({
             )}
           </div>
           
+          <button
+            type="button"
+            onClick={() => setShowColumnPanel((prev) => !prev)}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Columns
+          </button>
           <button
             onClick={async () => {
               const latestApplications = await refresh()
@@ -330,6 +364,39 @@ export function KanbanBoard({
           </button>
         </div>
       </div>
+
+      {showColumnPanel && (
+        <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={() => setShowColumnPanel(false)}>
+          <aside
+            className="h-full w-72 border-l border-gray-200 bg-white shadow-2xl p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-gray-400">Board</p>
+                <h3 className="text-sm font-semibold text-gray-900">Columns</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowColumnPanel(false)}
+                className="text-xs text-gray-500 hover:text-gray-900"
+              >
+                Close
+              </button>
+            </div>
+
+            <label className="flex items-center justify-between rounded-xl border border-gray-200 px-3 py-3 text-sm text-gray-700 hover:bg-gray-50">
+              <span>Show Ghosted</span>
+              <input
+                type="checkbox"
+                checked={showGhostedColumn}
+                onChange={(e) => setShowGhostedColumn(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+              />
+            </label>
+          </aside>
+        </div>
+      )}
 
       {/* Add form overlay */}
       {showForm && (
@@ -501,7 +568,7 @@ export function KanbanBoard({
           onDragEnd={handleDragEnd}
         >
           <div className="flex gap-3 min-w-max h-full items-start">
-            {STATUSES.map(status => (
+            {visibleStatuses.map(status => (
               <KanbanColumn
                 key={status}
                 status={status}
