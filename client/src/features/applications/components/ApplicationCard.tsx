@@ -7,6 +7,7 @@ const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; col
   interview: { border: '#0891B2', bg: '#E0F7FE', color: '#155E75', label: 'Interview' },
   offer:     { border: '#639922', bg: '#EAF3DE', color: '#27500A', label: 'Offer' },
   rejected:  { border: '#E24B4A', bg: '#FCEBEB', color: '#791F1F', label: 'Rejected' },
+  ghosted:   { border: '#64748B', bg: '#F1F5F9', color: '#334155', label: 'Ghosted' },
 }
 
 function formatDate(dateStr: string) {

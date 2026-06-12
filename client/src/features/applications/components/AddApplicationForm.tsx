@@ -5,7 +5,7 @@ import { DocumentUploadSection, type DocumentDisplayItem } from './DocumentUploa
 import { JobDescriptionFields } from './JobDescriptionFields'
 
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
-const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
+const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
 
 function toDateInputValue(value?: string) {
   return value?.slice(0, 10) ?? ''

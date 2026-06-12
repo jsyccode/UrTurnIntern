@@ -23,7 +23,7 @@ import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 // This component mostly handles presentation and delegates data logic to
 // the hook and services.
 
-const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
+const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 
 function formatDisplayDate(date: string) {
@@ -229,6 +229,7 @@ export function KanbanBoard({
                       <option value="interview">Interview</option>
                       <option value="offer">Offer</option>
                       <option value="rejected">Rejected</option>
+                      <option value="ghosted">Ghosted</option>
                     </select>
                   </label>
 

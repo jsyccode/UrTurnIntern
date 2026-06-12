@@ -18,6 +18,7 @@ const STATUS_LABELS: Record<ApplicationStatus, string> = {
   interview: 'Interview',
   offer: 'Offer',
   rejected: 'Rejected',
+  ghosted: 'Ghosted',
 }
 
 const STATUS_COLORS: Record<ApplicationStatus, string> = {
@@ -27,9 +28,10 @@ const STATUS_COLORS: Record<ApplicationStatus, string> = {
   interview: '#0891b2',
   offer: '#16a34a',
   rejected: '#dc2626',
+  ghosted: '#64748b',
 }
 
-const STATUS_ORDER: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
+const STATUS_ORDER: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
 
 type TreemapGroup = 'role' | 'industry' | 'platform'
 
