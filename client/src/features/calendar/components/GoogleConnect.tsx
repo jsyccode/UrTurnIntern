@@ -23,6 +23,11 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
       await action()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong')
+    } finally {
+      // Always clear the busy flag — including on success — so after a
+      // disconnect the button returns to "Connect Google Calendar" instead of
+      // staying stuck on "Connecting…". (For connect, the page is already
+      // navigating to Google, so this is harmless.)
       setBusy(false)
     }
   }
