@@ -5,6 +5,7 @@ export type ApplicationStatus =
   | 'interview'
   | 'offer'
   | 'rejected'
+  | 'ghosted'
 
 export type Platform =
   | 'LinkedIn'

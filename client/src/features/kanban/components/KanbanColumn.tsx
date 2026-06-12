@@ -10,6 +10,7 @@ const COLUMN_STYLES: Record<ApplicationStatus, { header: string; title: string; 
   interview: { header: 'bg-cyan-50',    title: 'text-cyan-900',  count: 'bg-cyan-200 text-cyan-900',     ring: 'ring-cyan-300 bg-cyan-50/60', label: 'Interview' },
   offer:     { header: 'bg-green-50',   title: 'text-green-900',  count: 'bg-green-200 text-green-900',   ring: 'ring-green-300 bg-green-50/60', label: 'Offer' },
   rejected:  { header: 'bg-red-50',     title: 'text-red-900',    count: 'bg-red-200 text-red-900',       ring: 'ring-red-300 bg-red-50/60', label: 'Rejected' },
+  ghosted:   { header: 'bg-slate-50',   title: 'text-slate-900',  count: 'bg-slate-200 text-slate-900',   label: 'Ghosted' },
 }
 
 interface Props {

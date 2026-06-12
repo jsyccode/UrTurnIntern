@@ -7,6 +7,7 @@ const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; col
   interview: { border: '#0891B2', bg: '#E0F7FE', color: '#155E75', label: 'Interview' },
   offer:     { border: '#639922', bg: '#EAF3DE', color: '#27500A', label: 'Offer' },
   rejected:  { border: '#E24B4A', bg: '#FCEBEB', color: '#791F1F', label: 'Rejected' },
+  ghosted:   { border: '#64748B', bg: '#F1F5F9', color: '#334155', label: 'Ghosted' },
 }
 
 function formatDate(dateStr: string) {
@@ -24,12 +25,23 @@ interface Props {
 
 export function ApplicationCard({ application, onClick, onEdit, onDelete, documentCount = 0 }: Props) {
   const s = STATUS_STYLES[application.status]
+  const isOverdue = (() => {
+    if (!application.deadline) return false
+
+    const deadline = new Date(application.deadline)
+    const today = new Date()
+
+    deadline.setHours(0, 0, 0, 0)
+    today.setHours(0, 0, 0, 0)
+
+    return deadline < today
+  })()
 
   return (
     <div
       onClick={onClick}
       className="bg-white rounded-xl border-l-4 border border-gray-100 p-3 cursor-pointer hover:border-gray-300 transition-colors"
-      style={{ borderLeftColor: s.border }}
+      style={{ borderLeftColor: s.border, backgroundColor: isOverdue? '#FFF5F5' : '#FFFFFF', borderColor: isOverdue? '#FECACA' : '#F3F4F6' }}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -81,7 +93,13 @@ export function ApplicationCard({ application, onClick, onEdit, onDelete, docume
       </div>
 
       {application.deadline && (
-        <p className="text-xs text-gray-400 mt-1.5">{formatDate(application.deadline)}</p>
+        <p 
+          className={`text-xs mt-1.5 font-medium ${
+            isOverdue ? 'text-red-600' : 'text-gray-400'
+          }`}
+        >
+          &#x23F2; {isOverdue ? 'Overdue' : formatDate(application.deadline)}
+        </p>
       )}
 
       <div className="mt-2 border-t border-gray-100 pt-2">
