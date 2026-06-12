@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
 import {
   DndContext,
+  DragOverlay,
   PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
 import type { Application, ApplicationStatus, Platform } from '@/features/applications/types'
 import { KanbanColumn } from './KanbanColumn'
 import { AddApplicationForm, type AddApplicationSubmit } from '@/features/applications/components/AddApplicationForm'
+import { ApplicationCard } from '@/features/applications/components/ApplicationCard'
 import { useApplications } from '@/features/applications/hooks/useApplications'
 import { ApplicationJobContextTab } from '@/features/applications/components/ApplicationJobContextTab'
 import { ApplicationDocumentsSection } from '@/features/applications/components/ApplicationDocumentsSection'
@@ -64,8 +68,17 @@ export function KanbanBoard({
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
   const [showFilterMenu, setShowFilterMenu] = useState(false)
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
+  const [draggingAppId, setDraggingAppId] = useState<string | null>(null)
+  const [dragOverStatus, setDragOverStatus] = useState<ApplicationStatus | null>(null)
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
 
-  const visibleApplications = applications.filter((app) => {
+  const displayApplications = applications.map((app) => {
+    const previewStatus = app.id === draggingAppId ? dragOverStatus : null
+    const status = previewStatus ?? statusOverrides[app.id] ?? app.status
+    return status === app.status ? app : { ...app, status }
+  })
+
+  const visibleApplications = displayApplications.filter((app) => {
     const matchesStatus = statusFilter === 'all' || app.status === statusFilter
     const matchesPlatform = platformFilter === 'all' || app.platform === platformFilter
     return matchesStatus && matchesPlatform
@@ -77,6 +90,9 @@ export function KanbanBoard({
     if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   })
+  const draggingApp = draggingAppId
+    ? displayApplications.find((application) => application.id === draggingAppId)
+    : null
   
   useEffect(() => {
     if (!addPrefill) return
@@ -180,20 +196,51 @@ export function KanbanBoard({
     }
   }
 
-  async function handleDragEnd(event: DragEndEvent) {
+  function handleDragStart(event: DragStartEvent) {
+    const appId = String(event.active.id)
+    const app = applications.find((application) => application.id === appId)
+    setDraggingAppId(appId)
+    setDragOverStatus(app?.status ?? null)
+  }
+
+  function handleDragOver(event: DragOverEvent) {
     const nextStatus = event.over?.id
+    setDragOverStatus(isStatus(nextStatus) ? nextStatus : null)
+  }
+
+  async function handleDragEnd(event: DragEndEvent) {
+    const appId = String(event.active.id)
+    const nextStatus = event.over?.id
+    setDraggingAppId(null)
+    setDragOverStatus(null)
     if (!isStatus(nextStatus)) return
 
-    const app = applications.find(application => application.id === event.active.id)
+    const app = applications.find(application => application.id === appId)
     if (!app || app.status === nextStatus) return
 
     try {
       setSubmitError(null)
       setSelectedApp(null)
+      setStatusOverrides((prev) => ({ ...prev, [app.id]: nextStatus }))
       await update(app.id, { status: nextStatus })
+      clearStatusOverride(app.id)
     } catch (err) {
+      clearStatusOverride(app.id)
       setSubmitError(err instanceof Error ? err.message : 'Failed to update status')
     }
+  }
+
+  function handleDragCancel() {
+    setDraggingAppId(null)
+    setDragOverStatus(null)
+  }
+
+  function clearStatusOverride(appId: string) {
+    setStatusOverrides((prev) => {
+      const next = { ...prev }
+      delete next[appId]
+      return next
+    })
   }
 
   return (
@@ -497,7 +544,10 @@ export function KanbanBoard({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
+          onDragCancel={handleDragCancel}
         >
           <div className="flex gap-3 min-w-max h-full items-start">
             {STATUSES.map(status => (
@@ -505,6 +555,8 @@ export function KanbanBoard({
                 key={status}
                 status={status}
                 applications={sortedApplications.filter(a => a.status === status)}
+                draggingApplicationId={draggingAppId}
+                dragOverStatus={dragOverStatus}
                 onCardClick={(app) => setSelectedApp(app)}
                 onEdit={(app) => {
                   setSubmitError(null)
@@ -518,6 +570,16 @@ export function KanbanBoard({
               />
             ))}
           </div>
+          <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
+            {draggingApp ? (
+              <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-blue-200">
+                <ApplicationCard
+                  application={draggingApp}
+                  documentCount={draggingApp.documentCount ?? 0}
+                />
+              </div>
+            ) : null}
+          </DragOverlay>
         </DndContext>
       </div>
     </div>
