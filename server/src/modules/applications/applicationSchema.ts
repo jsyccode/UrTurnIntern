@@ -7,6 +7,7 @@ export const applicationStatusSchema = z.enum([
   "interview",
   "offer",
   "rejected",
+  "ghosted",
 ]);
 
 export const createApplicationSchema = z.object({

@@ -4,7 +4,8 @@ export type ApplicationStatus =
   | "oa"
   | "interview"
   | "offer"
-  | "rejected";
+  | "rejected"
+  | "ghosted";
 
 export type ApplicationRow = {
   id: string;

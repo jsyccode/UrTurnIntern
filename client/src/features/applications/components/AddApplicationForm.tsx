@@ -5,10 +5,16 @@ import { DocumentUploadSection, type DocumentDisplayItem } from './DocumentUploa
 import { JobDescriptionFields } from './JobDescriptionFields'
 
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
-const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
+const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
 
 function toDateInputValue(value?: string) {
   return value?.slice(0, 10) ?? ''
+}
+
+function getDefaultDeadline() {
+  const date = new Date()
+  date.setMonth(date.getMonth() + 1)
+  return date.toISOString().slice(0, 10)
 }
 
 // Submit payload: the application fields plus, when `enableJobAndDocuments` is on,
@@ -83,12 +89,13 @@ export function AddApplicationForm({
     setError('')
     setSubmitting(true)
     try {
+      const finalDeadline = deadline || getDefaultDeadline()
       await onSubmit?.({
         company: company.trim(),
         role: role.trim(),
         platform,
         status,
-        deadline,
+        deadline: finalDeadline,
         url: url.trim(),
         notes: notes.trim(),
         ...(enableJobAndDocuments

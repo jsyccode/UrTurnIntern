@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react'
 import {
   DndContext,
+  DragOverlay,
   PointerSensor,
   closestCenter,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragOverEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
 import type { Application, ApplicationStatus, Platform } from '@/features/applications/types'
 import { KanbanColumn } from './KanbanColumn'
 import { AddApplicationForm, type AddApplicationSubmit } from '@/features/applications/components/AddApplicationForm'
+import { ApplicationCard } from '@/features/applications/components/ApplicationCard'
 import { useApplications } from '@/features/applications/hooks/useApplications'
 import { ApplicationJobContextTab } from '@/features/applications/components/ApplicationJobContextTab'
 import { ApplicationDocumentsSection } from '@/features/applications/components/ApplicationDocumentsSection'
@@ -24,7 +28,7 @@ import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
 // This component mostly handles presentation and delegates data logic to
 // the hook and services.
 
-const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
+const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 
 function formatDisplayDate(date: string) {
@@ -64,9 +68,27 @@ export function KanbanBoard({
   const [statusFilter, setStatusFilter] = useState<'all' | ApplicationStatus>('all')
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
   const [showFilterMenu, setShowFilterMenu] = useState(false)
+  const [showColumnPanel, setShowColumnPanel] = useState(false)
+  const [showGhostedColumn, setShowGhostedColumn] = useState(() => {
+    if (typeof window === 'undefined') return false
+
+    const saved = window.localStorage.getItem('kanban-show-ghosted')
+    return saved === null ? false : saved === 'true'
+  })
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
 
-  const visibleApplications = applications.filter((app) => {
+  const visibleStatuses = STATUSES.filter((status) => showGhostedColumn || status !== 'ghosted')
+  const [draggingAppId, setDraggingAppId] = useState<string | null>(null)
+  const [dragOverStatus, setDragOverStatus] = useState<ApplicationStatus | null>(null)
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
+
+  const displayApplications = applications.map((app) => {
+    const previewStatus = app.id === draggingAppId ? dragOverStatus : null
+    const status = previewStatus ?? statusOverrides[app.id] ?? app.status
+    return status === app.status ? app : { ...app, status }
+  })
+
+  const visibleApplications = displayApplications.filter((app) => {
     const matchesStatus = statusFilter === 'all' || app.status === statusFilter
     const matchesPlatform = platformFilter === 'all' || app.platform === platformFilter
     return matchesStatus && matchesPlatform
@@ -78,7 +100,14 @@ export function KanbanBoard({
     if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   })
+  const draggingApp = draggingAppId
+    ? displayApplications.find((application) => application.id === draggingAppId)
+    : null
   
+  useEffect(() => {
+    window.localStorage.setItem('kanban-show-ghosted', String(showGhostedColumn))
+  }, [showGhostedColumn])
+
   useEffect(() => {
     if (!addPrefill) return
 
@@ -181,20 +210,51 @@ export function KanbanBoard({
     }
   }
 
-  async function handleDragEnd(event: DragEndEvent) {
+  function handleDragStart(event: DragStartEvent) {
+    const appId = String(event.active.id)
+    const app = applications.find((application) => application.id === appId)
+    setDraggingAppId(appId)
+    setDragOverStatus(app?.status ?? null)
+  }
+
+  function handleDragOver(event: DragOverEvent) {
     const nextStatus = event.over?.id
+    setDragOverStatus(isStatus(nextStatus) ? nextStatus : null)
+  }
+
+  async function handleDragEnd(event: DragEndEvent) {
+    const appId = String(event.active.id)
+    const nextStatus = event.over?.id
+    setDraggingAppId(null)
+    setDragOverStatus(null)
     if (!isStatus(nextStatus)) return
 
-    const app = applications.find(application => application.id === event.active.id)
+    const app = applications.find(application => application.id === appId)
     if (!app || app.status === nextStatus) return
 
     try {
       setSubmitError(null)
       setSelectedApp(null)
+      setStatusOverrides((prev) => ({ ...prev, [app.id]: nextStatus }))
       await update(app.id, { status: nextStatus })
+      clearStatusOverride(app.id)
     } catch (err) {
+      clearStatusOverride(app.id)
       setSubmitError(err instanceof Error ? err.message : 'Failed to update status')
     }
+  }
+
+  function handleDragCancel() {
+    setDraggingAppId(null)
+    setDragOverStatus(null)
+  }
+
+  function clearStatusOverride(appId: string) {
+    setStatusOverrides((prev) => {
+      const next = { ...prev }
+      delete next[appId]
+      return next
+    })
   }
 
   return (
@@ -230,6 +290,7 @@ export function KanbanBoard({
                       <option value="interview">Interview</option>
                       <option value="offer">Offer</option>
                       <option value="rejected">Rejected</option>
+                      <option value="ghosted">Ghosted</option>
                     </select>
                   </label>
 
@@ -248,6 +309,19 @@ export function KanbanBoard({
                       <option value="Indeed">Indeed</option>
                       <option value="Other">Other</option>
                     </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 block font-medium text-gray-500">Columns</span>
+                    <label className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 px-2.5 py-2 text-sm text-gray-700">
+                      <span>Show Ghosted</span>
+                      <input
+                        type="checkbox"
+                        checked={showGhostedColumn}
+                        onChange={(e) => setShowGhostedColumn(e.target.checked)}
+                        className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                      />
+                    </label>
                   </label>
 
                   <label className="block">
@@ -272,6 +346,7 @@ export function KanbanBoard({
                       setStatusFilter('all')
                       setPlatformFilter('all')
                       setSortBy('newest')
+                      setShowGhostedColumn(false)
                     }}
                     className="text-xs text-gray-500 hover:text-gray-900"
                   >
@@ -289,6 +364,13 @@ export function KanbanBoard({
             )}
           </div>
           
+          <button
+            type="button"
+            onClick={() => setShowColumnPanel((prev) => !prev)}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Columns
+          </button>
           <button
             onClick={async () => {
               const latestApplications = await refresh()
@@ -330,6 +412,39 @@ export function KanbanBoard({
           </button>
         </div>
       </div>
+
+      {showColumnPanel && (
+        <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={() => setShowColumnPanel(false)}>
+          <aside
+            className="h-full w-72 border-l border-gray-200 bg-white shadow-2xl p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-gray-400">Board</p>
+                <h3 className="text-sm font-semibold text-gray-900">Columns</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowColumnPanel(false)}
+                className="text-xs text-gray-500 hover:text-gray-900"
+              >
+                Close
+              </button>
+            </div>
+
+            <label className="flex items-center justify-between rounded-xl border border-gray-200 px-3 py-3 text-sm text-gray-700 hover:bg-gray-50">
+              <span>Show Ghosted</span>
+              <input
+                type="checkbox"
+                checked={showGhostedColumn}
+                onChange={(e) => setShowGhostedColumn(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+              />
+            </label>
+          </aside>
+        </div>
+      )}
 
       {/* Add form overlay */}
       {showForm && (
@@ -493,6 +608,7 @@ export function KanbanBoard({
           Analyzing job description in the background — it'll appear under Job Context when ready.
         </div>
       )}
+<<<<<<< HEAD
       {/* Body: leftmost calendar sidebar + board */}
       <div className="flex-1 min-h-0 flex">
         {/* Calendar sidebar — quick reference without leaving the board. */}
@@ -527,6 +643,50 @@ export function KanbanBoard({
             </div>
           </DndContext>
         </div>
+=======
+      {/* Board */}
+      <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4">
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={handleDragEnd}
+          onDragCancel={handleDragCancel}
+        >
+          <div className="flex gap-3 min-w-max h-full items-start">
+            {visibleStatuses.map(status => (
+              <KanbanColumn
+                key={status}
+                status={status}
+                applications={sortedApplications.filter(a => a.status === status)}
+                draggingApplicationId={draggingAppId}
+                dragOverStatus={dragOverStatus}
+                onCardClick={(app) => setSelectedApp(app)}
+                onEdit={(app) => {
+                  setSubmitError(null)
+                  setSelectedApp(null)
+                  setEditingApp(app)
+                }}
+                onDelete={(app) => {
+                  setSubmitError(null)
+                  void handleDelete(app)
+                }}
+              />
+            ))}
+          </div>
+          <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
+            {draggingApp ? (
+              <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-blue-200">
+                <ApplicationCard
+                  application={draggingApp}
+                  documentCount={draggingApp.documentCount ?? 0}
+                />
+              </div>
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+>>>>>>> origin/main
       </div>
     </div>
   )
