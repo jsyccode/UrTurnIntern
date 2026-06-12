@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
 import { getAccessContext } from "./googleConnectionService.js";
+import { GoogleTokenError } from "./googleOAuthService.js";
 import {
   deleteEvent,
   insertAllDayEvent,
@@ -10,14 +11,14 @@ import {
 // InternshipTracker Google calendar. (Phase 2, all-day only for now — timed
 // interviews + FreeBusy come later.)
 
-type AppRow = {
+export type AppRow = {
   id: string;
   company: string;
   role: string;
   deadline: string | null;
 };
 
-type LinkRow = {
+export type LinkRow = {
   id: string;
   application_id: string;
   google_event_id: string;
@@ -29,17 +30,69 @@ function toDateOnly(deadline: string): string {
   return new Date(deadline).toISOString().slice(0, 10);
 }
 
+function summaryFor(app: AppRow): string {
+  return `${app.company} — ${app.role} (deadline)`;
+}
+
+// Pure decision step: given the user's applications and the events we've already
+// pushed, work out what to insert / patch / delete in Google. No DB or network
+// access here, so the reconcile logic can be unit-tested in isolation.
+export type SyncPlan = {
+  inserts: { app: AppRow; dateStr: string; summary: string }[];
+  patches: { link: LinkRow; dateStr: string; summary: string }[];
+  deletes: LinkRow[];
+};
+
+export function planDeadlineSync(apps: AppRow[], links: LinkRow[]): SyncPlan {
+  const linkByApp = new Map(links.map((l) => [l.application_id, l]));
+  const appIds = new Set(apps.map((a) => a.id));
+
+  const inserts: SyncPlan["inserts"] = [];
+  const patches: SyncPlan["patches"] = [];
+
+  for (const app of apps) {
+    if (!app.deadline) continue;
+    const dateStr = toDateOnly(app.deadline);
+    const summary = summaryFor(app);
+    const link = linkByApp.get(app.id);
+
+    if (!link) {
+      inserts.push({ app, dateStr, summary });
+    } else if (link.synced_deadline !== dateStr) {
+      patches.push({ link, dateStr, summary });
+    }
+  }
+
+  // Events whose application (or its deadline) no longer exists.
+  const deletes = links.filter((l) => !appIds.has(l.application_id));
+
+  return { inserts, patches, deletes };
+}
+
 export type SyncResult = {
   pushed: number;
   updated: number;
   removed: number;
   skipped: boolean;
+  // True when the user is connected but their Google token is dead — the caller
+  // should prompt a reconnect rather than treat it as a generic failure.
+  expired: boolean;
 };
 
 export async function syncDeadlines(userId: string): Promise<SyncResult> {
+  // Resolve a live access token. A dead refresh token surfaces here as a
+  // GoogleTokenError — report it as `expired` so the UI can prompt a reconnect.
+  let ctx: Awaited<ReturnType<typeof getAccessContext>>;
+  try {
+    ctx = await getAccessContext(userId);
+  } catch (err) {
+    if (err instanceof GoogleTokenError && err.invalidGrant) {
+      return { pushed: 0, updated: 0, removed: 0, skipped: true, expired: true };
+    }
+    throw err;
+  }
   // No-op if the user hasn't connected Google.
-  const ctx = await getAccessContext(userId);
-  if (!ctx) return { pushed: 0, updated: 0, removed: 0, skipped: true };
+  if (!ctx) return { pushed: 0, updated: 0, removed: 0, skipped: true, expired: false };
   const { accessToken, calendarId } = ctx;
 
   const { data: appsData, error: appsErr } = await supabaseAdmin
@@ -57,61 +110,53 @@ export async function syncDeadlines(userId: string): Promise<SyncResult> {
   if (linksErr) throw new Error(linksErr.message);
   const links = (linksData ?? []) as LinkRow[];
 
-  const linkByApp = new Map(links.map((l) => [l.application_id, l]));
-  const appIds = new Set(apps.map((a) => a.id));
+  const plan = planDeadlineSync(apps, links);
 
-  let pushed = 0;
-  let updated = 0;
-  let removed = 0;
-
-  // Create / update an all-day event for each application deadline.
-  for (const app of apps) {
-    if (!app.deadline) continue;
-    const dateStr = toDateOnly(app.deadline);
-    const summary = `${app.company} — ${app.role} (deadline)`;
-    const link = linkByApp.get(app.id);
-
-    if (!link) {
-      const eventId = await insertAllDayEvent(
-        accessToken,
-        calendarId,
-        summary,
-        dateStr,
-        "InternshipTracker deadline"
-      );
-      const { error } = await supabaseAdmin
-        .from("google_calendar_event_links")
-        .insert({
-          user_id: userId,
-          application_id: app.id,
-          google_event_id: eventId,
-          synced_deadline: dateStr,
-        });
-      if (error) throw new Error(error.message);
-      pushed++;
-    } else if (link.synced_deadline !== dateStr) {
-      await patchAllDayEvent(accessToken, calendarId, link.google_event_id, summary, dateStr);
-      const { error } = await supabaseAdmin
-        .from("google_calendar_event_links")
-        .update({ synced_deadline: dateStr, updated_at: new Date().toISOString() })
-        .eq("id", link.id);
-      if (error) throw new Error(error.message);
-      updated++;
-    }
+  // Create a new all-day event for each unsynced deadline.
+  for (const { app, dateStr, summary } of plan.inserts) {
+    const eventId = await insertAllDayEvent(
+      accessToken,
+      calendarId,
+      summary,
+      dateStr,
+      "InternshipTracker deadline"
+    );
+    const { error } = await supabaseAdmin
+      .from("google_calendar_event_links")
+      .insert({
+        user_id: userId,
+        application_id: app.id,
+        google_event_id: eventId,
+        synced_deadline: dateStr,
+      });
+    if (error) throw new Error(error.message);
   }
 
-  // Delete events whose application/deadline no longer exists.
-  for (const link of links) {
-    if (!appIds.has(link.application_id)) {
-      await deleteEvent(accessToken, calendarId, link.google_event_id).catch(() => undefined);
-      const { error } = await supabaseAdmin
-        .from("google_calendar_event_links")
-        .delete()
-        .eq("id", link.id);
-      if (error) throw new Error(error.message);
-      removed++;
-    }
+  // Update events whose deadline date changed.
+  for (const { link, dateStr, summary } of plan.patches) {
+    await patchAllDayEvent(accessToken, calendarId, link.google_event_id, summary, dateStr);
+    const { error } = await supabaseAdmin
+      .from("google_calendar_event_links")
+      .update({ synced_deadline: dateStr, updated_at: new Date().toISOString() })
+      .eq("id", link.id);
+    if (error) throw new Error(error.message);
   }
 
-  return { pushed, updated, removed, skipped: false };
+  // Remove events whose application/deadline is gone.
+  for (const link of plan.deletes) {
+    await deleteEvent(accessToken, calendarId, link.google_event_id).catch(() => undefined);
+    const { error } = await supabaseAdmin
+      .from("google_calendar_event_links")
+      .delete()
+      .eq("id", link.id);
+    if (error) throw new Error(error.message);
+  }
+
+  return {
+    pushed: plan.inserts.length,
+    updated: plan.patches.length,
+    removed: plan.deletes.length,
+    skipped: false,
+    expired: false,
+  };
 }

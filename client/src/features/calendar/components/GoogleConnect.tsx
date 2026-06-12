@@ -27,6 +27,29 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
     }
   }
 
+  // A connection whose token has died: prompt a reconnect rather than showing a
+  // misleading "connected" status. Reconnecting re-runs the OAuth flow.
+  if (status.connected && status.expired) {
+    return (
+      <div className="px-1">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="flex items-center gap-1 text-amber-600">
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            Google connection expired
+          </span>
+          <button
+            onClick={() => run(onConnect)}
+            disabled={busy}
+            className="font-medium text-emerald-600 hover:text-emerald-700 disabled:opacity-50"
+          >
+            {busy ? 'Reconnecting…' : 'Reconnect'}
+          </button>
+        </div>
+        {error && <p className="mt-1 text-[11px] text-red-600">{error}</p>}
+      </div>
+    )
+  }
+
   return (
     <div className="px-1">
       {status.connected ? (

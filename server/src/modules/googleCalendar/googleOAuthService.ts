@@ -17,6 +17,19 @@ export const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/calendar.freebusy",
 ];
 
+// Thrown when a Google token request fails. `invalidGrant` is true when Google
+// reports the refresh token is dead/revoked (HTTP 400 `invalid_grant`) — common
+// in Testing mode, where refresh tokens expire after ~7 days. Callers use this
+// to prompt a reconnect instead of treating it as a transient error.
+export class GoogleTokenError extends Error {
+  invalidGrant: boolean;
+  constructor(message: string, invalidGrant: boolean) {
+    super(message);
+    this.name = "GoogleTokenError";
+    this.invalidGrant = invalidGrant;
+  }
+}
+
 export function isGoogleConfigured(): boolean {
   return Boolean(
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REDIRECT_URI
@@ -101,7 +114,12 @@ export async function refreshAccessToken(
     }),
   });
   if (!res.ok) {
-    throw new Error(`Google token refresh failed: ${res.status} ${await res.text()}`);
+    const body = await res.text();
+    const invalidGrant = res.status === 400 && body.includes("invalid_grant");
+    throw new GoogleTokenError(
+      `Google token refresh failed: ${res.status} ${body}`,
+      invalidGrant
+    );
   }
   return (await res.json()) as GoogleTokenResponse;
 }

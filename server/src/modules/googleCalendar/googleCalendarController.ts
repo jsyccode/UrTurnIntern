@@ -15,7 +15,7 @@ import {
   deleteEventLinks,
   getAccessContext,
   getConnection,
-  isConnected,
+  getConnectionHealth,
   saveConnection,
 } from "./googleConnectionService.js";
 import { consumeState, createState } from "./oauthState.js";
@@ -78,6 +78,10 @@ export async function callbackHandler(req: Request, res: Response) {
 
     const calendarId = await createAppCalendar(tokens.access_token);
     await saveConnection(userId, tokens.refresh_token, calendarId);
+    // Connecting always creates a fresh calendar, so any links from a previous
+    // connection point at events in the old (now orphaned) calendar. Clear them
+    // so the next sync re-pushes deadlines into this new calendar.
+    await deleteEventLinks(userId);
     res.redirect(`${appUrl}/?google=connected`);
   } catch {
     res.redirect(`${appUrl}/?google=error`);
@@ -91,9 +95,13 @@ export async function statusHandler(
   next: NextFunction
 ) {
   try {
+    const health = await getConnectionHealth(req.user.id);
     res.json({
       configured: isGoogleConfigured(),
-      connected: await isConnected(req.user.id),
+      connected: health !== "none",
+      // True when a connection exists but its refresh token is dead — the UI
+      // shows a "reconnect" prompt instead of a misleading "connected" status.
+      expired: health === "expired",
     });
   } catch (err) {
     next(err);

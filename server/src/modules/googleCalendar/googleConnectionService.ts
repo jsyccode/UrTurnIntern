@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
 import { decryptSecret, encryptSecret } from "../../lib/tokenCrypto.js";
-import { refreshAccessToken } from "./googleOAuthService.js";
+import { GoogleTokenError, refreshAccessToken } from "./googleOAuthService.js";
 
 // Persistence for Google connections. Uses `supabaseAdmin` (service role) since
 // the table is locked down with RLS-and-no-policies.
@@ -41,6 +41,29 @@ export async function getConnection(userId: string): Promise<ConnectionRow | nul
 
 export async function isConnected(userId: string): Promise<boolean> {
   return (await getConnection(userId)) !== null;
+}
+
+// Health of a user's Google connection:
+//   'none'    — never connected (no stored row)
+//   'healthy' — connected and the refresh token still works
+//   'expired' — connected but Google rejected the refresh token (needs reconnect)
+// Unlike `isConnected`, this actually exercises the refresh token against Google,
+// so the UI can tell a live connection from a dead one. Transient failures
+// (network/5xx) are reported as 'healthy' so we don't cry wolf on a blip.
+export type ConnectionHealth = "none" | "healthy" | "expired";
+
+export async function getConnectionHealth(
+  userId: string
+): Promise<ConnectionHealth> {
+  const connection = await getConnection(userId);
+  if (!connection) return "none";
+  try {
+    await refreshAccessToken(decryptSecret(connection.refresh_token_encrypted));
+    return "healthy";
+  } catch (err) {
+    if (err instanceof GoogleTokenError && err.invalidGrant) return "expired";
+    return "healthy";
+  }
 }
 
 export async function deleteConnection(userId: string): Promise<void> {
