@@ -11,6 +11,12 @@ function toDateInputValue(value?: string) {
   return value?.slice(0, 10) ?? ''
 }
 
+function getDefaultDeadline() {
+  const date = new Date()
+  date.setMonth(date.getMonth() + 1)
+  return date.toISOString().slice(0, 10)
+}
+
 // Submit payload: the application fields plus, when `enableJobAndDocuments` is on,
 // the files to upload and the JD to analyze once the application has been created.
 export type AddApplicationSubmit = Omit<Application, 'id' | 'createdAt'> & {
@@ -83,12 +89,13 @@ export function AddApplicationForm({
     setError('')
     setSubmitting(true)
     try {
+      const finalDeadline = deadline || getDefaultDeadline()
       await onSubmit?.({
         company: company.trim(),
         role: role.trim(),
         platform,
         status,
-        deadline,
+        deadline: finalDeadline,
         url: url.trim(),
         notes: notes.trim(),
         ...(enableJobAndDocuments
