@@ -3,14 +3,14 @@ import type { Application, ApplicationStatus } from '@/features/applications/typ
 import { ApplicationCard } from '@/features/applications/components/ApplicationCard'
 import { useState } from 'react'
 
-const COLUMN_STYLES: Record<ApplicationStatus, { header: string; title: string; count: string; ring: string; label: string }> = {
-  wishlist:  { header: 'bg-violet-50',  title: 'text-violet-900', count: 'bg-violet-200 text-violet-900', ring: 'ring-violet-300 bg-violet-50/60', label: 'Wishlist' },
-  applied:   { header: 'bg-blue-50',    title: 'text-blue-900',   count: 'bg-blue-200 text-blue-900',     ring: 'ring-blue-300 bg-blue-50/60', label: 'Applied' },
-  oa:        { header: 'bg-amber-50',   title: 'text-amber-900',  count: 'bg-amber-200 text-amber-900',   ring: 'ring-amber-300 bg-amber-50/60', label: 'OA' },
-  interview: { header: 'bg-cyan-50',    title: 'text-cyan-900',  count: 'bg-cyan-200 text-cyan-900',     ring: 'ring-cyan-300 bg-cyan-50/60', label: 'Interview' },
-  offer:     { header: 'bg-green-50',   title: 'text-green-900',  count: 'bg-green-200 text-green-900',   ring: 'ring-green-300 bg-green-50/60', label: 'Offer' },
-  rejected:  { header: 'bg-red-50',     title: 'text-red-900',    count: 'bg-red-200 text-red-900',       ring: 'ring-red-300 bg-red-50/60', label: 'Rejected' },
-  ghosted:   { header: 'bg-slate-50',   title: 'text-slate-900',  count: 'bg-slate-200 text-slate-900',   label: 'Ghosted' },
+const COLUMN_STYLES: Record<ApplicationStatus, { header: string; title: string; count: string; active: string; label: string }> = {
+  wishlist:  { header: 'bg-violet-50',  title: 'text-violet-900', count: 'bg-violet-200 text-violet-900', active: 'bg-violet-50/60', label: 'Wishlist' },
+  applied:   { header: 'bg-blue-50',    title: 'text-blue-900',   count: 'bg-blue-200 text-blue-900',     active: 'bg-blue-50/60', label: 'Applied' },
+  oa:        { header: 'bg-amber-50',   title: 'text-amber-900',  count: 'bg-amber-200 text-amber-900',   active: 'bg-amber-50/60', label: 'OA' },
+  interview: { header: 'bg-cyan-50',    title: 'text-cyan-900',  count: 'bg-cyan-200 text-cyan-900',     active: 'bg-cyan-50/60', label: 'Interview' },
+  offer:     { header: 'bg-green-50',   title: 'text-green-900',  count: 'bg-green-200 text-green-900',   active: 'bg-green-50/60', label: 'Offer' },
+  rejected:  { header: 'bg-red-50',     title: 'text-red-900',    count: 'bg-red-200 text-red-900',       active: 'bg-red-50/60', label: 'Rejected' },
+  ghosted:   { header: 'bg-slate-50',   title: 'text-slate-900',  count: 'bg-slate-200 text-slate-900',   active: 'bg-slate-50/60', label: 'Ghosted' },
 }
 
 interface Props {
@@ -72,8 +72,8 @@ export function KanbanColumn({
       </div>
       <div
         ref={setNodeRef}
-        className={`bg-gray-50 rounded-b-xl p-2 flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 ring-2 ring-transparent transition-all duration-150 ${
-          isDropTarget ? s.ring : ''
+        className={`bg-gray-50 rounded-b-xl p-2 flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 transition-colors duration-150 ${
+          isDropTarget ? s.active : ''
         }`}
       >
         {applications.length === 0 && !showFallbackPlaceholder ? (
