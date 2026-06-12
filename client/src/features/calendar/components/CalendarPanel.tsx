@@ -7,7 +7,6 @@ import { useGoogleCalendar } from '../hooks/useGoogleCalendar'
 import { useToast } from '@/components/toastContext'
 import type { CalendarDisplayEvent } from '../types'
 import type { Application } from '@/features/applications/types'
-import { applicationDeadlineEvents, isApplicationDeadline } from '../applicationEvents'
 import { STATUS_LEGEND, statusColor } from '../eventColors'
 import {
   MONTH_NAMES,
@@ -29,7 +28,7 @@ interface Props {
 // (deadlines) — there's no manual "add event" here, since applications are
 // created from the board's own "Add application" button.
 export function CalendarPanel({ accessToken, applications = [] }: Props) {
-  const { events, loading, error, remove } = useCalendarEvents(accessToken)
+  const { events, loading, error, remove, refresh: refreshEvents } = useCalendarEvents(accessToken)
   const { showToast } = useToast()
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [selectedDate, setSelectedDate] = useState<string>(() => toDateKey(new Date()))
@@ -54,6 +53,14 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
   useEffect(() => {
     if (googleConnected) void googleSync()
   }, [googleConnected, deadlineSignature, googleSync])
+
+  // Deadlines are materialised into calendar_events by a DB trigger, so when a
+  // deadline is added/edited/removed on the board, re-pull events to show it
+  // (the in-app calendar now reads deadlines from the events table, not the
+  // applications prop).
+  useEffect(() => {
+    void refreshEvents()
+  }, [deadlineSignature, refreshEvents])
 
   // Show a one-off toast after the Google OAuth redirect, then strip the
   // `?google=…` param from the URL so it doesn't linger.
@@ -81,16 +88,13 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
     if (googleError) showToast(googleError, 'error')
   }, [googleError, showToast])
 
-  // Attach each event's application status (for colour). Deadline markers carry
-  // it already; user-created events look it up via their applicationId.
+  // Attach each event's application status (for colour). Events linked to an
+  // application (deadlines included) look it up via their applicationId.
   const appStatusById = new Map(applications.map((a) => [a.id, a.status] as const))
-  const displayEvents: CalendarDisplayEvent[] = [
-    ...events.map((e) => ({
-      ...e,
-      applicationStatus: e.applicationId ? appStatusById.get(e.applicationId) ?? null : null,
-    })),
-    ...applicationDeadlineEvents(applications),
-  ]
+  const displayEvents: CalendarDisplayEvent[] = events.map((e) => ({
+    ...e,
+    applicationStatus: e.applicationId ? appStatusById.get(e.applicationId) ?? null : null,
+  }))
   const dayEvents = displayEvents.filter((e) => eventDateKey(e) === selectedDate)
 
   return (
@@ -177,10 +181,10 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
         <EventDetailsModal
           event={detailsEvent}
           onClose={() => setDetailsEvent(null)}
-          // Application-deadline markers are read-only (edit them from the
-          // application card), so no delete action for those.
+          // Deadline events are read-only here (edit them from the application
+          // card; a DB trigger keeps them in sync), so no delete action.
           onDelete={
-            isApplicationDeadline(detailsEvent)
+            detailsEvent.eventType === 'deadline'
               ? undefined
               : async () => {
                   await remove(detailsEvent.id)
