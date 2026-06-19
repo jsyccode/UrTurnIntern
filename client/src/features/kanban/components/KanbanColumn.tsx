@@ -22,6 +22,7 @@ interface Props {
   onCardClick?: (app: Application) => void
   onEdit?: (app: Application) => void
   onDelete?: (app: Application) => void
+  onMoveToGhosted?: (app: Application) => void
   interviewEventsByApplication?: Map<string, CalendarEvent>
 }
 
@@ -33,6 +34,7 @@ export function KanbanColumn({
   onCardClick,
   onEdit,
   onDelete,
+  onMoveToGhosted,
   interviewEventsByApplication,
 }: Props) {
   const s = COLUMN_STYLES[status]
@@ -97,6 +99,7 @@ export function KanbanColumn({
                 onClick={() => onCardClick?.(app)}
                 onEdit={() => onEdit?.(app)}
                 onDelete={() => onDelete?.(app)}
+                onMoveToGhosted={() => onMoveToGhosted?.(app)}
                 interviewEvent={interviewEventsByApplication?.get(app.id)}
                 documentCount={app.documentCount ?? 0}
               />
@@ -121,6 +124,7 @@ function DraggableApplicationCard({
   onClick,
   onEdit,
   onDelete,
+  onMoveToGhosted,
   interviewEvent,
   documentCount,
 }: {
@@ -129,6 +133,7 @@ function DraggableApplicationCard({
   onClick?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  onMoveToGhosted?: () => void
   interviewEvent?: CalendarEvent
   documentCount?: number
 }) {
@@ -156,6 +161,7 @@ function DraggableApplicationCard({
           onClick={onClick}
           onEdit={onEdit}
           onDelete={onDelete}
+          onMoveToGhosted={onMoveToGhosted}
           interviewEvent={interviewEvent}
           documentCount={documentCount}
         />

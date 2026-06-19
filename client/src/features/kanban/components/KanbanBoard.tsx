@@ -21,6 +21,7 @@ import { uploadDocuments } from '@/features/applications/hooks/useDocuments'
 import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
 import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
+import { getAutomaticDeadline } from '@/features/applications/deadlineUtils'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -220,11 +221,19 @@ export function KanbanBoard({
     try {
       setSubmitError(null)
       const { interviewSchedule, ...applicationData } = data
+      const automaticDeadline = getAutomaticDeadline(applicationData.status)
       const normalizedApplicationData = {
         ...applicationData,
-        ...(editingApp.status === 'oa' && applicationData.status !== 'oa'
-          ? { deadline: undefined }
+        ...(applicationData.status !== editingApp.status && automaticDeadline
+          ? { deadline: automaticDeadline }
           : {}),
+        ...(
+          applicationData.status !== editingApp.status &&
+          !automaticDeadline &&
+          applicationData.status !== 'oa'
+          ? { deadline: undefined }
+          : {}
+        ),
       }
       await update(editingApp.id, normalizedApplicationData)
 
@@ -314,9 +323,10 @@ export function KanbanBoard({
       setSubmitError(null)
       setSelectedApp(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: nextStatus }))
+      const automaticDeadline = getAutomaticDeadline(nextStatus)
       await update(app.id, {
         status: nextStatus,
-        ...(app.status === 'oa' ? { deadline: undefined } : {}),
+        deadline: automaticDeadline,
       })
       if (app.status === 'interview') {
         const existingEvent = interviewEventsByApplication.get(app.id)
@@ -331,6 +341,28 @@ export function KanbanBoard({
         // Keep the original transition error visible if rollback also fails.
       }
       setSubmitError(err instanceof Error ? err.message : 'Failed to update status')
+    }
+  }
+
+  async function moveToGhosted(app: Application) {
+    try {
+      setSubmitError(null)
+      setSelectedApp(null)
+      setStatusOverrides((prev) => ({ ...prev, [app.id]: 'ghosted' }))
+      await update(app.id, { status: 'ghosted', deadline: undefined })
+      if (app.status === 'interview') {
+        const existingEvent = interviewEventsByApplication.get(app.id)
+        if (existingEvent) await removeCalendarEvent(existingEvent.id)
+      }
+      clearStatusOverride(app.id)
+    } catch (err) {
+      clearStatusOverride(app.id)
+      try {
+        await update(app.id, { status: app.status, deadline: app.deadline })
+      } catch {
+        // Keep the original transition error visible if rollback also fails.
+      }
+      setSubmitError(err instanceof Error ? err.message : 'Failed to move application')
     }
   }
 
@@ -826,6 +858,7 @@ export function KanbanBoard({
                     setSubmitError(null)
                     void handleDelete(app)
                   }}
+                  onMoveToGhosted={(app) => void moveToGhosted(app)}
                   interviewEventsByApplication={interviewEventsByApplication}
                 />
               ))}

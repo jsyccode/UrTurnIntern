@@ -1,5 +1,6 @@
 import type { Application, ApplicationStatus } from '../types'
 import type { CalendarEvent } from '@/features/calendar/types'
+import { formatLocalDate, isLocalDateBefore } from '../deadlineUtils'
 
 const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; color: string; label: string }> = {
   wishlist:  { border: '#7F77DD', bg: '#EEEDFE', color: '#3C3489', label: 'Wishlist' },
@@ -9,11 +10,6 @@ const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; col
   offer:     { border: '#639922', bg: '#EAF3DE', color: '#27500A', label: 'Offer' },
   rejected:  { border: '#E24B4A', bg: '#FCEBEB', color: '#791F1F', label: 'Rejected' },
   ghosted:   { border: '#64748B', bg: '#F1F5F9', color: '#334155', label: 'Ghosted' },
-}
-
-function formatDate(dateStr: string) {
-  const date = new Date(dateStr)
-  return date.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 function formatInterviewDate(iso: string) {
@@ -30,6 +26,7 @@ interface Props {
   onClick?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  onMoveToGhosted?: () => void
   interviewEvent?: CalendarEvent
   documentCount?: number
 }
@@ -39,21 +36,19 @@ export function ApplicationCard({
   onClick,
   onEdit,
   onDelete,
+  onMoveToGhosted,
   interviewEvent,
   documentCount = 0,
 }: Props) {
   const s = STATUS_STYLES[application.status]
-  const isOverdue = (() => {
-    if (!application.deadline) return false
-
-    const deadline = new Date(application.deadline)
-    const today = new Date()
-
-    deadline.setHours(0, 0, 0, 0)
-    today.setHours(0, 0, 0, 0)
-
-    return deadline < today
-  })()
+  const canMoveToGhosted = (
+    application.status === 'wishlist' ||
+    application.status === 'applied' ||
+    application.status === 'oa'
+  )
+  const isOverdue = application.deadline
+    ? isLocalDateBefore(application.deadline)
+    : false
 
   return (
     <div
@@ -111,13 +106,26 @@ export function ApplicationCard({
       </div>
 
       {application.status !== 'interview' && application.deadline && (
-        <p 
-          className={`text-xs mt-1.5 font-medium ${
-            isOverdue ? 'text-red-600' : 'text-gray-400'
-          }`}
-        >
-          &#x23F2; {isOverdue ? 'Overdue' : formatDate(application.deadline)}
-        </p>
+        <div className="mt-1.5">
+          <p className={`text-xs font-medium ${isOverdue ? 'text-red-600' : 'text-gray-400'}`}>
+            &#x23F2; {isOverdue
+              ? `Overdue · ${formatLocalDate(application.deadline)}`
+              : formatLocalDate(application.deadline)}
+          </p>
+          {isOverdue && canMoveToGhosted && onMoveToGhosted && (
+            <button
+              type="button"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation()
+                onMoveToGhosted()
+              }}
+              className="mt-1 text-[11px] font-semibold text-red-600 hover:text-red-800"
+            >
+              Move to Ghosted →
+            </button>
+          )}
+        </div>
       )}
 
       {application.status === 'interview' && interviewEvent && (

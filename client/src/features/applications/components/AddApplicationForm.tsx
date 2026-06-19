@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Application, ApplicationStatus, Platform } from '../types'
 import type { CalendarEvent } from '@/features/calendar/types'
+import { getAutomaticDeadline, hasAutomaticDeadline } from '../deadlineUtils'
 import { DocumentUploadSection, type DocumentDisplayItem } from './DocumentUploadSection'
 import { JobDescriptionFields } from './JobDescriptionFields'
 
@@ -119,7 +120,12 @@ export function AddApplicationForm({
       setError('Online assessment deadline is required.')
       return
     }
-    if (deadline && deadline < TODAY) {
+    if (
+      status !== 'interview' &&
+      !hasAutomaticDeadline(status) &&
+      deadline &&
+      deadline < TODAY
+    ) {
       setError('Deadline cannot be in the past.')
       return
     }
@@ -127,11 +133,14 @@ export function AddApplicationForm({
     setError('')
     setSubmitting(true)
     try {
+      const automaticDeadline = getAutomaticDeadline(status)
       const finalDeadline = status === 'interview'
         ? undefined
-        : status === 'oa'
-          ? deadline
-          : deadline || getDefaultDeadline()
+        : automaticDeadline && prefill?.status !== status
+          ? automaticDeadline
+          : status === 'oa'
+            ? deadline
+            : deadline || automaticDeadline || getDefaultDeadline()
       await onSubmit?.({
         company: company.trim(),
         role: role.trim(),
@@ -214,7 +223,7 @@ export function AddApplicationForm({
       </div>
 
       <div className={`grid gap-3 mb-3 ${status === 'interview' ? '' : 'grid-cols-2'}`}>
-        {status !== 'interview' && (
+        {status !== 'interview' && !hasAutomaticDeadline(status) && (
           <div>
             <label className="text-xs text-gray-500 mb-1 block">
               {status === 'oa' ? 'OA deadline *' : 'Deadline'}
@@ -226,6 +235,16 @@ export function AddApplicationForm({
               value={deadline}
               onChange={e => setDeadline(e.target.value)}
             />
+          </div>
+        )}
+        {hasAutomaticDeadline(status) && (
+          <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
+            <span className="block text-xs font-medium text-gray-600">
+              {status === 'wishlist' ? '7-day follow-up deadline' : '21-day response deadline'}
+            </span>
+            <span className="text-[11px] text-gray-400">
+              Set automatically when the card enters this lane.
+            </span>
           </div>
         )}
         <div>
