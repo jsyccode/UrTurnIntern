@@ -113,11 +113,48 @@ export function CalendarPanel({
     }
   })
   const dayEvents = displayEvents.filter((e) => eventDateKey(e) === selectedDate)
+  const upcomingEvents = displayEvents
+    .filter((event) => eventDateKey(event) >= toDateKey(new Date()))
+    .slice(0, 5)
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Header */}
-      <span className="text-sm font-semibold">Calendar</span>
+      <div>
+        <span className="text-sm font-semibold">Calendar</span>
+        <p className="text-[11px] text-gray-400">Your next deadlines at a glance.</p>
+      </div>
+
+      <div className="rounded-2xl border border-gray-100 bg-white p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="text-xs font-semibold text-gray-800">Upcoming</h3>
+          <span className="text-[10px] text-gray-400">{upcomingEvents.length} shown</span>
+        </div>
+        {upcomingEvents.length === 0 ? (
+          <p className="rounded-lg bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-700">
+            No upcoming deadlines.
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            {upcomingEvents.map((event) => (
+              <button
+                key={event.id}
+                type="button"
+                onClick={() => {
+                  setSelectedDate(eventDateKey(event))
+                  setDetailsEvent(event)
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-gray-50"
+              >
+                <span className={`h-2 w-2 shrink-0 rounded-full ${statusColor(event.applicationStatus)}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[11px] font-medium text-gray-700">{event.title}</span>
+                  <span className="text-[10px] text-gray-400">{formatDateLong(eventDateKey(event))}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Month grid */}
       <div className="bg-white border border-gray-100 rounded-2xl p-3">
