@@ -1,4 +1,5 @@
 import type { Application, ApplicationStatus } from '../types'
+import type { CalendarEvent } from '@/features/calendar/types'
 
 const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; color: string; label: string }> = {
   wishlist:  { border: '#7F77DD', bg: '#EEEDFE', color: '#3C3489', label: 'Wishlist' },
@@ -15,15 +16,32 @@ function formatDate(dateStr: string) {
   return date.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+function formatInterviewDate(iso: string) {
+  return new Date(iso).toLocaleString('en-SG', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
 interface Props {
   application: Application
   onClick?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  interviewEvent?: CalendarEvent
   documentCount?: number
 }
 
-export function ApplicationCard({ application, onClick, onEdit, onDelete, documentCount = 0 }: Props) {
+export function ApplicationCard({
+  application,
+  onClick,
+  onEdit,
+  onDelete,
+  interviewEvent,
+  documentCount = 0,
+}: Props) {
   const s = STATUS_STYLES[application.status]
   const isOverdue = (() => {
     if (!application.deadline) return false
@@ -92,13 +110,19 @@ export function ApplicationCard({ application, onClick, onEdit, onDelete, docume
         </span>
       </div>
 
-      {application.deadline && (
+      {application.status !== 'interview' && application.deadline && (
         <p 
           className={`text-xs mt-1.5 font-medium ${
             isOverdue ? 'text-red-600' : 'text-gray-400'
           }`}
         >
           &#x23F2; {isOverdue ? 'Overdue' : formatDate(application.deadline)}
+        </p>
+      )}
+
+      {application.status === 'interview' && interviewEvent && (
+        <p className="mt-1.5 truncate text-xs font-medium text-cyan-700">
+          ◷ {formatInterviewDate(interviewEvent.startsAt)}
         </p>
       )}
 

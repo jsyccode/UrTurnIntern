@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Application, ApplicationStatus, Platform } from '../types'
+import type { CalendarEvent } from '@/features/calendar/types'
 import { DocumentUploadSection, type DocumentDisplayItem } from './DocumentUploadSection'
 import { JobDescriptionFields } from './JobDescriptionFields'
 
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
+const TODAY = toLocalDateValue(new Date().toISOString())
 
 function toDateInputValue(value?: string) {
   return value?.slice(0, 10) ?? ''
@@ -22,6 +24,10 @@ function getDefaultDeadline() {
 export type AddApplicationSubmit = Omit<Application, 'id' | 'createdAt'> & {
   documents?: File[]
   jobDescription?: string
+  interviewSchedule?: {
+    startsAt: string
+    description?: string
+  }
 }
 
 interface Props {
@@ -33,6 +39,8 @@ interface Props {
   // When true, show the document drop zone + JD textarea (Add page only). The
   // Edit usage leaves this off since the detail panel already covers both.
   enableJobAndDocuments?: boolean
+  enableInterviewScheduling?: boolean
+  interviewEvent?: CalendarEvent
 }
 
 export function AddApplicationForm({
@@ -42,6 +50,8 @@ export function AddApplicationForm({
   title = 'Add application',
   submitLabel = 'Save application',
   enableJobAndDocuments = false,
+  enableInterviewScheduling = false,
+  interviewEvent,
 }: Props) {
   const [company, setCompany]   = useState(prefill?.company ?? '')
   const [role, setRole]         = useState(prefill?.role ?? '')
@@ -56,6 +66,13 @@ export function AddApplicationForm({
   // previews and uploaded by the parent once the application is created.
   const [pendingDocs, setPendingDocs] = useState<{ id: string; file: File; url: string }[]>([])
   const [jobDescription, setJobDescription] = useState(prefill?.jobDescription ?? '')
+  const [interviewDate, setInterviewDate] = useState(
+    toLocalDateValue(interviewEvent?.startsAt)
+  )
+  const [interviewTime, setInterviewTime] = useState(
+    toLocalTimeValue(interviewEvent?.startsAt)
+  )
+  const [interviewNotes, setInterviewNotes] = useState(interviewEvent?.description ?? '')
 
   function handleAddFiles(files: FileList) {
     const added = Array.from(files).map((file, i) => ({
@@ -86,10 +103,35 @@ export function AddApplicationForm({
       setError('Company and role are required.')
       return
     }
+    if (
+      enableInterviewScheduling &&
+      status === 'interview' &&
+      Boolean(interviewDate) !== Boolean(interviewTime)
+    ) {
+      setError('Enter both the interview date and start time.')
+      return
+    }
+    if (status === 'interview' && interviewDate && interviewDate < TODAY) {
+      setError('Interview date cannot be in the past.')
+      return
+    }
+    if (status === 'oa' && !deadline) {
+      setError('Online assessment deadline is required.')
+      return
+    }
+    if (deadline && deadline < TODAY) {
+      setError('Deadline cannot be in the past.')
+      return
+    }
+
     setError('')
     setSubmitting(true)
     try {
-      const finalDeadline = deadline || getDefaultDeadline()
+      const finalDeadline = status === 'interview'
+        ? undefined
+        : status === 'oa'
+          ? deadline
+          : deadline || getDefaultDeadline()
       await onSubmit?.({
         company: company.trim(),
         role: role.trim(),
@@ -100,6 +142,14 @@ export function AddApplicationForm({
         notes: notes.trim(),
         ...(enableJobAndDocuments
           ? { documents: pendingDocs.map((d) => d.file), jobDescription: jobDescription.trim() }
+          : {}),
+        ...(enableInterviewScheduling && status === 'interview' && interviewDate && interviewTime
+          ? {
+              interviewSchedule: {
+                startsAt: new Date(`${interviewDate}T${interviewTime}`).toISOString(),
+                description: interviewNotes.trim() || undefined,
+              },
+            }
           : {}),
       })
     } finally {
@@ -163,16 +213,21 @@ export function AddApplicationForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 mb-3">
-        <div>
-          <label className="text-xs text-gray-500 mb-1 block">Deadline</label>
-          <input
-            type="date"
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
-            value={deadline}
-            onChange={e => setDeadline(e.target.value)}
-          />
-        </div>
+      <div className={`grid gap-3 mb-3 ${status === 'interview' ? '' : 'grid-cols-2'}`}>
+        {status !== 'interview' && (
+          <div>
+            <label className="text-xs text-gray-500 mb-1 block">
+              {status === 'oa' ? 'OA deadline *' : 'Deadline'}
+            </label>
+            <input
+              type="date"
+              min={TODAY}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
+              value={deadline}
+              onChange={e => setDeadline(e.target.value)}
+            />
+          </div>
+        )}
         <div>
           <label className="text-xs text-gray-500 mb-1 block">Listing URL</label>
           <input
@@ -194,6 +249,42 @@ export function AddApplicationForm({
           placeholder="Anything worth noting..."
         />
       </div>
+
+      {enableInterviewScheduling && status === 'interview' && (
+        <div className="mb-4 rounded-xl border border-cyan-100 bg-cyan-50/50 p-3">
+          <p className="mb-2 text-xs font-semibold text-cyan-900">Interview timing</p>
+          <div className="grid grid-cols-2 gap-3">
+            <label>
+              <span className="mb-1 block text-xs text-gray-500">Interview date</span>
+              <input
+                type="date"
+                min={TODAY}
+                value={interviewDate}
+                onChange={(e) => setInterviewDate(e.target.value)}
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+              />
+            </label>
+            <label>
+              <span className="mb-1 block text-xs text-gray-500">Start time</span>
+              <input
+                type="time"
+                value={interviewTime}
+                onChange={(e) => setInterviewTime(e.target.value)}
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+              />
+            </label>
+          </div>
+          <label className="mt-3 block">
+            <span className="mb-1 block text-xs text-gray-500">Interview notes</span>
+            <input
+              value={interviewNotes}
+              onChange={(e) => setInterviewNotes(e.target.value)}
+              placeholder="Meeting link or preparation note"
+              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+            />
+          </label>
+        </div>
+      )}
 
       {enableJobAndDocuments && (
         <>
@@ -233,4 +324,21 @@ export function AddApplicationForm({
       </div>
     </div>
   )
+}
+
+function toLocalDateValue(iso?: string) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function toLocalTimeValue(iso?: string) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  return `${hours}:${minutes}`
 }
