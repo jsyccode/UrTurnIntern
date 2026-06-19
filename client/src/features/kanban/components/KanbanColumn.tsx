@@ -1,5 +1,6 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import type { Application, ApplicationStatus } from '@/features/applications/types'
+import type { CalendarEvent } from '@/features/calendar/types'
 import { ApplicationCard } from '@/features/applications/components/ApplicationCard'
 import { useState } from 'react'
 
@@ -21,6 +22,8 @@ interface Props {
   onCardClick?: (app: Application) => void
   onEdit?: (app: Application) => void
   onDelete?: (app: Application) => void
+  onMoveToGhosted?: (app: Application) => void
+  interviewEventsByApplication?: Map<string, CalendarEvent>
 }
 
 export function KanbanColumn({
@@ -30,7 +33,9 @@ export function KanbanColumn({
   dragOverStatus,
   onCardClick,
   onEdit,
-  onDelete
+  onDelete,
+  onMoveToGhosted,
+  interviewEventsByApplication,
 }: Props) {
   const s = COLUMN_STYLES[status]
   const { isOver, setNodeRef } = useDroppable({ id: status })
@@ -94,6 +99,8 @@ export function KanbanColumn({
                 onClick={() => onCardClick?.(app)}
                 onEdit={() => onEdit?.(app)}
                 onDelete={() => onDelete?.(app)}
+                onMoveToGhosted={() => onMoveToGhosted?.(app)}
+                interviewEvent={interviewEventsByApplication?.get(app.id)}
                 documentCount={app.documentCount ?? 0}
               />
             ))}
@@ -117,6 +124,8 @@ function DraggableApplicationCard({
   onClick,
   onEdit,
   onDelete,
+  onMoveToGhosted,
+  interviewEvent,
   documentCount,
 }: {
   application: Application
@@ -124,6 +133,8 @@ function DraggableApplicationCard({
   onClick?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  onMoveToGhosted?: () => void
+  interviewEvent?: CalendarEvent
   documentCount?: number
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -150,6 +161,8 @@ function DraggableApplicationCard({
           onClick={onClick}
           onEdit={onEdit}
           onDelete={onDelete}
+          onMoveToGhosted={onMoveToGhosted}
+          interviewEvent={interviewEvent}
           documentCount={documentCount}
         />
       )}

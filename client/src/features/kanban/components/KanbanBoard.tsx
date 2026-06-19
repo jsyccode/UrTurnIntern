@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -20,6 +20,8 @@ import { ApplicationDocumentsSection } from '@/features/applications/components/
 import { uploadDocuments } from '@/features/applications/hooks/useDocuments'
 import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
+import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
+import { getAutomaticDeadline } from '@/features/applications/deadlineUtils'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -31,6 +33,7 @@ import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
 const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
+const TODAY = toLocalDateKey(new Date())
 
 function formatDisplayDate(date: string) {
   return date.slice(0, 10)
@@ -54,6 +57,15 @@ export function KanbanBoard({
   onOpenAIBuilder,
 }: Props) {
   const { applications, loading, error, refresh, create, update, remove } = useApplications(accessToken)
+  const {
+    events: calendarEvents,
+    loading: calendarLoading,
+    error: calendarError,
+    refresh: refreshCalendarEvents,
+    create: createCalendarEvent,
+    update: updateCalendarEvent,
+    remove: removeCalendarEvent,
+  } = useCalendarEvents(accessToken)
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -74,6 +86,13 @@ export function KanbanBoard({
   const [draggingAppId, setDraggingAppId] = useState<string | null>(null)
   const [dragOverStatus, setDragOverStatus] = useState<ApplicationStatus | null>(null)
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
+  const [pendingInterviewApp, setPendingInterviewApp] = useState<Application | null>(null)
+  const [pendingOaApp, setPendingOaApp] = useState<Application | null>(null)
+  const interviewEventsByApplication = new Map(
+    calendarEvents
+      .filter((event) => event.eventType === 'interview' && event.applicationId)
+      .map((event) => [event.applicationId as string, event])
+  )
 
   const displayApplications = applications.map((app) => {
     const previewStatus = app.id === draggingAppId ? dragOverStatus : null
@@ -96,12 +115,15 @@ export function KanbanBoard({
   const draggingApp = draggingAppId
     ? displayApplications.find((application) => application.id === draggingAppId)
     : null
+  const selectedInterviewEvent = selectedApp
+    ? interviewEventsByApplication.get(selectedApp.id)
+    : undefined
   
   useEffect(() => {
     if (!addPrefill) return
 
     const url = new URL(window.location.href)
-    const prefillParams = ['company', 'role', 'platform', 'url', 'jobDescription', 'notes']
+    const prefillParams = ['company', 'role', 'platform', 'url', 'deadline', 'jobDescription', 'notes']
     prefillParams.forEach(param => {
       url.searchParams.delete(param)
     })
@@ -121,12 +143,33 @@ export function KanbanBoard({
   async function handleAdd(data: AddApplicationSubmit) {
     try {
       setSubmitError(null)
-      const { documents, jobDescription, ...appFields } = data
+      const { documents, jobDescription, interviewSchedule, ...appFields } = data
       const newApp = await create({
         ...appFields,
         notes: appFields.notes,
         jobDescription,
       })
+
+      if (appFields.status === 'interview' && interviewSchedule) {
+        try {
+          await createCalendarEvent({
+            title: `Interview: ${appFields.company} — ${appFields.role}`,
+            description: interviewSchedule.description ?? null,
+            eventType: 'interview',
+            applicationId: newApp.id,
+            startsAt: interviewSchedule.startsAt,
+            endsAt: null,
+            allDay: false,
+            status: 'confirmed',
+          })
+        } catch (err) {
+          setSubmitError(
+            `Application saved, but interview scheduling failed: ${
+              err instanceof Error ? err.message : 'unknown error'
+            }`
+          )
+        }
+      }
 
       if (documents && documents.length > 0) {
         try {
@@ -174,13 +217,59 @@ export function KanbanBoard({
     }
   }
 
-  async function handleUpdate(data: Omit<Application, 'id' | 'createdAt'>) {
+  async function handleUpdate(data: AddApplicationSubmit) {
     if (!editingApp) return
     try {
       setSubmitError(null)
-      await update(editingApp.id, data)
+      const { interviewSchedule, ...applicationData } = data
+      const automaticDeadline = getAutomaticDeadline(applicationData.status)
+      const normalizedApplicationData = {
+        ...applicationData,
+        ...(applicationData.status !== editingApp.status && automaticDeadline
+          ? { deadline: automaticDeadline }
+          : {}),
+        ...(
+          applicationData.status !== editingApp.status &&
+          !automaticDeadline &&
+          applicationData.status !== 'oa'
+          ? { deadline: undefined }
+          : {}
+        ),
+      }
+      await update(editingApp.id, normalizedApplicationData)
+
+      if (normalizedApplicationData.status === 'interview' && interviewSchedule) {
+        const existingEvent = interviewEventsByApplication.get(editingApp.id)
+        const eventInput = {
+          title: `Interview: ${normalizedApplicationData.company} — ${normalizedApplicationData.role}`,
+          description: interviewSchedule.description ?? null,
+          eventType: 'interview' as const,
+          applicationId: editingApp.id,
+          startsAt: interviewSchedule.startsAt,
+          endsAt: null,
+          allDay: false,
+          status: 'confirmed' as const,
+        }
+        if (existingEvent) {
+          await updateCalendarEvent(existingEvent.id, eventInput)
+        } else {
+          await createCalendarEvent(eventInput)
+        }
+      }
+      if (editingApp.status === 'interview' && normalizedApplicationData.status !== 'interview') {
+        const existingEvent = interviewEventsByApplication.get(editingApp.id)
+        if (existingEvent) await removeCalendarEvent(existingEvent.id)
+      }
       setEditingApp(null)
     } catch (err) {
+      try {
+        await update(editingApp.id, {
+          status: editingApp.status,
+          deadline: editingApp.deadline,
+        })
+      } catch {
+        // Keep the original transition error visible if rollback also fails.
+      }
       setSubmitError(err instanceof Error ? err.message : 'Failed to update')
     }
   }
@@ -221,15 +310,126 @@ export function KanbanBoard({
     const app = applications.find(application => application.id === appId)
     if (!app || app.status === nextStatus) return
 
+    if (nextStatus === 'interview') {
+      setPendingInterviewApp(app)
+      return
+    }
+
+    if (nextStatus === 'oa') {
+      setPendingOaApp(app)
+      return
+    }
+
     try {
       setSubmitError(null)
       setSelectedApp(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: nextStatus }))
-      await update(app.id, { status: nextStatus })
+      const automaticDeadline = getAutomaticDeadline(nextStatus)
+      await update(app.id, {
+        status: nextStatus,
+        deadline: automaticDeadline,
+      })
+      if (app.status === 'interview') {
+        const existingEvent = interviewEventsByApplication.get(app.id)
+        if (existingEvent) await removeCalendarEvent(existingEvent.id)
+      }
       clearStatusOverride(app.id)
     } catch (err) {
       clearStatusOverride(app.id)
+      try {
+        await update(app.id, { status: app.status, deadline: app.deadline })
+      } catch {
+        // Keep the original transition error visible if rollback also fails.
+      }
       setSubmitError(err instanceof Error ? err.message : 'Failed to update status')
+    }
+  }
+
+  async function moveToGhosted(app: Application) {
+    try {
+      setSubmitError(null)
+      setSelectedApp(null)
+      setStatusOverrides((prev) => ({ ...prev, [app.id]: 'ghosted' }))
+      await update(app.id, { status: 'ghosted', deadline: undefined })
+      if (app.status === 'interview') {
+        const existingEvent = interviewEventsByApplication.get(app.id)
+        if (existingEvent) await removeCalendarEvent(existingEvent.id)
+      }
+      clearStatusOverride(app.id)
+    } catch (err) {
+      clearStatusOverride(app.id)
+      try {
+        await update(app.id, { status: app.status, deadline: app.deadline })
+      } catch {
+        // Keep the original transition error visible if rollback also fails.
+      }
+      setSubmitError(err instanceof Error ? err.message : 'Failed to move application')
+    }
+  }
+
+  async function confirmInterviewMove(startsAt: string) {
+    if (!pendingInterviewApp) return
+
+    const app = pendingInterviewApp
+    const existingEvent = interviewEventsByApplication.get(app.id)
+
+    try {
+      setSubmitError(null)
+      setStatusOverrides((prev) => ({ ...prev, [app.id]: 'interview' }))
+      await update(app.id, { status: 'interview', deadline: undefined })
+
+      const eventInput = {
+        title: `Interview: ${app.company} — ${app.role}`,
+        description: existingEvent?.description ?? null,
+        eventType: 'interview' as const,
+        applicationId: app.id,
+        startsAt,
+        endsAt: null,
+        allDay: false,
+        status: 'confirmed' as const,
+      }
+
+      if (existingEvent) {
+        await updateCalendarEvent(existingEvent.id, eventInput)
+      } else {
+        await createCalendarEvent(eventInput)
+      }
+
+      clearStatusOverride(app.id)
+      setPendingInterviewApp(null)
+    } catch (err) {
+      clearStatusOverride(app.id)
+      try {
+        await update(app.id, { status: app.status, deadline: app.deadline })
+      } catch {
+        // Keep the original scheduling error visible if rollback also fails.
+      }
+      throw err
+    }
+  }
+
+  async function confirmOaMove(deadline: string) {
+    if (!pendingOaApp) return
+
+    const app = pendingOaApp
+    try {
+      setSubmitError(null)
+      setStatusOverrides((prev) => ({ ...prev, [app.id]: 'oa' }))
+      await update(app.id, { status: 'oa', deadline })
+      if (app.status === 'interview') {
+        const existingEvent = interviewEventsByApplication.get(app.id)
+        if (existingEvent) await removeCalendarEvent(existingEvent.id)
+      }
+      clearStatusOverride(app.id)
+      setPendingOaApp(null)
+    } catch (err) {
+      clearStatusOverride(app.id)
+      try {
+        await update(app.id, { status: app.status, deadline: app.deadline })
+      } catch {
+        // Keep the original transition error visible if rollback also fails.
+      }
+      throw err
     }
   }
 
@@ -415,6 +615,7 @@ export function KanbanBoard({
                   setSubmitError(null)
                   void handleDelete(app)
                 }}
+                interviewEventsByApplication={interviewEventsByApplication}
               />
             </div>
           </aside>
@@ -429,6 +630,7 @@ export function KanbanBoard({
               key={addPrefill ? 'prefilled' : 'blank'}
               prefill={addPrefill}
               enableJobAndDocuments
+              enableInterviewScheduling
               onSubmit={handleAdd}
               onCancel={() => {
                 setShowForm(false)
@@ -451,6 +653,8 @@ export function KanbanBoard({
               title="Edit application"
               submitLabel="Update application"
               prefill={editingApp}
+              enableInterviewScheduling
+              interviewEvent={interviewEventsByApplication.get(editingApp.id)}
               onSubmit={handleUpdate}
               onCancel={() => {
                 setEditingApp(null)
@@ -462,6 +666,22 @@ export function KanbanBoard({
             )}
           </div>
         </div>
+      )}
+
+      {pendingInterviewApp && (
+        <InterviewMovePrompt
+          application={pendingInterviewApp}
+          onCancel={() => setPendingInterviewApp(null)}
+          onConfirm={confirmInterviewMove}
+        />
+      )}
+
+      {pendingOaApp && (
+        <OaMovePrompt
+          application={pendingOaApp}
+          onCancel={() => setPendingOaApp(null)}
+          onConfirm={confirmOaMove}
+        />
       )}
 
       {selectedApp && (
@@ -509,11 +729,25 @@ export function KanbanBoard({
                   <span className="text-xs font-medium text-gray-500">Platform</span>
                   <span className="text-right text-gray-800">{selectedApp.platform}</span>
                 </div>
-                {selectedApp.deadline && (
+                {selectedApp.status !== 'interview' && selectedApp.deadline && (
                   <div className="flex justify-between gap-3">
                     <span className="text-xs font-medium text-gray-500">Deadline</span>
                     <span className="text-right text-gray-800">
                       {formatDisplayDate(selectedApp.deadline)}
+                    </span>
+                  </div>
+                )}
+                {selectedApp.status === 'interview' && selectedInterviewEvent && (
+                  <div className="flex justify-between gap-3">
+                    <span className="text-xs font-medium text-gray-500">Interview</span>
+                    <span className="text-right text-gray-800">
+                      {new Date(selectedInterviewEvent.startsAt).toLocaleString('en-SG', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
                     </span>
                   </div>
                 )}
@@ -587,7 +821,15 @@ export function KanbanBoard({
       <div className="flex-1 min-h-0 flex">
         {/* Calendar sidebar — quick reference without leaving the board. */}
         <aside className="w-80 shrink-0 border-r border-gray-100 overflow-y-auto p-3">
-          <CalendarPanel accessToken={accessToken} applications={applications} />
+          <CalendarPanel
+            accessToken={accessToken}
+            applications={applications}
+            events={calendarEvents}
+            loading={calendarLoading}
+            error={calendarError}
+            onRemoveEvent={removeCalendarEvent}
+            onRefreshEvents={refreshCalendarEvents}
+          />
         </aside>
         {/* Board */}
         <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4">
@@ -617,6 +859,8 @@ export function KanbanBoard({
                     setSubmitError(null)
                     void handleDelete(app)
                   }}
+                  onMoveToGhosted={(app) => void moveToGhosted(app)}
+                  interviewEventsByApplication={interviewEventsByApplication}
                 />
               ))}
             </div>
@@ -637,8 +881,194 @@ export function KanbanBoard({
   )
 }
 
+function InterviewMovePrompt({
+  application,
+  onCancel,
+  onConfirm,
+}: {
+  application: Application
+  onCancel: () => void
+  onConfirm: (startsAt: string) => Promise<void>
+}) {
+  const [date, setDate] = useState('')
+  const [time, setTime] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (!date || !time) {
+      setError('Enter the interview date and start time.')
+      return
+    }
+    if (date < TODAY) {
+      setError('Interview date cannot be in the past.')
+      return
+    }
+
+    setSaving(true)
+    setError(null)
+    try {
+      await onConfirm(new Date(`${date}T${time}`).toISOString())
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to schedule interview')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
+      >
+        <h2 className="text-base font-semibold">Schedule interview</h2>
+        <p className="mt-1 text-sm text-gray-500">
+          {application.company} · {application.role}
+        </p>
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <label>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Interview date</span>
+            <input
+              type="date"
+              min={TODAY}
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+              required
+              autoFocus
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+            />
+          </label>
+          <label>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Start time</span>
+            <input
+              type="time"
+              value={time}
+              onChange={(event) => setTime(event.target.value)}
+              required
+              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+            />
+          </label>
+        </div>
+
+        {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={saving}
+            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+          >
+            Cancel move
+          </button>
+          <button
+            type="submit"
+            disabled={saving || !date || !time}
+            className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+          >
+            {saving ? 'Moving…' : 'Schedule & move'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function OaMovePrompt({
+  application,
+  onCancel,
+  onConfirm,
+}: {
+  application: Application
+  onCancel: () => void
+  onConfirm: (deadline: string) => Promise<void>
+}) {
+  const [deadline, setDeadline] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (!deadline) {
+      setError('Enter the online assessment deadline.')
+      return
+    }
+    if (deadline < TODAY) {
+      setError('OA deadline cannot be in the past.')
+      return
+    }
+
+    setSaving(true)
+    setError(null)
+    try {
+      await onConfirm(deadline)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to set OA deadline')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
+      >
+        <h2 className="text-base font-semibold">Set online assessment deadline</h2>
+        <p className="mt-1 text-sm text-gray-500">
+          {application.company} · {application.role}
+        </p>
+
+        <label className="mt-4 block">
+          <span className="mb-1 block text-xs font-medium text-gray-600">OA deadline</span>
+          <input
+            type="date"
+            min={TODAY}
+            value={deadline}
+            onChange={(event) => setDeadline(event.target.value)}
+            required
+            autoFocus
+            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+          />
+        </label>
+
+        {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={saving}
+            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+          >
+            Cancel move
+          </button>
+          <button
+            type="submit"
+            disabled={saving || !deadline}
+            className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+          >
+            {saving ? 'Moving…' : 'Set deadline & move'}
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 function isPlatform(value: string | null | undefined): value is Platform {
   return PLATFORMS.includes(value as Platform)
+}
+
+function toLocalDateKey(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 function isStatus(value: unknown): value is ApplicationStatus {
@@ -653,18 +1083,24 @@ function getInitialAddPrefill(): AddApplicationPrefill | undefined {
   const role = params.get('role')?.trim()
   const platformParam = params.get('platform')?.trim()
   const url = params.get('url')?.trim()
+  const deadline = params.get('deadline')?.trim()
   const jobDescription = params.get('jobDescription')?.trim()
   const notes = params.get('notes')?.trim()
 
-  if (!company && !role && !platformParam && !url && !jobDescription && !notes) return undefined
+  if (!company && !role && !platformParam && !url && !deadline && !jobDescription && !notes) return undefined
 
   return {
     company: company ?? undefined,
     role: role ?? undefined,
     platform: isPlatform(platformParam) ? platformParam : undefined,
     url: url ?? undefined,
+    deadline: isDateKey(deadline) ? deadline : undefined,
     notes: notes ?? undefined,
     jobDescription: jobDescription ?? undefined,
     status: 'wishlist',
   }
+}
+
+function isDateKey(value: string | null | undefined): value is string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? '')
 }

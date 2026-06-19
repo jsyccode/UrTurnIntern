@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useCalendarEvents } from '../hooks/useCalendarEvents'
 import { CalendarMonthGrid } from './CalendarMonthGrid'
 import { EventDetailsModal } from './EventDetailsModal'
 import { GoogleConnect } from './GoogleConnect'
 import { useGoogleCalendar } from '../hooks/useGoogleCalendar'
 import { useToast } from '@/components/toastContext'
-import type { CalendarDisplayEvent } from '../types'
+import type { CalendarDisplayEvent, CalendarEvent } from '../types'
 import type { Application } from '@/features/applications/types'
 import { STATUS_LEGEND, statusColor } from '../eventColors'
 import {
@@ -21,14 +20,25 @@ import {
 interface Props {
   accessToken: string
   applications?: Application[]
+  events: CalendarEvent[]
+  loading: boolean
+  error: string | null
+  onRemoveEvent: (id: string) => Promise<void>
+  onRefreshEvents: () => Promise<CalendarEvent[]>
 }
 
 // Embeddable calendar for the board's left sidebar. Items are coloured by their
-// application's kanban status (see STATUS_LEGEND). Events come from applications
-// (deadlines) — there's no manual "add event" here, since applications are
-// created from the board's own "Add application" button.
-export function CalendarPanel({ accessToken, applications = [] }: Props) {
-  const { events, loading, error, remove, refresh: refreshEvents } = useCalendarEvents(accessToken)
+// application's kanban status (see STATUS_LEGEND). Application deadlines and
+// scheduled interviews are managed from the board and displayed here.
+export function CalendarPanel({
+  accessToken,
+  applications = [],
+  events,
+  loading,
+  error,
+  onRemoveEvent,
+  onRefreshEvents,
+}: Props) {
   const { showToast } = useToast()
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [selectedDate, setSelectedDate] = useState<string>(() => toDateKey(new Date()))
@@ -59,8 +69,8 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
   // (the in-app calendar now reads deadlines from the events table, not the
   // applications prop).
   useEffect(() => {
-    void refreshEvents()
-  }, [deadlineSignature, refreshEvents])
+    void onRefreshEvents()
+  }, [deadlineSignature, onRefreshEvents])
 
   // Show a one-off toast after the Google OAuth redirect, then strip the
   // `?google=…` param from the URL so it doesn't linger.
@@ -90,11 +100,18 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
 
   // Attach each event's application status (for colour). Events linked to an
   // application (deadlines included) look it up via their applicationId.
-  const appStatusById = new Map(applications.map((a) => [a.id, a.status] as const))
-  const displayEvents: CalendarDisplayEvent[] = events.map((e) => ({
-    ...e,
-    applicationStatus: e.applicationId ? appStatusById.get(e.applicationId) ?? null : null,
-  }))
+  const appById = new Map(applications.map((application) => [application.id, application]))
+  const displayEvents: CalendarDisplayEvent[] = events.map((event) => {
+    const application = event.applicationId ? appById.get(event.applicationId) : undefined
+    return {
+      ...event,
+      title:
+        event.eventType === 'deadline' && application?.status === 'oa'
+          ? `OA deadline: ${application.company} — ${application.role}`
+          : event.title,
+      applicationStatus: application?.status ?? null,
+    }
+  })
   const dayEvents = displayEvents.filter((e) => eventDateKey(e) === selectedDate)
 
   return (
@@ -187,7 +204,7 @@ export function CalendarPanel({ accessToken, applications = [] }: Props) {
             detailsEvent.eventType === 'deadline'
               ? undefined
               : async () => {
-                  await remove(detailsEvent.id)
+                  await onRemoveEvent(detailsEvent.id)
                   setDetailsEvent(null)
                 }
           }

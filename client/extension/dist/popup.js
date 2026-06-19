@@ -67,10 +67,11 @@ function renderFields(data) {
     setField('role', data.role);
     setField('platform', data.platform);
     setField('url', data.url);
+    setField('deadline', data.deadline);
     setField('jobDescription', data.jobDescription);
 }
 function countFields(data) {
-    return [data.company, data.role, data.platform, data.url, data.jobDescription].filter(Boolean).length;
+    return [data.company, data.role, data.platform, data.url, data.deadline, data.jobDescription].filter(Boolean).length;
 }
 function setField(id, value) {
     const element = requireElement(id);
