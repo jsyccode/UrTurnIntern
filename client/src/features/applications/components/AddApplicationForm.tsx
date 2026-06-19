@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Application, ApplicationStatus, Platform } from '../types'
 import type { CalendarEvent } from '@/features/calendar/types'
-import { getAutomaticDeadline, hasAutomaticDeadline } from '../deadlineUtils'
+import { formatLocalDate, getAutomaticDeadline, hasAutomaticDeadline } from '../deadlineUtils'
 import { DocumentUploadSection, type DocumentDisplayItem } from './DocumentUploadSection'
 import { JobDescriptionFields } from './JobDescriptionFields'
 
@@ -12,12 +12,6 @@ const TODAY = toLocalDateValue(new Date().toISOString())
 
 function toDateInputValue(value?: string) {
   return value?.slice(0, 10) ?? ''
-}
-
-function getDefaultDeadline() {
-  const date = new Date()
-  date.setMonth(date.getMonth() + 1)
-  return date.toISOString().slice(0, 10)
 }
 
 // Submit payload: the application fields plus, when `enableJobAndDocuments` is on,
@@ -136,11 +130,11 @@ export function AddApplicationForm({
       const automaticDeadline = getAutomaticDeadline(status)
       const finalDeadline = status === 'interview'
         ? undefined
-        : automaticDeadline && prefill?.status !== status
+        : automaticDeadline && prefill?.status && prefill.status !== status
           ? automaticDeadline
           : status === 'oa'
             ? deadline
-            : deadline || automaticDeadline || getDefaultDeadline()
+            : deadline || undefined
       await onSubmit?.({
         company: company.trim(),
         role: role.trim(),
@@ -240,10 +234,14 @@ export function AddApplicationForm({
         {hasAutomaticDeadline(status) && (
           <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
             <span className="block text-xs font-medium text-gray-600">
-              {status === 'wishlist' ? '7-day follow-up deadline' : '21-day response deadline'}
+              {deadline
+                ? 'Application closing deadline'
+                : 'No application closing deadline'}
             </span>
             <span className="text-[11px] text-gray-400">
-              Set automatically when the card enters this lane.
+              {deadline
+                ? formatLocalDate(deadline)
+                : 'Saved without a deadline.'}
             </span>
           </div>
         )}

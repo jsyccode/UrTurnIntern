@@ -122,7 +122,7 @@ export function KanbanBoard({
     if (!addPrefill) return
 
     const url = new URL(window.location.href)
-    const prefillParams = ['company', 'role', 'platform', 'url', 'jobDescription', 'notes']
+    const prefillParams = ['company', 'role', 'platform', 'url', 'deadline', 'jobDescription', 'notes']
     prefillParams.forEach(param => {
       url.searchParams.delete(param)
     })
@@ -1082,18 +1082,24 @@ function getInitialAddPrefill(): AddApplicationPrefill | undefined {
   const role = params.get('role')?.trim()
   const platformParam = params.get('platform')?.trim()
   const url = params.get('url')?.trim()
+  const deadline = params.get('deadline')?.trim()
   const jobDescription = params.get('jobDescription')?.trim()
   const notes = params.get('notes')?.trim()
 
-  if (!company && !role && !platformParam && !url && !jobDescription && !notes) return undefined
+  if (!company && !role && !platformParam && !url && !deadline && !jobDescription && !notes) return undefined
 
   return {
     company: company ?? undefined,
     role: role ?? undefined,
     platform: isPlatform(platformParam) ? platformParam : undefined,
     url: url ?? undefined,
+    deadline: isDateKey(deadline) ? deadline : undefined,
     notes: notes ?? undefined,
     jobDescription: jobDescription ?? undefined,
     status: 'wishlist',
   }
+}
+
+function isDateKey(value: string | null | undefined): value is string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value ?? '')
 }
