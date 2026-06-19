@@ -31,6 +31,7 @@ import { getAutomaticDeadline } from '@/features/applications/deadlineUtils'
 // the hook and services.
 
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
+const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 const TODAY = toLocalDateKey(new Date())
 
@@ -841,7 +842,7 @@ export function KanbanBoard({
             onDragCancel={handleDragCancel}
           >
             <div className="flex gap-3 min-w-max h-full items-start">
-              {STATUSES.map(status => (
+              {BOARD_STATUSES.map(status => (
                 <KanbanColumn
                   key={status}
                   status={status}
