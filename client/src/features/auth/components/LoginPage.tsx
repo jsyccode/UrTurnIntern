@@ -1,14 +1,15 @@
 import { useState } from 'react'
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  LoaderCircle,
+  LockKeyhole,
+} from 'lucide-react'
+import { BlurFade } from '@/components/ui/blur-fade'
+import { RippleButton } from '@/components/ui/ripple-button'
 import { supabase } from '@/lib/supabase'
 import { AuthShell } from './AuthShell'
-
-// LoginPage: simple UI for signing a user in using Supabase's client SDK.
-// Key behaviors:
-// - Collects `email` and `password` from the user.
-// - Calls `supabase.auth.signInWithPassword` to authenticate.
-// - If successful, Supabase client updates the local session and the
-//   `onAuthStateChange` listener in `App.tsx` will pick up the new session.
-// - If sign-in fails, shows the returned error message to the user.
 
 interface Props {
   onSwitchToSignUp: () => void
@@ -17,82 +18,102 @@ interface Props {
 export function LoginPage({ onSwitchToSignUp }: Props) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Called when the sign-in form is submitted.
-  // Steps:
-  // 1. Prevent default form submission.
-  // 2. Call Supabase `signInWithPassword` with provided credentials.
-  // 3. If Supabase returns an error, display it. On success, the SDK will
-  //    update the client session (no further action needed here).
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setLoading(true)
     setError(null)
+
     const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) {
-      // Show a human-friendly error message returned by Supabase.
-      setError(error.message)
-    }
+    if (error) setError(error.message)
+
     setLoading(false)
   }
 
   return (
     <AuthShell
       title="Welcome back"
-      subtitle="Sign in to continue tracking your applications."
+      subtitle="Pick up where you left off and keep your search moving."
       footer={
         <>
-          Don&apos;t have an account?{' '}
+          New to InternshipTracker?{' '}
           <button
             type="button"
             onClick={onSwitchToSignUp}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#10b981',
-              fontWeight: 500,
-              cursor: 'pointer',
-              padding: 0,
-              fontSize: 13,
-            }}
+            className="auth-text-button"
           >
-            Sign up
+            Create an account
           </button>
         </>
       }
     >
-      <form
-        onSubmit={handleSubmit}
-        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-      >
-        <FieldLabel label="Email">
+      <form onSubmit={handleSubmit} className="auth-form">
+        <FieldLabel label="Email" htmlFor="login-email">
           <input
+            id="login-email"
             type="email"
             required
+            autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(event) => setEmail(event.target.value)}
             placeholder="you@example.com"
-            style={inputStyle}
+            className="auth-input"
           />
         </FieldLabel>
-        <FieldLabel label="Password">
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            style={inputStyle}
-          />
+        <FieldLabel label="Password" htmlFor="login-password">
+          <div className="auth-password-field">
+            <input
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Enter your password"
+              className="auth-input"
+            />
+            <button
+              type="button"
+              className="auth-password-toggle"
+              onClick={() => setShowPassword((visible) => !visible)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+            >
+              {showPassword ? (
+                <EyeOff size={16} aria-hidden="true" />
+              ) : (
+                <Eye size={16} aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </FieldLabel>
         {error && (
-          <p style={{ color: '#dc2626', fontSize: 12, margin: 0 }}>{error}</p>
+          <BlurFade duration={0.2} offset={4}>
+            <p className="auth-error" role="alert">
+              {error}
+            </p>
+          </BlurFade>
         )}
-        <button type="submit" disabled={loading} style={buttonStyle}>
-          {loading ? 'Signing in…' : 'Sign in'}
-        </button>
+        <RippleButton
+          type="submit"
+          disabled={loading}
+          className="auth-submit"
+          rippleColor="#6ee7b7"
+        >
+          <span>{loading ? 'Signing in…' : 'Sign in'}</span>
+          {loading ? (
+            <LoaderCircle className="auth-spinner" size={16} aria-hidden="true" />
+          ) : (
+            <ArrowRight size={16} aria-hidden="true" />
+          )}
+        </RippleButton>
+        <p className="auth-trust-note">
+          <LockKeyhole size={12} aria-hidden="true" />
+          Your application data stays private to your account.
+        </p>
       </form>
     </AuthShell>
   )
@@ -100,41 +121,17 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
 
 function FieldLabel({
   label,
+  htmlFor,
   children,
 }: {
   label: string
+  htmlFor: string
   children: React.ReactNode
 }) {
   return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ fontSize: 12, color: '#475569', fontWeight: 500 }}>
-        {label}
-      </span>
+    <label htmlFor={htmlFor} className="auth-field">
+      <span>{label}</span>
       {children}
     </label>
   )
-}
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '9px 11px',
-  border: '1px solid #e2e8f0',
-  borderRadius: 8,
-  fontSize: 14,
-  outline: 'none',
-  background: 'white',
-  color: '#0f172a',
-  boxSizing: 'border-box',
-}
-
-const buttonStyle: React.CSSProperties = {
-  marginTop: 8,
-  padding: '10px 14px',
-  background: '#0f172a',
-  color: 'white',
-  border: 'none',
-  borderRadius: 8,
-  fontSize: 14,
-  fontWeight: 500,
-  cursor: 'pointer',
 }

@@ -64,21 +64,21 @@ export function CreateResumeModal({ accessToken, onClose, onCreate }: CreateResu
 
   return (
     <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
-      <div className="bg-white rounded-2xl border border-gray-100 p-6 max-w-md w-full">
+      <div className="bg-app-panel rounded-2xl border border-app-border p-6 max-w-md w-full">
         <h2 className="text-lg font-semibold mb-4">Create new resume</h2>
 
-        <label className="block text-xs font-medium text-gray-500 mb-1">Resume title</label>
+        <label className="block text-xs font-medium text-app-muted mb-1">Resume title</label>
         <input
           type="text"
           placeholder="e.g. Master Resume 2026"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="w-full border border-gray-200 rounded-lg px-3 py-2 mb-3 text-sm"
+          className="w-full border border-app-border rounded-lg px-3 py-2 mb-3 text-sm"
         />
 
         {/* Drag-and-drop upload: parse an existing resume into the new one. */}
-        <label className="block text-xs font-medium text-gray-500 mb-1">
-          Import from a resume <span className="text-gray-400">(optional — PDF)</span>
+        <label className="block text-xs font-medium text-app-muted mb-1">
+          Import from a resume <span className="text-app-faint">(optional — PDF)</span>
         </label>
         <input
           id={inputId}
@@ -91,11 +91,11 @@ export function CreateResumeModal({ accessToken, onClose, onCreate }: CreateResu
           }}
         />
         {parsed ? (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
-            <span className="text-xs text-emerald-800 truncate">
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-400/10 px-3 py-2">
+            <span className="text-xs text-app-success truncate">
               Parsed “{fileName}” — review &amp; edit after creating.
             </span>
-            <button type="button" onClick={clearParsed} className="text-xs text-gray-500 hover:text-red-600 shrink-0">
+            <button type="button" onClick={clearParsed} className="text-xs text-app-muted hover:text-red-600 shrink-0">
               Clear
             </button>
           </div>
@@ -107,7 +107,7 @@ export function CreateResumeModal({ accessToken, onClose, onCreate }: CreateResu
               e.preventDefault()
               void handleFile(e.dataTransfer.files)
             }}
-            className="mb-3 block rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-500 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+            className="mb-3 block rounded-lg border border-dashed border-app-border px-3 py-4 text-center text-xs text-app-muted hover:border-emerald-300 hover:bg-app-bg cursor-pointer"
           >
             {parsing ? 'Parsing…' : 'Drop a PDF resume here or browse'}
           </label>
@@ -117,13 +117,13 @@ export function CreateResumeModal({ accessToken, onClose, onCreate }: CreateResu
         {/* Manual name only matters when not importing a file. */}
         {!parsed && (
           <>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Full name (optional)</label>
+            <label className="block text-xs font-medium text-app-muted mb-1">Full name (optional)</label>
             <input
               type="text"
               placeholder="Your name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 mb-4 text-sm"
+              className="w-full border border-app-border rounded-lg px-3 py-2 mb-4 text-sm"
             />
           </>
         )}

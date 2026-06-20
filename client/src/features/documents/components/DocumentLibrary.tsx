@@ -3,6 +3,8 @@ import type { Document, DocumentKind } from '../types'
 import { DocumentCard } from './DocumentCard'
 import { DocumentDetailsModal } from './DocumentDetailsModal'
 import { UploadDropzone, type UploadInput } from './UploadDropzone'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
+import { AppLogo } from '@/components/AppLogo'
 
 type Filter = 'all' | DocumentKind
 
@@ -46,21 +48,24 @@ export function DocumentLibrary({
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
+    <div className="min-h-screen app-page">
+      <div className="bg-app-panel border-b border-app-border px-5 h-12 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
             onClick={() => onBack?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-gray-600"
+            className="text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors text-app-muted"
           >
             ← Back
           </button>
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-emerald-500" />
+            <AppLogo size={28} />
             <span className="text-sm font-semibold">Documents</span>
           </div>
         </div>
-        <span className="text-xs text-gray-500">{documents.length} files</span>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-app-muted">{documents.length} files</span>
+          <ThemeSwitcher />
+        </div>
       </div>
 
       <div className="max-w-5xl mx-auto p-4 flex flex-col gap-4">
@@ -73,8 +78,8 @@ export function DocumentLibrary({
               onClick={() => setFilter(f.value)}
               className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                 filter === f.value
-                  ? 'bg-emerald-50 border-emerald-400 text-emerald-800 font-medium'
-                  : 'border-gray-200 text-gray-500 hover:bg-gray-50'
+                  ? 'bg-emerald-400/10 border-emerald-400 text-app-success font-medium'
+                  : 'border-app-border text-app-muted hover:bg-app-bg'
               }`}
             >
               {f.label}
@@ -83,7 +88,7 @@ export function DocumentLibrary({
         </div>
 
         {visible.length === 0 ? (
-          <div className="border border-dashed border-gray-200 rounded-2xl p-10 text-center text-sm text-gray-400">
+          <div className="border border-dashed border-app-border rounded-2xl p-10 text-center text-sm text-app-faint">
             No documents here yet.
           </div>
         ) : (

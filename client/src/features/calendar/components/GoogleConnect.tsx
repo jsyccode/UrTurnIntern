@@ -45,7 +45,7 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
           <button
             onClick={() => run(onConnect)}
             disabled={busy}
-            className="font-medium text-emerald-600 hover:text-emerald-700 disabled:opacity-50"
+            className="font-medium text-app-accent hover:text-app-accent-strong disabled:opacity-50"
           >
             {busy ? 'Reconnecting…' : 'Reconnect'}
           </button>
@@ -59,14 +59,14 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
     <div className="px-1">
       {status.connected ? (
         <div className="flex items-center justify-between text-[11px]">
-          <span className="flex items-center gap-1 text-emerald-600">
+          <span className="flex items-center gap-1 text-app-accent">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             Google Calendar connected
           </span>
           <button
             onClick={() => run(onDisconnect)}
             disabled={busy}
-            className="text-gray-400 hover:text-gray-700 disabled:opacity-50"
+            className="text-app-faint hover:text-app-body disabled:opacity-50"
           >
             Disconnect
           </button>
@@ -75,7 +75,7 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
         <button
           onClick={() => run(onConnect)}
           disabled={busy}
-          className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          className="w-full rounded-lg border border-app-border px-2.5 py-1.5 text-xs text-app-body hover:bg-app-bg disabled:opacity-50"
         >
           {busy ? 'Connecting…' : 'Connect Google Calendar'}
         </button>

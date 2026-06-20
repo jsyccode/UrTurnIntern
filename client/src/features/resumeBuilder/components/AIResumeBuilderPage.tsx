@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ArrowLeft, Files } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useResume } from '@/features/resumes/hooks/useResume'
 import { useResumes } from '@/features/resumes/hooks/useResumes'
@@ -8,6 +9,8 @@ import { ResumePreview } from '@/features/resumes/components/ResumePreview'
 import { JobMatchAnalysis } from '@/features/resumeBuilder/components/JobMatchAnalysis'
 import type { MatchAnalysis } from '@/features/resumeBuilder/types'
 import type { ResumeJson } from '@/features/resumes/types'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
+import { AppLogo } from '@/components/AppLogo'
 
 interface AIResumeBuilderPageProps {
   accessToken: string
@@ -32,8 +35,8 @@ function TailorButton({ variant = 'plain', label = 'Tailor' }: { variant?: 'plai
   const base = 'text-xs px-2.5 py-1 rounded-md border cursor-not-allowed opacity-60'
   const styles =
     variant === 'primary'
-      ? 'bg-violet-600 text-white border-violet-600'
-      : 'border-gray-200 text-gray-600'
+      ? 'bg-app-accent text-white border-app-accent'
+      : 'border-app-border text-app-muted'
   return (
     <button type="button" disabled title="AI tailoring — coming in a later phase" className={`${base} ${styles}`}>
       {label}
@@ -91,33 +94,60 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
     }
   }, [effectiveResumeId, applicationId, jobReady, accessToken])
 
-  const topbarRight = (
-    <div className="flex items-center gap-3">
-      <button onClick={onOpenResumes} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">Resumes</button>
-      <button onClick={onBack} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">Back to Applications</button>
+  const topbarActions = (
+    <div className="flex items-center gap-2">
+      <ThemeSwitcher />
+      <button
+        type="button"
+        onClick={onOpenResumes}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-1.5 text-xs text-app-body transition-colors hover:bg-app-soft"
+      >
+        <Files size={14} />
+        <span className="hidden sm:inline">Resume library</span>
+        <span className="sm:hidden">Resumes</span>
+      </button>
+    </div>
+  )
+
+  const topbarTitle = (title: string, subtitle: string) => (
+    <div className="flex min-w-0 items-center gap-2">
+      <button
+        type="button"
+        onClick={onBack}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
+        aria-label="Back to applications"
+        title="Back to applications"
+      >
+        <ArrowLeft size={16} />
+      </button>
+      <AppLogo size={28} />
+      <div className="min-w-0">
+        <span className="block truncate text-sm font-semibold text-app-ink">{title}</span>
+        <span className="hidden text-[10px] text-app-faint sm:block">{subtitle}</span>
+      </div>
     </div>
   )
 
   // No resume chosen yet → show a picker (preserves the Kanban-topbar entry point).
   if (!effectiveResumeId) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
-          <span className="text-sm font-semibold">AI Resume Builder</span>
-          {topbarRight}
+      <div className="min-h-screen app-page">
+        <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-app-border bg-app-panel/90 px-5 backdrop-blur-xl">
+          {topbarTitle('AI Resume Builder', 'Choose a resume to begin')}
+          {topbarActions}
         </div>
         <div className="p-8 max-w-md mx-auto">
-          <label className="block text-xs font-medium text-gray-500 mb-1">Choose a resume to open</label>
+          <label className="block text-xs font-medium text-app-muted mb-1">Choose a resume to open</label>
           <select
             value={pickedResumeId}
             onChange={(e) => setPickedResumeId(e.target.value)}
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
+            className="w-full border border-app-border rounded-lg px-3 py-2 text-sm"
           >
             <option value="">Select a resume…</option>
             {resumes.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
           </select>
           {resumes.length === 0 && (
-            <p className="mt-2 text-xs text-gray-500">No resumes yet — create one in the Resumes library first.</p>
+            <p className="mt-2 text-xs text-app-muted">No resumes yet — create one in the Resumes library first.</p>
           )}
         </div>
       </div>
@@ -125,17 +155,17 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="min-h-screen app-page flex flex-col">
       {/* Top bar */}
-      <div className="bg-white border-b border-gray-100 px-5 h-14 flex items-center justify-between gap-4">
+      <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-app-border bg-app-panel/90 px-5 backdrop-blur-xl">
         <div className="flex items-center gap-4 min-w-0">
-          <span className="text-sm font-semibold truncate">{resume?.title ?? 'Resume'}</span>
+          {topbarTitle(resume?.title ?? 'Resume', 'AI Resume Builder')}
           <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-400">Target</span>
+            <span className="text-xs text-app-faint">Target</span>
             <select
               value={applicationId}
               onChange={(e) => setApplicationId(e.target.value)}
-              className="border border-gray-200 rounded-lg px-2 py-1 text-xs max-w-56"
+              className="border border-app-border rounded-lg px-2 py-1 text-xs max-w-56"
             >
               <option value="">Select application…</option>
               {applications.map((a) => <option key={a.id} value={a.id}>{a.company} — {a.role}</option>)}
@@ -144,8 +174,8 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
               <span
                 className={`text-xs px-2 py-0.5 rounded-full border ${
                   jobReady
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                    : 'bg-gray-50 border-gray-200 text-gray-500'
+                    ? 'bg-emerald-400/10 border-emerald-300 text-emerald-300'
+                    : 'bg-app-bg border-app-border text-app-muted'
                 }`}
               >
                 {jobReady ? '● Job Context: Ready' : 'Job Context: None'}
@@ -153,22 +183,22 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
             )}
           </div>
         </div>
-        {topbarRight}
+        {topbarActions}
       </div>
 
       {loading || !resume ? (
-        <div className="p-8 text-sm text-gray-500">Loading resume…</div>
+        <div className="p-8 text-sm text-app-muted">Loading resume…</div>
       ) : (
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-[320px_minmax(0,680px)_minmax(420px,1fr)] min-h-0">
           {/* Left: sections + application fit */}
-          <aside className="border-r border-gray-100 bg-white p-4 overflow-y-auto">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 mb-2">Sections</p>
+          <aside className="border-r border-app-border bg-app-panel p-4 overflow-y-auto">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-app-faint mb-2">Sections</p>
             <div className="space-y-1">
               {SECTIONS.map((s) => (
                 <div
                   key={s.key}
                   className={`flex items-center justify-between rounded-lg px-2 py-1.5 ${
-                    activeSection === s.key ? 'bg-violet-50 border border-violet-200' : 'hover:bg-gray-50'
+                    activeSection === s.key ? 'bg-app-accent-soft border border-emerald-200' : 'hover:bg-app-bg'
                   }`}
                 >
                   <button onClick={() => setActiveSection(s.key)} className="text-sm text-left flex-1 truncate">
@@ -179,11 +209,11 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
               ))}
             </div>
 
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 mt-5 mb-2">Application Fit</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-app-faint mt-5 mb-2">Application Fit</p>
             {!applicationId ? (
-              <p className="text-xs text-gray-500">Select a target application to see the fit.</p>
+              <p className="text-xs text-app-muted">Select a target application to see the fit.</p>
             ) : !jobReady ? (
-              <p className="text-xs text-gray-500">Analyze the job description in this application's Job Context tab first.</p>
+              <p className="text-xs text-app-muted">Analyze the job description in this application's Job Context tab first.</p>
             ) : fitError ? (
               <p className="text-xs text-red-600">{fitError}</p>
             ) : (
@@ -197,10 +227,10 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
           </main>
 
           {/* Right: live preview */}
-          <aside className="border-l border-gray-100 bg-gray-50 overflow-y-auto">
+          <aside className="border-l border-app-border bg-app-bg overflow-y-auto">
             <div className="p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400 mb-2">Live Preview</p>
-              <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-app-faint mb-2">Live Preview</p>
+              <div className="bg-app-panel border border-app-border rounded-lg shadow-sm overflow-hidden">
                 <ResumePreview resumeJson={resume.resumeJson} />
               </div>
             </div>
@@ -231,15 +261,15 @@ function ItemCard({
   bullets: { id: string; text: string }[]
 }) {
   return (
-    <div className="border border-gray-200 rounded-xl p-4 mb-3">
+    <div className="border border-app-border rounded-xl p-4 mb-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-semibold text-sm">{title || 'Untitled'}</p>
-          {subtitle && <p className="text-xs text-gray-500">{subtitle}</p>}
+          {subtitle && <p className="text-xs text-app-muted">{subtitle}</p>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {included !== undefined && (
-            <span className={`text-[11px] ${included ? 'text-emerald-600' : 'text-gray-400'}`}>
+            <span className={`text-[11px] ${included ? 'text-app-accent' : 'text-app-faint'}`}>
               {included ? '✓ Included' : 'Excluded'}
             </span>
           )}
@@ -247,7 +277,7 @@ function ItemCard({
         </div>
       </div>
       {bullets.length > 0 && (
-        <ul className="mt-2 space-y-1 list-disc pl-5 text-sm text-gray-700">
+        <ul className="mt-2 space-y-1 list-disc pl-5 text-sm text-app-body">
           {bullets.map((b) => (b.text.trim() ? <li key={b.id}>{b.text}</li> : null))}
         </ul>
       )}
@@ -264,19 +294,19 @@ function SectionEditorView({ section, resumeJson }: { section: SectionKey; resum
         <h2 className="text-lg font-bold">{SECTION_LABEL[section]}</h2>
         <TailorButton variant="primary" label="Tailor with AI" />
       </div>
-      <p className="text-xs text-gray-500 mb-4">
+      <p className="text-xs text-app-muted mb-4">
         Editing happens in the resume page; AI tailoring is coming in a later phase.
       </p>
 
       {section === 'summary' && (
-        <div className="border border-gray-200 rounded-xl p-4">
-          <p className="text-sm text-gray-700 whitespace-pre-wrap">{resumeJson.summary.text || 'No summary yet.'}</p>
+        <div className="border border-app-border rounded-xl p-4">
+          <p className="text-sm text-app-body whitespace-pre-wrap">{resumeJson.summary.text || 'No summary yet.'}</p>
         </div>
       )}
 
       {section === 'education' &&
         (resumeJson.education.length === 0 ? (
-          <p className="text-sm text-gray-500">No education entries.</p>
+          <p className="text-sm text-app-muted">No education entries.</p>
         ) : (
           resumeJson.education.map((e) => (
             <ItemCard
@@ -290,7 +320,7 @@ function SectionEditorView({ section, resumeJson }: { section: SectionKey; resum
 
       {section === 'personalProjects' &&
         (resumeJson.personalProjects.length === 0 ? (
-          <p className="text-sm text-gray-500">No projects.</p>
+          <p className="text-sm text-app-muted">No projects.</p>
         ) : (
           resumeJson.personalProjects.map((p) => (
             <ItemCard
@@ -305,7 +335,7 @@ function SectionEditorView({ section, resumeJson }: { section: SectionKey; resum
 
       {section === 'professionalExperience' &&
         (resumeJson.professionalExperience.length === 0 ? (
-          <p className="text-sm text-gray-500">No experience entries.</p>
+          <p className="text-sm text-app-muted">No experience entries.</p>
         ) : (
           resumeJson.professionalExperience.map((x) => (
             <ItemCard
@@ -319,7 +349,7 @@ function SectionEditorView({ section, resumeJson }: { section: SectionKey; resum
         ))}
 
       {section === 'skillsInterests' && (
-        <div className="border border-gray-200 rounded-xl p-4 text-sm text-gray-700 space-y-1">
+        <div className="border border-app-border rounded-xl p-4 text-sm text-app-body space-y-1">
           <p><span className="font-semibold">Technical:</span> {resumeJson.skillsInterests.technicalSkills.join(', ') || '—'}</p>
           <p><span className="font-semibold">Tools:</span> {resumeJson.skillsInterests.tools.join(', ') || '—'}</p>
           <p><span className="font-semibold">Interests:</span> {resumeJson.skillsInterests.interests.join(', ') || '—'}</p>

@@ -1,4 +1,5 @@
-import { AlertTriangle, CalendarClock, ChevronRight } from 'lucide-react'
+import { AlertTriangle, CalendarClock, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
+import { useState } from 'react'
 import type { Application } from '@/features/applications/types'
 import type { CalendarEvent } from '@/features/calendar/types'
 
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function TodayPanel({ applications, events, onOpenApplication }: Props) {
+  const [expanded, setExpanded] = useState(false)
   const today = startOfDay(new Date())
   const deadlineActions = applications
     .filter((application) => application.deadline && !isClosedStatus(application.status))
@@ -31,49 +33,67 @@ export function TodayPanel({ applications, events, onOpenApplication }: Props) {
     .filter(({ daysAway }) => daysAway <= 7)
     .sort((a, b) => a.date.getTime() - b.date.getTime())
 
+  const visibleActions = expanded ? actions.slice(0, 6) : actions.slice(0, 1)
+
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="overflow-hidden rounded-2xl border border-app-border bg-app-panel shadow-[0_10px_35px_-28px_rgba(15,23,42,0.5)]">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-900">Today</h2>
-          <p className="text-xs text-slate-500">Deadlines and follow-ups that need attention.</p>
+        <div className="flex items-center gap-3 px-4 py-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-app-deep text-white">
+            <CalendarClock size={16} />
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-app-ink">Today</h2>
+            <p className="text-xs text-app-muted">
+              {actions.length === 0
+                ? 'Nothing needs your attention.'
+                : `${actions.length} action${actions.length === 1 ? '' : 's'} due this week`}
+            </p>
+          </div>
         </div>
-        <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">
-          {actions.length}
-        </span>
+        {actions.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setExpanded((current) => !current)}
+            className="mr-3 flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-app-muted transition hover:bg-app-soft hover:text-app-ink"
+          >
+            {expanded ? 'Show less' : `Show ${actions.length - 1} more`}
+            {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </button>
+        )}
       </div>
 
       {actions.length === 0 ? (
-        <div className="mt-3 rounded-xl bg-emerald-50 px-3 py-2.5 text-xs text-emerald-700">
-          You’re all caught up. No deadlines in the next seven days.
+        <div className="border-t border-app-border bg-emerald-400/10 px-4 py-2.5 text-xs text-emerald-300">
+          You’re all caught up.
         </div>
       ) : (
-        <div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-          {actions.slice(0, 6).map(({ id, application, daysAway, interview }) => {
+        <div className={`grid gap-2 border-t border-app-border bg-app-bg/60 p-3 ${expanded ? 'md:grid-cols-2 xl:grid-cols-3' : ''}`}>
+          {visibleActions.map(({ id, application, daysAway, interview }) => {
             const overdue = daysAway < 0
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => onOpenApplication(application)}
-                className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
+                className={`group flex items-center gap-3 rounded-xl border bg-app-panel px-3 py-2.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
                   overdue
-                    ? 'border-red-200 bg-red-50 hover:bg-red-100/70'
-                    : 'border-amber-200 bg-amber-50 hover:bg-amber-100/70'
+                    ? 'border-red-200'
+                    : 'border-amber-200'
                 }`}
               >
                 {overdue
                   ? <AlertTriangle size={16} className="shrink-0 text-red-600" />
                   : <CalendarClock size={16} className="shrink-0 text-amber-600" />}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-semibold text-slate-800">
+                  <span className="block truncate text-xs font-semibold text-app-ink">
                     {application.company} · {application.role}
                   </span>
-                  <span className={`block text-[11px] ${overdue ? 'text-red-600' : 'text-amber-700'}`}>
+                  <span className={`block text-[11px] ${overdue ? 'text-red-600' : 'text-amber-300'}`}>
                     {interview ? `Interview ${formatTiming(daysAway).toLowerCase()}` : formatTiming(daysAway)}
                   </span>
                 </span>
-                <ChevronRight size={14} className="shrink-0 text-slate-400" />
+                <ChevronRight size={14} className="shrink-0 text-app-faint transition group-hover:translate-x-0.5" />
               </button>
             )
           })}

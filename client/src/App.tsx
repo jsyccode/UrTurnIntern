@@ -50,14 +50,7 @@ export default function App() {
   if (loadingSession) {
     return (
       <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: '#64748b',
-          fontSize: 14,
-        }}
+        className="app-page flex min-h-screen items-center justify-center text-sm text-app-muted"
       >
         Loading…
       </div>

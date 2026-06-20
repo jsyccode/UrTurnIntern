@@ -1,14 +1,7 @@
 import { useState } from 'react'
+import { ArrowRight, MailCheck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { AuthShell } from './AuthShell'
-
-// SignUpPage: registers a new user with Supabase.
-// Key behaviors:
-// - Collects `fullName`, `email`, and `password`.
-// - Calls `supabase.auth.signUp` which may return a session OR trigger
-//   email confirmation depending on your Supabase project settings.
-// - If `data.session === null`, the user must confirm their email and
-//   sign in after confirmation. We show a confirmation message in that case.
 
 interface Props {
   onSwitchToLogin: () => void
@@ -22,13 +15,6 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [needsConfirm, setNeedsConfirm] = useState(false)
 
-  // Sign-up flow:
-  // 1. Basic client-side validation (password length).
-  // 2. Call `supabase.auth.signUp` with the user's credentials and
-  //    optional metadata (`full_name`) stored in user `app_metadata`.
-  // 3. Supabase returns `data.session` when an immediate session is
-  //    created (e.g., no email confirmation required). If `null`, we show
-  //    a message telling the user to check their email.
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -47,46 +33,39 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
     })
 
     if (error) {
-      // Display any Supabase error (e.g., email already in use).
       setError(error.message)
       setLoading(false)
       return
     }
 
-    // If no session returned, the user must confirm their email first.
-    if (data.session === null) {
-      setNeedsConfirm(true)
-    }
+    if (data.session === null) setNeedsConfirm(true)
     setLoading(false)
   }
 
   if (needsConfirm) {
-    // Show an instruction screen asking the user to confirm their email.
     return (
       <AuthShell
         title="Check your email"
-        subtitle={`We sent a confirmation link to ${email}. Click it to finish creating your account.`}
+        subtitle={`We sent a confirmation link to ${email}.`}
         footer={
           <button
             type="button"
             onClick={onSwitchToLogin}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#10b981',
-              fontWeight: 500,
-              cursor: 'pointer',
-              padding: 0,
-              fontSize: 13,
-            }}
+            className="auth-text-button"
           >
             Back to sign in
           </button>
         }
       >
-        <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
-          You can close this tab — once confirmed, come back and sign in.
-        </p>
+        <div className="auth-confirmation">
+          <span>
+            <MailCheck size={24} aria-hidden="true" />
+          </span>
+          <p>
+            Open the link in your inbox to finish creating your account, then
+            come back here to sign in.
+          </p>
+        </div>
       </AuthShell>
     )
   }
@@ -94,68 +73,66 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Start tracking internship applications in one place."
+      subtitle="Build a calmer, more organized internship search."
       footer={
         <>
           Already have an account?{' '}
           <button
             type="button"
             onClick={onSwitchToLogin}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#10b981',
-              fontWeight: 500,
-              cursor: 'pointer',
-              padding: 0,
-              fontSize: 13,
-            }}
+            className="auth-text-button"
           >
             Sign in
           </button>
         </>
       }
     >
-      <form
-        onSubmit={handleSubmit}
-        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-      >
-        <FieldLabel label="Full name">
+      <form onSubmit={handleSubmit} className="auth-form">
+        <FieldLabel label="Full name" htmlFor="signup-name">
           <input
+            id="signup-name"
             type="text"
             required
+            autoComplete="name"
             value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
+            onChange={(event) => setFullName(event.target.value)}
             placeholder="Jane Doe"
-            style={inputStyle}
+            className="auth-input"
           />
         </FieldLabel>
-        <FieldLabel label="Email">
+        <FieldLabel label="Email" htmlFor="signup-email">
           <input
+            id="signup-email"
             type="email"
             required
+            autoComplete="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(event) => setEmail(event.target.value)}
             placeholder="you@example.com"
-            style={inputStyle}
+            className="auth-input"
           />
         </FieldLabel>
-        <FieldLabel label="Password">
+        <FieldLabel label="Password" htmlFor="signup-password">
           <input
+            id="signup-password"
             type="password"
             required
             minLength={6}
+            autoComplete="new-password"
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(event) => setPassword(event.target.value)}
             placeholder="At least 6 characters"
-            style={inputStyle}
+            className="auth-input"
           />
         </FieldLabel>
         {error && (
-          <p style={{ color: '#dc2626', fontSize: 12, margin: 0 }}>{error}</p>
+          <p className="auth-error" role="alert">
+            {error}
+          </p>
         )}
-        <button type="submit" disabled={loading} style={buttonStyle}>
-          {loading ? 'Creating account…' : 'Create account'}
+        <button type="submit" disabled={loading} className="auth-submit">
+          <span>{loading ? 'Creating account…' : 'Create account'}</span>
+          {!loading && <ArrowRight size={16} aria-hidden="true" />}
         </button>
       </form>
     </AuthShell>
@@ -164,41 +141,17 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
 
 function FieldLabel({
   label,
+  htmlFor,
   children,
 }: {
   label: string
+  htmlFor: string
   children: React.ReactNode
 }) {
   return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ fontSize: 12, color: '#475569', fontWeight: 500 }}>
-        {label}
-      </span>
+    <label htmlFor={htmlFor} className="auth-field">
+      <span>{label}</span>
       {children}
     </label>
   )
-}
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '9px 11px',
-  border: '1px solid #e2e8f0',
-  borderRadius: 8,
-  fontSize: 14,
-  outline: 'none',
-  background: 'white',
-  color: '#0f172a',
-  boxSizing: 'border-box',
-}
-
-const buttonStyle: React.CSSProperties = {
-  marginTop: 8,
-  padding: '10px 14px',
-  background: '#0f172a',
-  color: 'white',
-  border: 'none',
-  borderRadius: 8,
-  fontSize: 14,
-  fontWeight: 500,
-  cursor: 'pointer',
 }

@@ -1,15 +1,25 @@
 import {
   ArrowLeft,
+  ArrowUpRight,
   BarChart3,
   BriefcaseBusiness,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   FileText,
   LayoutDashboard,
+  ListChecks,
+  Sparkles,
   TrendingUp,
 } from 'lucide-react'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { motion } from 'motion/react'
 import type { Application, ApplicationStatus } from '@/features/applications/types'
+import { NumberTicker } from '@/components/ui/number-ticker'
+import { AnimatedTabs } from '@/components/ui/tabs'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
+import { AppLogo } from '@/components/AppLogo'
 
 const STATUS_LABELS: Record<ApplicationStatus, string> = {
   wishlist: 'Wishlist',
@@ -61,32 +71,46 @@ export function AnalyticsDashboard({
   const displayedApplications = applications
   const statusCounts = countByStatus(displayedApplications)
   const total = displayedApplications.length
-  const activeCount = total - statusCounts.rejected - statusCounts.offer
+  const activeCount = total - statusCounts.rejected - statusCounts.offer - statusCounts.ghosted
   const interviewRate = percent(statusCounts.interview + statusCounts.offer, Math.max(total, 1))
   const offerRate = percent(statusCounts.offer, Math.max(total, 1))
+  const topPlatform = mostCommon(displayedApplications.map((application) => application.platform))
+  const leadingStage: ApplicationStatus = STATUS_ORDER
+    .filter((status) => status !== 'rejected' && status !== 'ghosted')
+    .reduce<ApplicationStatus>(
+      (best, status) => statusCounts[status] > statusCounts[best] ? status : best,
+      'wishlist'
+    )
+  const nextDeadline = displayedApplications
+    .filter((application) => application.deadline && !['offer', 'rejected', 'ghosted'].includes(application.status))
+    .sort((a, b) => a.deadline!.localeCompare(b.deadline!))[0]
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
-        <div className="flex items-center gap-2">
+    <div className="min-h-screen overflow-x-hidden app-page">
+      <div className="sticky top-0 z-30 flex h-14 min-w-0 items-center justify-between gap-3 border-b border-app-border/80 bg-app-panel/85 px-5 backdrop-blur-xl">
+        <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-500 hover:text-gray-900"
+            className="p-1.5 rounded-md hover:bg-app-soft text-app-muted hover:text-app-ink"
             aria-label="Back to board"
             title="Back to board"
           >
             <ArrowLeft size={16} />
           </button>
-          <div className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span className="text-sm font-semibold">InternshipTracker</span>
+          <AppLogo size={32} />
+          <div className="min-w-0">
+            <span className="block text-sm font-semibold text-app-ink">Intern analytics</span>
+            <span className="hidden text-[10px] text-app-faint sm:block">Your application signal, not just totals</span>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeSwitcher />
+          <span className="text-xs text-app-muted hidden sm:inline">{userEmail}</span>
           <button
             type="button"
             onClick={onOpenBoard}
-            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors"
           >
             <LayoutDashboard size={14} />
             Board
@@ -94,7 +118,7 @@ export function AnalyticsDashboard({
           <button
             type="button"
             onClick={onOpenResumes}
-            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors"
           >
             <FileText size={14} />
             Resumes
@@ -102,64 +126,199 @@ export function AnalyticsDashboard({
           <button
             type="button"
             onClick={() => onLogout()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-gray-600"
+            className="text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors text-app-muted"
           >
             Sign out
           </button>
         </div>
       </div>
 
-      <main className="max-w-7xl mx-auto px-4 py-5 space-y-5">
-        <section className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">Analytics preview</p>
-            <h1 className="text-2xl font-semibold text-gray-950">Internship application insights</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Showing analytics from your current application board.
-            </p>
+      <main className="mx-auto min-w-0 max-w-7xl space-y-5 px-4 py-6">
+        <motion.section
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="relative overflow-hidden rounded-3xl border border-app-border bg-app-deep px-6 py-7 text-white shadow-[0_24px_70px_-36px_rgba(15,23,42,0.8)]"
+        >
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.13)_1px,transparent_0)] bg-[size:22px_22px]" />
+          <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
+          <div className="relative grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+            <div>
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-app-panel/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-200">
+                <Sparkles size={12} />
+                Live board intelligence
+              </div>
+              <h1 className="max-w-2xl text-3xl font-semibold tracking-tight">
+                See where your search is moving—and where it is stuck.
+              </h1>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
+                Every chart is calculated from the applications currently saved on your board.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <MetricTile label="Applications" value={total.toString()} icon={<BriefcaseBusiness size={16} />} dark />
+              <MetricTile label="Active" value={activeCount.toString()} icon={<TrendingUp size={16} />} dark />
+              <MetricTile label="Interview+" value={`${interviewRate}%`} icon={<BarChart3 size={16} />} dark />
+              <MetricTile label="Offers" value={`${offerRate}%`} icon={<CalendarDays size={16} />} dark />
+            </div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <MetricTile label="Applications" value={total.toString()} icon={<BriefcaseBusiness size={16} />} />
-            <MetricTile label="Active" value={activeCount.toString()} icon={<TrendingUp size={16} />} />
-            <MetricTile label="Interview rate" value={`${interviewRate}%`} icon={<BarChart3 size={16} />} />
-            <MetricTile label="Offer rate" value={`${offerRate}%`} icon={<CalendarDays size={16} />} />
-          </div>
-        </section>
+        </motion.section>
 
-        <section className="grid grid-cols-1 lg:grid-cols-[1.25fr_0.75fr] gap-4">
-          <AnalyticsPanel title="Application Pipeline" subtitle="Current number of applications in each active stage">
-            <FunnelChart statusCounts={statusCounts} />
-          </AnalyticsPanel>
-          <AnalyticsPanel title="Status Breakdown" subtitle="Current distribution across your board">
-            <StatusDonut statusCounts={statusCounts} total={total} />
-          </AnalyticsPanel>
-        </section>
+        {total === 0 ? (
+          <AnalyticsEmptyState onOpenBoard={onOpenBoard} />
+        ) : (
+          <>
+            <motion.section
+              className="grid min-w-0 gap-3 md:grid-cols-3"
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true, amount: 0.2 }}
+              variants={{
+                hidden: {},
+                visible: { transition: { staggerChildren: 0.08 } },
+              }}
+            >
+              <SignalCard
+                eyebrow="Strongest source"
+                title={topPlatform ?? 'No source data yet'}
+                detail={topPlatform ? 'The platform appearing most often on your current board.' : 'Add applications to compare sources.'}
+              />
+              <SignalCard
+                eyebrow="Largest active stage"
+                title={STATUS_LABELS[leadingStage]}
+                detail={`${statusCounts[leadingStage]} application${statusCounts[leadingStage] === 1 ? '' : 's'} currently sit here.`}
+              />
+              <SignalCard
+                eyebrow="Next deadline"
+                title={nextDeadline ? nextDeadline.company : 'Nothing scheduled'}
+                detail={nextDeadline ? `${nextDeadline.role} · ${formatShortDate(nextDeadline.deadline!)}` : 'No active application deadlines found.'}
+              />
+            </motion.section>
 
-        <section>
-          <AnalyticsPanel title="Treemap by Role Performance" subtitle="Box area shows application volume. Color shows interview-to-offer momentum.">
-            <RolePerformanceTreemap applications={displayedApplications} />
-          </AnalyticsPanel>
-        </section>
+            <section className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.7fr)]">
+              <AnalyticsPanel index={0} title="Application pipeline" subtitle="Current number of applications in each active stage">
+                <FunnelChart statusCounts={statusCounts} />
+              </AnalyticsPanel>
+              <AnalyticsPanel index={1} title="Status breakdown" subtitle="Current distribution across your board">
+                <StatusDonut statusCounts={statusCounts} total={total} />
+              </AnalyticsPanel>
+            </section>
 
-        <section>
-          <AnalyticsPanel title="Application Activity" subtitle="Calendar heatmap of recent submissions">
-            <ActivityHeatmap applications={displayedApplications} />
-          </AnalyticsPanel>
-        </section>
+            <section className="min-w-0">
+              <AnalyticsPanel index={2} title="Performance map" subtitle="Area represents application volume; color represents progression toward interviews and offers.">
+                <RolePerformanceTreemap applications={displayedApplications} />
+              </AnalyticsPanel>
+            </section>
+
+            <section className="min-w-0">
+              <AnalyticsPanel index={3} title="Application activity" subtitle="A calendar heatmap of when you submitted applications.">
+                <ActivityHeatmap applications={displayedApplications} />
+              </AnalyticsPanel>
+            </section>
+          </>
+        )}
       </main>
     </div>
   )
 }
 
-function MetricTile({ label, value, icon }: { label: string; value: string; icon: ReactNode }) {
+function AnalyticsEmptyState({ onOpenBoard }: { onOpenBoard: () => void }) {
+  const previews = [
+    {
+      icon: TrendingUp,
+      title: 'Pipeline movement',
+      detail: 'See where applications collect and which stages need attention.',
+    },
+    {
+      icon: BarChart3,
+      title: 'Response patterns',
+      detail: 'Compare sources, roles, and progression once your board has history.',
+    },
+    {
+      icon: CalendarDays,
+      title: 'Application rhythm',
+      detail: 'Understand when you apply and what deadlines are coming next.',
+    },
+  ]
+
   return (
-    <div className="bg-white border border-gray-100 rounded-lg px-3 py-2 min-w-28">
-      <div className="flex items-center justify-between gap-3 text-gray-400">
+    <motion.section
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="overflow-hidden rounded-3xl border border-app-border bg-app-panel shadow-[0_22px_60px_-44px_rgba(15,23,42,0.75)]"
+    >
+      <div className="grid gap-8 px-6 py-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-center lg:px-10 lg:py-12">
+        <div>
+          <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-app-accent-soft text-app-accent-strong">
+            <ListChecks size={20} aria-hidden="true" />
+          </span>
+          <p className="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-app-accent-strong">
+            Start with your board
+          </p>
+          <h2 className="mt-2 max-w-lg text-2xl font-semibold tracking-tight text-app-ink">
+            Your analytics will become useful after your first application.
+          </h2>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-app-muted">
+            Add a role and keep its status current. This page will turn that history into clear,
+            board-driven signals instead of showing empty charts.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenBoard}
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-app-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-app-accent-strong"
+          >
+            <LayoutDashboard size={16} aria-hidden="true" />
+            Go to application board
+          </button>
+        </div>
+        <div className="grid min-w-0 gap-3">
+          {previews.map(({ icon: Icon, title, detail }, index) => (
+            <div
+              key={title}
+              className="flex min-w-0 items-start gap-4 rounded-2xl border border-app-border bg-app-bg p-4"
+            >
+              <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-app-soft text-app-accent-strong">
+                <Icon size={16} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-app-ink">
+                  {index + 1}. {title}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-app-muted">{detail}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </motion.section>
+  )
+}
+
+function MetricTile({
+  label,
+  value,
+  icon,
+  dark = false,
+}: {
+  label: string
+  value: string
+  icon: ReactNode
+  dark?: boolean
+}) {
+  return (
+    <motion.div
+      whileHover={{ y: -3 }}
+      className={`min-w-28 rounded-2xl border px-3 py-2.5 ${
+        dark
+          ? 'border-white/10 bg-app-panel/10 backdrop-blur'
+          : 'border-app-border bg-app-panel'
+      }`}
+    >
+      <div className={`flex items-center justify-between gap-3 ${dark ? 'text-slate-300' : 'text-app-faint'}`}>
         <span className="text-xs">{label}</span>
         {icon}
       </div>
-      <p className="text-xl font-semibold text-gray-950 mt-1">{value}</p>
-    </div>
+      <p className={`mt-1 text-xl font-semibold ${dark ? 'text-white' : 'text-app-ink'}`}>{value}</p>
+    </motion.div>
   )
 }
 
@@ -167,19 +326,59 @@ function AnalyticsPanel({
   title,
   subtitle,
   children,
+  index = 0,
 }: {
   title: string
   subtitle: string
   children: ReactNode
+  index?: number
 }) {
   return (
-    <section className="bg-white border border-gray-100 rounded-lg p-4">
+    <motion.section
+      initial={{ opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.16 }}
+      transition={{ delay: Math.min(0.04 * index, 0.12), duration: 0.45, ease: 'easeOut' }}
+      className="min-w-0 overflow-hidden rounded-3xl border border-app-border bg-app-panel p-5 shadow-[0_18px_45px_-36px_rgba(15,23,42,0.55)]"
+    >
       <div className="mb-4">
-        <h2 className="text-sm font-semibold text-gray-950">{title}</h2>
-        <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>
+        <h2 className="text-sm font-semibold text-app-ink">{title}</h2>
+        <p className="mt-0.5 text-xs leading-5 text-app-muted">{subtitle}</p>
       </div>
       {children}
-    </section>
+    </motion.section>
+  )
+}
+
+function SignalCard({
+  eyebrow,
+  title,
+  detail,
+}: {
+  eyebrow: string
+  title: string
+  detail: string
+}) {
+  return (
+    <motion.article
+      variants={{
+        hidden: { opacity: 0, y: 14 },
+        visible: { opacity: 1, y: 0 },
+      }}
+      transition={{ duration: 0.4, ease: 'easeOut' }}
+      whileHover={{ y: -4 }}
+      className="group relative overflow-hidden rounded-2xl border border-app-border bg-app-panel p-4 shadow-[0_14px_35px_-30px_rgba(15,23,42,0.65)]"
+    >
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.12),transparent_44%)] opacity-0 transition group-hover:opacity-100" />
+      <div className="relative">
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-app-faint">{eyebrow}</p>
+          <ArrowUpRight size={14} className="text-slate-300 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-emerald-500" />
+        </div>
+        <p className="mt-3 truncate text-lg font-semibold tracking-tight text-app-ink">{title}</p>
+        <p className="mt-1 text-xs leading-5 text-app-muted">{detail}</p>
+      </div>
+    </motion.article>
   )
 }
 
@@ -194,14 +393,22 @@ function FunnelChart({ statusCounts }: { statusCounts: Record<ApplicationStatus,
 
         return (
           <div key={status} className="grid grid-cols-[6.5rem_1fr] items-center gap-3">
-            <span className="text-xs font-medium text-gray-600">{STATUS_LABELS[status]}</span>
-            <div className="h-9 rounded-lg bg-gray-100 overflow-hidden">
-              <div
+            <span className="text-xs font-medium text-app-muted">{STATUS_LABELS[status]}</span>
+            <div className="h-9 rounded-lg bg-app-soft overflow-hidden">
+              <motion.div
                 className="h-full rounded-lg flex items-center justify-end pr-3 text-xs font-semibold text-white"
-                style={{ width: `${width}%`, backgroundColor: STATUS_COLORS[status] }}
+                style={{
+                  width: `${width}%`,
+                  backgroundColor: STATUS_COLORS[status],
+                  transformOrigin: 'left',
+                }}
+                initial={{ scaleX: 0 }}
+                whileInView={{ scaleX: 1 }}
+                viewport={{ once: true, amount: 0.6 }}
+                transition={{ duration: 0.55, ease: 'easeOut' }}
               >
                 {statusCounts[status]}
-              </div>
+              </motion.div>
             </div>
           </div>
         )
@@ -228,35 +435,59 @@ function StatusDonut({ statusCounts, total }: { statusCounts: Record<Application
 
   return (
     <div className="flex flex-col sm:flex-row items-center gap-5">
-      <svg viewBox="0 0 120 120" className="w-40 h-40 flex-shrink-0" role="img" aria-label="Status breakdown donut chart">
-        <circle cx="60" cy="60" r={radius} fill="transparent" stroke="#f3f4f6" strokeWidth="18" />
-        {segments.map(segment => (
+      <div
+        className="relative grid h-40 w-40 flex-shrink-0 place-items-center"
+        role="img"
+        aria-label={`Status breakdown for ${total} applications`}
+      >
+        <svg viewBox="0 0 120 120" className="h-40 w-40 -rotate-90">
           <circle
-            key={segment.status}
             cx="60"
             cy="60"
             r={radius}
             fill="transparent"
-            stroke={STATUS_COLORS[segment.status]}
+            stroke="var(--app-soft)"
             strokeWidth="18"
-            strokeDasharray={`${segment.dash} ${circumference - segment.dash}`}
-            strokeDashoffset={-segment.offset}
-            transform="rotate(-90 60 60)"
           />
-        ))}
-        <text x="60" y="56" textAnchor="middle" className="fill-gray-950 text-lg font-semibold">
-          {total}
-        </text>
-        <text x="60" y="73" textAnchor="middle" className="fill-gray-400 text-[10px]">
-          total
-        </text>
-      </svg>
+          {segments.map((segment, index) => (
+            <motion.circle
+              key={segment.status}
+              cx="60"
+              cy="60"
+              r={radius}
+              fill="transparent"
+              stroke={STATUS_COLORS[segment.status]}
+              strokeWidth="18"
+              strokeDashoffset={-segment.offset}
+              initial={{ strokeDasharray: `0 ${circumference}` }}
+              whileInView={{
+                strokeDasharray: `${segment.dash} ${circumference - segment.dash}`,
+              }}
+              viewport={{ once: true, amount: 0.7 }}
+              transition={{
+                duration: 0.7,
+                delay: index * 0.07,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+            />
+          ))}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <NumberTicker
+            value={total}
+            className="text-2xl font-semibold tracking-tight text-app-ink"
+          />
+          <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-app-muted">
+            total
+          </span>
+        </div>
+      </div>
       <div className="grid grid-cols-2 gap-x-5 gap-y-2 w-full">
         {STATUS_ORDER.map(status => (
           <div key={status} className="flex items-center gap-2 text-xs">
             <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_COLORS[status] }} />
-            <span className="text-gray-600">{STATUS_LABELS[status]}</span>
-            <span className="ml-auto font-semibold text-gray-900">{statusCounts[status]}</span>
+            <span className="text-app-muted">{STATUS_LABELS[status]}</span>
+            <span className="ml-auto font-semibold text-app-ink">{statusCounts[status]}</span>
           </div>
         ))}
       </div>
@@ -274,38 +505,31 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1">
-          {TREEMAP_GROUPS.map(group => (
-            <button
-              key={group.value}
-              type="button"
-              onClick={() => {
-                setGroupBy(group.value)
-                setActiveCategory('')
-              }}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                groupBy === group.value
-                  ? 'bg-white text-gray-950 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-900'
-              }`}
-            >
-              {group.label}
-            </button>
-          ))}
-        </div>
-        <p className="text-xs text-gray-500">Hover or focus a box for details</p>
+        <AnimatedTabs
+          tabs={TREEMAP_GROUPS.map((group) => ({ label: group.label, value: group.value }))}
+          value={groupBy}
+          onValueChange={(value) => {
+            setGroupBy(value)
+            setActiveCategory('')
+          }}
+        />
+        <p className="text-xs text-app-muted">Hover or focus a box for details</p>
       </div>
-      <div className="relative h-80 overflow-hidden rounded-lg bg-gray-100">
+      <div className="relative h-80 overflow-hidden rounded-2xl bg-app-soft ring-1 ring-app-border">
         {rects.map(({ stat, rect }) => {
           const color = getPerformanceColor(stat.score)
           const isCompact = rect.height < 18 || rect.width < 18
 
           return (
-            <div
+            <motion.div
               key={stat.category}
-              className={`absolute rounded-md border-2 border-white text-white flex flex-col justify-start overflow-hidden ${
+              className={`absolute flex flex-col justify-start overflow-hidden rounded-xl border-2 border-white text-white shadow-sm transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-slate-950 ${
                 isCompact ? 'p-2' : 'p-3'
               }`}
+              initial={{ opacity: 0, scale: 0.96 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true, amount: 0.2 }}
+              transition={{ duration: 0.38, ease: 'easeOut' }}
               onMouseEnter={() => setActiveCategory(stat.category)}
               onFocus={() => setActiveCategory(stat.category)}
               tabIndex={0}
@@ -326,12 +550,12 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
                   {stat.count} {stat.count === 1 ? 'application' : 'applications'}
                 </span>
               </div>
-            </div>
+            </motion.div>
           )
         })}
       </div>
       <div className="mt-3">
-        <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-app-muted">
           <span>Performance color:</span>
           <span
             className="h-2 w-40 rounded-full"
@@ -341,11 +565,11 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
           <span>strong</span>
         </div>
         {activeStat && (
-          <div className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-3">
+          <div className="mt-3 rounded-lg border border-app-border bg-app-bg p-3">
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
               <div>
-                <p className="text-sm font-semibold text-gray-950">{activeStat.category}</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-sm font-semibold text-app-ink">{activeStat.category}</p>
+                <p className="text-xs text-app-muted">
                   {activeStat.count} applications from {activeStat.companies.length} companies
                 </p>
               </div>
@@ -355,7 +579,7 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
                 <TreemapDetail label="Rejected" value={activeStat.statusCounts.rejected.toString()} />
               </div>
             </div>
-            <p className="mt-2 text-xs text-gray-500 truncate">
+            <p className="mt-2 text-xs text-app-muted truncate">
               Companies: {activeStat.companies.join(', ')}
             </p>
           </div>
@@ -367,87 +591,161 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
 
 function TreemapDetail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md bg-white px-3 py-2">
-      <span className="block text-gray-500">{label}</span>
-      <span className="block font-semibold text-gray-950">{value}</span>
+    <div className="rounded-md bg-app-panel px-3 py-2">
+      <span className="block text-app-muted">{label}</span>
+      <span className="block font-semibold text-app-ink">{value}</span>
     </div>
   )
 }
 
 function ActivityHeatmap({ applications }: { applications: Application[] }) {
-  const cells = buildHeatmapCells(applications)
+  const [visibleMonth, setVisibleMonth] = useState(() => (
+    startOfMonth(getLatestApplicationDate(applications))
+  ))
+  const cells = buildMonthHeatmapCells(applications, visibleMonth)
   const max = Math.max(...cells.map(cell => cell.count), 1)
-  const [activeDate, setActiveDate] = useState(cells.find(cell => cell.count > 0)?.date ?? cells[0]?.date ?? '')
-  const activeCell = cells.find(cell => cell.date === activeDate) ?? cells[0]
+  const [activeDate, setActiveDate] = useState('')
+  const activeCell = cells.find(cell => cell.date === activeDate)
+    ?? cells.find(cell => cell.inMonth && cell.count > 0)
   const summary = buildHeatmapSummary(cells)
-  const monthLabel = getHeatmapRangeLabel(cells)
+  const monthLabel = visibleMonth.toLocaleDateString('en-SG', {
+    month: 'long',
+    year: 'numeric',
+  })
+
+  function changeMonth(offset: number) {
+    setVisibleMonth(current => (
+      new Date(current.getFullYear(), current.getMonth() + offset, 1)
+    ))
+    setActiveDate('')
+  }
 
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <p className="text-xs font-medium text-gray-600">{monthLabel}</p>
-        <div className="flex items-center gap-1.5 text-xs text-gray-500">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(12rem,1fr)_auto_minmax(15rem,1fr)] lg:items-stretch">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+        <div className="flex min-h-20 items-center justify-center gap-2 rounded-xl border border-app-border bg-app-bg px-3 py-3">
+          <button
+            type="button"
+            onClick={() => changeMonth(-1)}
+            className="grid h-7 w-7 place-items-center rounded-md border border-app-border text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
+            aria-label="Previous month"
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <p className="min-w-32 text-center text-xs font-semibold text-app-ink">
+            {monthLabel}
+          </p>
+          <button
+            type="button"
+            onClick={() => changeMonth(1)}
+            className="grid h-7 w-7 place-items-center rounded-md border border-app-border text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
+            aria-label="Next month"
+          >
+            <ChevronRight size={14} />
+          </button>
+        </div>
+        <ActivitySummaryTile
+          label="This month"
+          value={`${summary.total} applications`}
+          className="min-h-20"
+        />
+        <ActivitySummaryTile
+          label="Active days"
+          value={summary.activeDays.toString()}
+          className="min-h-20 sm:col-span-2 lg:col-span-1"
+        />
+      </div>
+
+      <motion.div
+        key={monthLabel}
+        className="mx-auto flex max-w-full flex-col justify-center overflow-x-auto rounded-xl border border-app-border bg-app-bg px-5 py-4"
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, ease: 'easeOut' }}
+      >
+        <div className="mb-3 flex items-center justify-center gap-1.5 text-[10px] text-app-muted">
           <span>Less</span>
           {[0, 1, 2, 3].map(level => (
             <span
               key={level}
-              className="h-3 w-3 rounded-sm border border-white"
+              className="h-2.5 w-2.5 rounded-[3px] ring-1 ring-app-border"
               style={{ backgroundColor: getActivityColor(level, 3) }}
             />
           ))}
           <span>More</span>
         </div>
-      </div>
+        <div className="mb-1 grid grid-cols-[repeat(7,1.5rem)] gap-1 text-center text-[9px] text-app-faint">
+          {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => (
+            <span key={`${day}-${index}`}>{day}</span>
+          ))}
+        </div>
+        <div className="grid grid-cols-[repeat(7,1.5rem)] gap-1">
+          {cells.map(cell => (
+            <motion.button
+              key={cell.date}
+              type="button"
+              title={`${formatFullDate(cell.date)}: ${cell.count} applications${cell.companies.length > 0 ? ` (${cell.companies.join(', ')})` : ''}`}
+              onMouseEnter={() => setActiveDate(cell.date)}
+              onFocus={() => setActiveDate(cell.date)}
+              whileHover={{ scale: 1.12, zIndex: 2 }}
+              transition={{ duration: 0.15 }}
+              className={`size-6 rounded-[4px] ring-1 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                cell.inMonth ? 'ring-app-border' : 'opacity-35 ring-transparent'
+              }`}
+              style={{ backgroundColor: getActivityColor(cell.count, max) }}
+              aria-label={`${formatFullDate(cell.date)}: ${cell.count} applications`}
+            />
+          ))}
+        </div>
+      </motion.div>
 
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-gray-400 mb-1">
-        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => (
-          <span key={day}>{day}</span>
-        ))}
-      </div>
-
-      <div className="grid grid-cols-7 gap-1">
-        {cells.map(cell => (
-          <button
-            key={cell.date}
-            type="button"
-            title={`${formatFullDate(cell.date)}: ${cell.count} applications${cell.companies.length > 0 ? ` (${cell.companies.join(', ')})` : ''}`}
-            onMouseEnter={() => setActiveDate(cell.date)}
-            onFocus={() => setActiveDate(cell.date)}
-            className="aspect-square rounded border border-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            style={{ backgroundColor: getActivityColor(cell.count, max) }}
-            aria-label={`${formatFullDate(cell.date)}: ${cell.count} applications`}
-          />
-        ))}
-      </div>
-
-      {activeCell && (
-        <div className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-3">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-semibold text-gray-950">{formatFullDate(activeCell.date)}</p>
-            <p className="text-xs text-gray-500">
-              {activeCell.count} {activeCell.count === 1 ? 'application' : 'applications'}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+        {activeCell && (
+          <div className="min-h-36 rounded-xl border border-app-border bg-app-bg p-4 sm:col-span-2 lg:col-span-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-app-faint">
+              Selected day
+            </p>
+            <div className="mt-2 flex flex-col gap-1">
+              <p className="text-sm font-semibold text-app-ink">
+                {formatFullDate(activeCell.date)}
+              </p>
+              <p className="text-2xl font-semibold tracking-tight text-app-ink">
+                {activeCell.count}
+                <span className="ml-1.5 text-xs font-normal text-app-muted">
+                  {activeCell.count === 1 ? 'application' : 'applications'}
+                </span>
+              </p>
+            </div>
+            <p className="mt-2 text-xs leading-5 text-app-muted">
+              {activeCell.companies.length > 0
+                ? `Companies: ${activeCell.companies.join(', ')}`
+                : 'No applications recorded on this day.'}
             </p>
           </div>
-          <p className="mt-1 text-xs text-gray-500 truncate">
-            {activeCell.companies.length > 0 ? `Companies: ${activeCell.companies.join(', ')}` : 'No applications recorded on this day.'}
-          </p>
-        </div>
-      )}
-
-      <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <ActivitySummaryTile label="This range" value={`${summary.total} applications`} />
-        <ActivitySummaryTile label="Active days" value={summary.activeDays.toString()} />
-        <ActivitySummaryTile label="Most active day" value={summary.mostActiveLabel} />
+        )}
+        <ActivitySummaryTile
+          label="Most active day"
+          value={summary.mostActiveLabel}
+          className="min-h-20 sm:col-span-2 lg:col-span-1"
+        />
       </div>
     </div>
   )
 }
 
-function ActivitySummaryTile({ label, value }: { label: string; value: string }) {
+function ActivitySummaryTile({
+  label,
+  value,
+  className = '',
+}: {
+  label: string
+  value: string
+  className?: string
+}) {
   return (
-    <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
-      <p className="text-xs text-gray-500">{label}</p>
-      <p className="text-sm font-semibold text-gray-900 mt-0.5">{value}</p>
+    <div className={`flex flex-col justify-center rounded-xl border border-app-border bg-app-bg px-4 py-3 ${className}`}>
+      <p className="text-xs text-app-muted">{label}</p>
+      <p className="text-sm font-semibold text-app-ink mt-0.5">{value}</p>
     </div>
   )
 }
@@ -707,43 +1005,42 @@ type HeatmapCell = {
   date: string
   count: number
   companies: string[]
+  inMonth: boolean
 }
 
-function buildHeatmapCells(applications: Application[]): HeatmapCell[] {
+function buildMonthHeatmapCells(
+  applications: Application[],
+  visibleMonth: Date,
+): HeatmapCell[] {
   const applicationsByDate = applications.reduce<Record<string, Application[]>>((acc, application) => {
     const key = application.createdAt.slice(0, 10)
     acc[key] = [...(acc[key] ?? []), application]
     return acc
   }, {})
-  const applicationDates = applications.map(application => new Date(application.createdAt))
-  const earliestDate = applicationDates.length > 0
-    ? new Date(Math.min(...applicationDates.map(date => date.getTime())))
-    : new Date()
-  const latestDate = applicationDates.length > 0
-    ? new Date(Math.max(...applicationDates.map(date => date.getTime())))
-    : new Date()
-  const start = getMonday(earliestDate)
-  const end = getSunday(latestDate)
-  const dayCount = daysBetween(start, end) + 1
+  const monthStart = startOfMonth(visibleMonth)
+  const start = getMonday(monthStart)
 
-  return Array.from({ length: dayCount }, (_, index) => {
+  return Array.from({ length: 42 }, (_, index) => {
     const date = new Date(start)
     date.setDate(start.getDate() + index)
-    const key = date.toISOString().slice(0, 10)
+    const key = toLocalDateKey(date)
     const dayApplications = applicationsByDate[key] ?? []
 
     return {
       date: key,
       count: dayApplications.length,
       companies: [...new Set(dayApplications.map(application => application.company))].sort(),
+      inMonth: date.getMonth() === monthStart.getMonth()
+        && date.getFullYear() === monthStart.getFullYear(),
     }
   })
 }
 
 function buildHeatmapSummary(cells: HeatmapCell[]) {
-  const total = cells.reduce((sum, cell) => sum + cell.count, 0)
-  const activeDays = cells.filter(cell => cell.count > 0).length
-  const mostActiveCell = cells.reduce<HeatmapCell | null>((best, cell) => {
+  const monthCells = cells.filter(cell => cell.inMonth)
+  const total = monthCells.reduce((sum, cell) => sum + cell.count, 0)
+  const activeDays = monthCells.filter(cell => cell.count > 0).length
+  const mostActiveCell = monthCells.reduce<HeatmapCell | null>((best, cell) => {
     if (!best || cell.count > best.count) return cell
     return best
   }, null)
@@ -758,21 +1055,32 @@ function buildHeatmapSummary(cells: HeatmapCell[]) {
 }
 
 function getActivityColor(count: number, max: number) {
-  if (count === 0) return '#f3f4f6'
+  if (count === 0) return 'var(--app-soft)'
   const intensity = count / Math.max(max, 1)
   if (intensity > 0.66) return '#059669'
   if (intensity > 0.33) return '#34d399'
   return '#a7f3d0'
 }
 
-function getHeatmapRangeLabel(cells: HeatmapCell[]) {
-  if (cells.length === 0) return 'Activity'
-  const first = new Date(cells[0].date)
-  const last = new Date(cells[cells.length - 1].date)
-  const firstLabel = first.toLocaleDateString('en-SG', { month: 'short', year: 'numeric' })
-  const lastLabel = last.toLocaleDateString('en-SG', { month: 'short', year: 'numeric' })
+function getLatestApplicationDate(applications: Application[]) {
+  const latestDateKey = applications
+    .map(application => application.createdAt.slice(0, 10))
+    .filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date))
+    .sort()
+    .at(-1)
 
-  return firstLabel === lastLabel ? firstLabel : `${firstLabel} - ${lastLabel}`
+  return latestDateKey ? parseLocalDateKey(latestDateKey) : new Date()
+}
+
+function startOfMonth(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), 1)
+}
+
+function toLocalDateKey(date: Date) {
+  const year = date.getFullYear()
+  const month = `${date.getMonth() + 1}`.padStart(2, '0')
+  const day = `${date.getDate()}`.padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 function getMonday(date: Date) {
@@ -784,27 +1092,29 @@ function getMonday(date: Date) {
   return next
 }
 
-function getSunday(date: Date) {
-  const next = new Date(date)
-  const day = next.getDay()
-  const difference = day === 0 ? 0 : 7 - day
-  next.setDate(next.getDate() + difference)
-  next.setHours(0, 0, 0, 0)
-  return next
-}
-
-function daysBetween(start: Date, end: Date) {
-  return Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
-}
-
 function formatFullDate(date: string) {
-  return new Date(date).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  return parseLocalDateKey(date).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 function formatShortDate(date: string) {
-  return new Date(date).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })
+  return parseLocalDateKey(date).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })
+}
+
+function parseLocalDateKey(date: string) {
+  const [year, month, day] = date.slice(0, 10).split('-').map(Number)
+  return new Date(year, month - 1, day)
 }
 
 function percent(value: number, total: number) {
   return Math.round((value / total) * 100)
+}
+
+function mostCommon(values: string[]) {
+  if (values.length === 0) return null
+  const counts = values.reduce<Record<string, number>>((acc, value) => {
+    acc[value] = (acc[value] ?? 0) + 1
+    return acc
+  }, {})
+
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
 }

@@ -161,23 +161,23 @@ export function AddApplicationForm({
   }
 
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-5 max-w-lg w-full max-h-[90vh] overflow-y-auto">
+    <div className="bg-app-panel border border-app-border rounded-2xl p-5 max-w-lg w-full max-h-[90vh] overflow-y-auto">
       <h2 className="text-base font-semibold mb-4">{title}</h2>
 
       <div className="grid grid-cols-2 gap-3 mb-3">
         <div>
-          <label className="text-xs text-gray-500 mb-1 block">Company *</label>
+          <label className="text-xs text-app-muted mb-1 block">Company *</label>
           <input
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
+            className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
             value={company}
             onChange={e => setCompany(e.target.value)}
             placeholder="e.g. Grab"
           />
         </div>
         <div>
-          <label className="text-xs text-gray-500 mb-1 block">Role *</label>
+          <label className="text-xs text-app-muted mb-1 block">Role *</label>
           <input
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
+            className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
             value={role}
             onChange={e => setRole(e.target.value)}
             placeholder="e.g. SWE Intern"
@@ -186,9 +186,9 @@ export function AddApplicationForm({
       </div>
 
       <div className="mb-3">
-        <label className="text-xs text-gray-500 mb-1 block">Platform</label>
+        <label className="text-xs text-app-muted mb-1 block">Platform</label>
         <select
-          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
+          className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
           value={platform}
           onChange={e => setPlatform(e.target.value as Platform)}
         >
@@ -197,7 +197,7 @@ export function AddApplicationForm({
       </div>
 
       <div className="mb-3">
-        <label className="text-xs text-gray-500 mb-1 block">Status</label>
+        <label className="text-xs text-app-muted mb-1 block">Status</label>
         <div className="flex flex-wrap gap-2">
           {STATUSES.map(s => (
             <button
@@ -206,8 +206,8 @@ export function AddApplicationForm({
               onClick={() => setStatus(s)}
               className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                 status === s
-                  ? 'bg-emerald-50 border-emerald-400 text-emerald-800 font-medium'
-                  : 'border-gray-200 text-gray-500 hover:bg-gray-50'
+                  ? 'bg-emerald-400/10 border-emerald-400 text-app-success font-medium'
+                  : 'border-app-border text-app-muted hover:bg-app-bg'
               }`}
             >
               {s.charAt(0).toUpperCase() + s.slice(1)}
@@ -219,26 +219,26 @@ export function AddApplicationForm({
       <div className={`grid gap-3 mb-3 ${status === 'interview' ? '' : 'grid-cols-2'}`}>
         {status !== 'interview' && !hasAutomaticDeadline(status) && (
           <div>
-            <label className="text-xs text-gray-500 mb-1 block">
+            <label className="text-xs text-app-muted mb-1 block">
               {status === 'oa' ? 'OA deadline *' : 'Deadline'}
             </label>
             <input
               type="date"
               min={TODAY}
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
+              className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
               value={deadline}
               onChange={e => setDeadline(e.target.value)}
             />
           </div>
         )}
         {hasAutomaticDeadline(status) && (
-          <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
-            <span className="block text-xs font-medium text-gray-600">
+          <div className="rounded-lg border border-app-border bg-app-bg px-3 py-2">
+            <span className="block text-xs font-medium text-app-muted">
               {deadline
                 ? 'Application closing deadline'
                 : 'No application closing deadline'}
             </span>
-            <span className="text-[11px] text-gray-400">
+            <span className="text-[11px] text-app-faint">
               {deadline
                 ? formatLocalDate(deadline)
                 : 'Saved without a deadline.'}
@@ -246,9 +246,9 @@ export function AddApplicationForm({
           </div>
         )}
         <div>
-          <label className="text-xs text-gray-500 mb-1 block">Listing URL</label>
+          <label className="text-xs text-app-muted mb-1 block">Listing URL</label>
           <input
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
+            className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
             value={url}
             onChange={e => setUrl(e.target.value)}
             placeholder="https://..."
@@ -257,9 +257,9 @@ export function AddApplicationForm({
       </div>
 
       <div className="mb-4">
-        <label className="text-xs text-gray-500 mb-1 block">Notes</label>
+        <label className="text-xs text-app-muted mb-1 block">Notes</label>
         <textarea
-          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400 resize-none"
+          className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400 resize-none"
           rows={3}
           value={notes}
           onChange={e => setNotes(e.target.value)}
@@ -272,32 +272,32 @@ export function AddApplicationForm({
           <p className="mb-2 text-xs font-semibold text-cyan-900">Interview timing</p>
           <div className="grid grid-cols-2 gap-3">
             <label>
-              <span className="mb-1 block text-xs text-gray-500">Interview date</span>
+              <span className="mb-1 block text-xs text-app-muted">Interview date</span>
               <input
                 type="date"
                 min={TODAY}
                 value={interviewDate}
                 onChange={(e) => setInterviewDate(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-app-border bg-app-panel px-3 py-2 text-sm"
               />
             </label>
             <label>
-              <span className="mb-1 block text-xs text-gray-500">Start time</span>
+              <span className="mb-1 block text-xs text-app-muted">Start time</span>
               <input
                 type="time"
                 value={interviewTime}
                 onChange={(e) => setInterviewTime(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-app-border bg-app-panel px-3 py-2 text-sm"
               />
             </label>
           </div>
           <label className="mt-3 block">
-            <span className="mb-1 block text-xs text-gray-500">Interview notes</span>
+            <span className="mb-1 block text-xs text-app-muted">Interview notes</span>
             <input
               value={interviewNotes}
               onChange={(e) => setInterviewNotes(e.target.value)}
               placeholder="Meeting link or preparation note"
-              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-app-border bg-app-panel px-3 py-2 text-sm"
             />
           </label>
         </div>
@@ -306,8 +306,8 @@ export function AddApplicationForm({
       {enableJobAndDocuments && (
         <>
           <div className="mb-4">
-            <label className="text-xs text-gray-500 mb-1 block">
-              Job description <span className="text-gray-400">(optional — for AI analysis)</span>
+            <label className="text-xs text-app-muted mb-1 block">
+              Job description <span className="text-app-faint">(optional — for AI analysis)</span>
             </label>
             <JobDescriptionFields
               jobDescription={jobDescription}
@@ -316,7 +316,7 @@ export function AddApplicationForm({
               rows={5}
               disabled={submitting}
             />
-            <p className="text-[11px] text-gray-400 mt-1">
+            <p className="text-[11px] text-app-faint mt-1">
               Paste the full posting to auto-analyze it after saving. Uses the Listing URL above as the source.
             </p>
           </div>

@@ -1,15 +1,15 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import {
-  BarChart3,
-  Bot,
-  CalendarDays,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type WheelEvent,
+} from 'react'
+import {
+  BriefcaseBusiness,
   ChevronDown,
-  ClipboardList,
-  EyeOff,
-  Filter,
-  LayoutDashboard,
   LogOut,
-  ListTodo,
   Plus,
   UserRound,
 } from 'lucide-react'
@@ -38,6 +38,24 @@ import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
 import { getAutomaticDeadline } from '@/features/applications/deadlineUtils'
 import { TodayPanel } from './TodayPanel'
 import { useToast } from '@/components/toastContext'
+import { AnimatedModal } from '@/components/ui/animated-modal'
+import { AnimatedTabs } from '@/components/ui/tabs'
+import { AnimatedDrawer } from '@/components/ui/animated-drawer'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { BoardSidebar } from './BoardSidebar'
+import { BoardToolbar } from './BoardToolbar'
+import { BlurFade } from '@/components/ui/blur-fade'
+import { RippleButton } from '@/components/ui/ripple-button'
+import { OfferConfetti } from '@/components/ui/offer-confetti'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
+import { AppLogo } from '@/components/AppLogo'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -72,6 +90,7 @@ export function KanbanBoard({
   onOpenResumes,
   onOpenAIBuilder,
 }: Props) {
+  const boardScrollRef = useRef<HTMLDivElement>(null)
   const { applications, loading, error, refresh, create, update, remove } = useApplications(accessToken)
   const {
     events: calendarEvents,
@@ -97,17 +116,46 @@ export function KanbanBoard({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<'all' | ApplicationStatus>('all')
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
-  const [showFilterMenu, setShowFilterMenu] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const [showGhostedPanel, setShowGhostedPanel] = useState(false)
-  const [showCalendar, setShowCalendar] = useState(() => window.innerWidth >= 1024)
-  const [showToday, setShowToday] = useState(true)
-  const [showProfileMenu, setShowProfileMenu] = useState(false)
+  const [showCalendar, setShowCalendar] = useState(false)
+  const [showToday, setShowToday] = useState(
+    () => window.matchMedia('(min-width: 768px)').matches,
+  )
+  const [mobileStatus, setMobileStatus] = useState<ApplicationStatus>('wishlist')
+
+  const handleBoardWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
+    const board = boardScrollRef.current
+    if (!board || board.scrollWidth <= board.clientWidth) return
+
+    const horizontalDelta = event.shiftKey
+      ? event.deltaY
+      : Math.abs(event.deltaX) > Math.abs(event.deltaY)
+        ? event.deltaX
+        : 0
+
+    if (horizontalDelta === 0) return
+
+    event.preventDefault()
+    board.scrollLeft += horizontalDelta
+  }, [])
+
+  async function handleBoardLogout() {
+    await onLogout()
+  }
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
   const [draggingAppId, setDraggingAppId] = useState<string | null>(null)
   const [dragOverStatus, setDragOverStatus] = useState<ApplicationStatus | null>(null)
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
   const [pendingInterviewApp, setPendingInterviewApp] = useState<Application | null>(null)
   const [pendingOaApp, setPendingOaApp] = useState<Application | null>(null)
+  const [offerCelebration, setOfferCelebration] = useState<{ key: number; company: string } | null>(null)
+  const celebrationSequence = useRef(0)
+  const closeOfferCelebration = useCallback(() => setOfferCelebration(null), [])
+  const celebrateOffer = useCallback((company: string) => {
+    celebrationSequence.current += 1
+    setOfferCelebration({ key: celebrationSequence.current, company })
+  }, [])
   const interviewEventsByApplication = new Map(
     calendarEvents
       .filter((event) => event.eventType === 'interview' && event.applicationId)
@@ -123,7 +171,15 @@ export function KanbanBoard({
   const visibleApplications = displayApplications.filter((app) => {
     const matchesStatus = statusFilter === 'all' || app.status === statusFilter
     const matchesPlatform = platformFilter === 'all' || app.platform === platformFilter
-    return matchesStatus && matchesPlatform
+    const query = searchQuery.trim().toLowerCase()
+    const matchesSearch =
+      query.length === 0 ||
+      [app.company, app.role, app.platform, app.location, app.industry]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(query)
+    return matchesStatus && matchesPlatform && matchesSearch
   })
 
   const sortedApplications = [...visibleApplications].sort((a, b) => {
@@ -150,6 +206,10 @@ export function KanbanBoard({
     window.history.replaceState({}, '', url)
   }, [addPrefill])
   const [detailsTab, setDetailsTab] = useState<'overview' | 'jobContext'>('overview')
+  const closeApplicationDetails = useCallback(() => {
+    setSelectedApp(null)
+    setDetailsTab('overview')
+  }, [])
   // Applications whose JD is being analyzed in the background (post-create). When
   // one finishes we bump `jobContextReloadKey` so an open Job Context tab refetches.
   const [analyzingAppIds, setAnalyzingAppIds] = useState<string[]>([])
@@ -170,6 +230,9 @@ export function KanbanBoard({
         jobDescription,
       })
       showToast(`${newApp.company} application added`, 'success')
+      if (appFields.status === 'offer') {
+        celebrateOffer(newApp.company)
+      }
 
       if (appFields.status === 'interview' && interviewSchedule) {
         try {
@@ -283,6 +346,9 @@ export function KanbanBoard({
       }
       setEditingApp(null)
       showToast('Application updated', 'success')
+      if (editingApp.status !== 'offer' && normalizedApplicationData.status === 'offer') {
+        celebrateOffer(normalizedApplicationData.company)
+      }
     } catch (err) {
       try {
         await update(editingApp.id, {
@@ -358,6 +424,9 @@ export function KanbanBoard({
       }
       clearStatusOverride(app.id)
       showToast(`Moved to ${statusLabel(nextStatus)}`, 'success')
+      if (nextStatus === 'offer') {
+        celebrateOffer(app.company)
+      }
     } catch (err) {
       clearStatusOverride(app.id)
       try {
@@ -471,82 +540,70 @@ export function KanbanBoard({
   }
 
   return (
-    <div className="h-screen bg-slate-50 flex flex-col overflow-hidden">
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-5 h-14 flex items-center justify-between">
+    <div className="h-screen app-page flex flex-col overflow-hidden">
+      {offerCelebration && (
+        <OfferConfetti
+          key={offerCelebration.key}
+          company={offerCelebration.company}
+          onComplete={closeOfferCelebration}
+        />
+      )}
+
+      <header className="flex h-14 items-center justify-between border-b border-app-border bg-app-panel/90 px-4 shadow-[0_10px_35px_-28px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:px-5">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-white">
-            <ClipboardList size={17} />
-          </div>
+          <AppLogo size={32} />
           <div>
-            <span className="block text-sm font-semibold text-slate-900">InternshipTracker</span>
-            <span className="hidden text-[10px] text-slate-400 sm:block">Your internship search workspace</span>
+            <span className="block text-sm font-semibold text-app-ink">InternshipTracker</span>
+            <span className="hidden text-[10px] text-app-faint sm:block">Your internship search workspace</span>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button
+          <ThemeSwitcher />
+          <RippleButton
+            type="button"
+            aria-label="Add application"
+            rippleColor="#a7f3d0"
+            duration="550ms"
             onClick={() => {
               setAddPrefill(undefined)
               setSubmitError(null)
               setShowForm(true)
             }}
-            className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+            className="h-auto gap-1.5 rounded-lg border border-emerald-200/15 bg-app-accent px-3 py-2 text-xs font-semibold text-white shadow-[0_10px_28px_-18px_rgba(16,185,129,0.8)] transition hover:bg-app-accent-strong"
           >
             <Plus size={14} />
             <span className="hidden sm:inline">Add application</span>
-          </button>
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowProfileMenu((current) => !current)}
-              className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
-            >
-              <UserRound size={15} />
-              <span className="hidden max-w-36 truncate md:inline">{userEmail}</span>
-              <ChevronDown size={13} />
-            </button>
-            {showProfileMenu && (
-              <div className="absolute right-0 top-11 z-30 w-52 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
-                <p className="truncate px-2 py-1.5 text-xs text-slate-500">{userEmail}</p>
-                <button
-                  type="button"
-                  onClick={() => onLogout()}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs text-red-600 hover:bg-red-50"
+          </RippleButton>
+          <div className="md:hidden">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <button
+                    type="button"
+                    aria-label="Open account menu"
+                    className="flex items-center gap-2 rounded-lg border border-app-border px-2.5 py-1.5 text-xs text-app-muted hover:bg-app-bg"
+                  />
+                }
+              >
+                <UserRound size={15} />
+                <ChevronDown size={13} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 rounded-xl border border-app-border bg-app-panel p-1.5 shadow-xl">
+                <DropdownMenuLabel className="truncate px-2.5 py-2 font-normal">{userEmail}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => void handleBoardLogout()}
+                  className="gap-2 px-2.5 py-2 text-xs"
                 >
                   <LogOut size={14} />
                   Sign out
-                </button>
-              </div>
-            )}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </header>
-
-      {showGhostedPanel && (
-        <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={() => setShowGhostedPanel(false)}>
-          <aside
-            className="h-full w-[min(330px,100vw)] border-l border-gray-200 bg-white shadow-2xl p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="h-[calc(100vh-3rem)] overflow-y-auto pr-1">
-              <KanbanColumn
-                status="ghosted"
-                applications={sortedApplications.filter((app) => app.status === 'ghosted')}
-                onCardClick={(app) => setSelectedApp(app)}
-                onEdit={(app) => {
-                  setSubmitError(null)
-                  setSelectedApp(null)
-                  setEditingApp(app)
-                }}
-                onDelete={(app) => {
-                  setSubmitError(null)
-                  void handleDelete(app)
-                }}
-                interviewEventsByApplication={interviewEventsByApplication}
-              />
-            </div>
-          </aside>
-        </div>
-      )}
 
       {/* Add form overlay */}
       {showForm && (
@@ -610,63 +667,53 @@ export function KanbanBoard({
         />
       )}
 
-      {selectedApp && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
-          <div className="bg-white border border-gray-100 rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col">
-            <div className="p-5 pb-0 flex-shrink-0">
-              <div className="flex items-start justify-between gap-4 mb-3">
+      <AnimatedModal open={Boolean(selectedApp)} onClose={closeApplicationDetails}>
+        {selectedApp && (
+          <>
+            <div className="flex-shrink-0 border-b border-app-border bg-gradient-to-br from-app-panel via-app-panel to-app-soft px-6 pb-5 pt-6">
+              <div className="mb-5 flex items-start justify-between gap-4 pr-10">
                 <div>
-                  <h2 className="text-base font-semibold">{selectedApp.role}</h2>
-                  <p className="text-sm text-gray-500">{selectedApp.company}</p>
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-app-faint">
+                    Application details
+                  </p>
+                  <h2 className="text-xl font-semibold tracking-tight text-app-ink">{selectedApp.role}</h2>
+                  <p className="mt-1 text-sm text-app-muted">{selectedApp.company}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => { setSelectedApp(null); setDetailsTab('overview') }}
-                  className="text-xs text-gray-500 hover:text-gray-900"
-                >
-                  Close
-                </button>
               </div>
 
-              <div className="flex gap-4 border-b border-gray-100">
-                <button
-                  onClick={() => setDetailsTab('overview')}
-                  className={`pb-2 text-sm ${detailsTab === 'overview' ? 'border-b-2 border-blue-600 font-medium' : 'text-gray-500'}`}
-                >
-                  Overview
-                </button>
-                <button
-                  onClick={() => setDetailsTab('jobContext')}
-                  className={`pb-2 text-sm ${detailsTab === 'jobContext' ? 'border-b-2 border-blue-600 font-medium' : 'text-gray-500'}`}
-                >
-                  Job Context
-                </button>
-              </div>
+              <AnimatedTabs
+                tabs={[
+                  { label: 'Overview', value: 'overview' },
+                  { label: 'Job Context', value: 'jobContext' },
+                ]}
+                value={detailsTab}
+                onValueChange={setDetailsTab}
+              />
             </div>
 
-            <div className="p-5 pt-4 overflow-y-auto">
+            <div className="overflow-y-auto p-6">
             {detailsTab === 'overview' ? (
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between gap-3">
-                  <span className="text-xs font-medium text-gray-500">Status</span>
-                  <span className="text-right text-gray-800">{selectedApp.status}</span>
+              <div className="space-y-3 text-sm">
+                <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                  <span className="text-xs font-medium text-app-muted">Status</span>
+                  <span className="text-right font-medium capitalize text-app-ink">{selectedApp.status}</span>
                 </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-xs font-medium text-gray-500">Platform</span>
-                  <span className="text-right text-gray-800">{selectedApp.platform}</span>
+                <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                  <span className="text-xs font-medium text-app-muted">Platform</span>
+                  <span className="text-right text-app-ink">{selectedApp.platform}</span>
                 </div>
                 {selectedApp.status !== 'interview' && selectedApp.deadline && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-xs font-medium text-gray-500">Deadline</span>
-                    <span className="text-right text-gray-800">
+                  <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                    <span className="text-xs font-medium text-app-muted">Deadline</span>
+                    <span className="text-right text-app-ink">
                       {formatDisplayDate(selectedApp.deadline)}
                     </span>
                   </div>
                 )}
                 {selectedApp.status === 'interview' && selectedInterviewEvent && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-xs font-medium text-gray-500">Interview</span>
-                    <span className="text-right text-gray-800">
+                  <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                    <span className="text-xs font-medium text-app-muted">Interview</span>
+                    <span className="text-right text-app-ink">
                       {new Date(selectedInterviewEvent.startsAt).toLocaleString('en-SG', {
                         day: 'numeric',
                         month: 'short',
@@ -678,14 +725,14 @@ export function KanbanBoard({
                   </div>
                 )}
                 {selectedApp.url && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-xs font-medium text-gray-500">Listing</span>
-                    <span className="text-right text-gray-800">
+                  <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                    <span className="text-xs font-medium text-app-muted">Listing</span>
+                    <span className="text-right text-app-ink">
                       <a
                         href={selectedApp.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-blue-600 hover:underline break-all"
+                        className="text-app-accent hover:underline break-all"
                       >
                         {selectedApp.url}
                       </a>
@@ -694,14 +741,14 @@ export function KanbanBoard({
                 )}
                 {selectedApp.jobDescription && (
                   <div>
-                    <p className="text-xs font-medium text-gray-500 mb-1">Job description</p>
-                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.jobDescription}</p>
+                    <p className="text-xs font-medium text-app-muted mb-1">Job description</p>
+                    <p className="text-sm text-app-body whitespace-pre-wrap">{selectedApp.jobDescription}</p>
                   </div>
                 )}
                 {selectedApp.notes && selectedApp.notes !== selectedApp.jobDescription && (
                   <div>
-                    <p className="text-xs font-medium text-gray-500 mb-1">Notes</p>
-                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.notes}</p>
+                    <p className="text-xs font-medium text-app-muted mb-1">Notes</p>
+                    <p className="text-sm text-app-body whitespace-pre-wrap">{selectedApp.notes}</p>
                   </div>
                 )}
                 <ApplicationDocumentsSection
@@ -721,104 +768,99 @@ export function KanbanBoard({
               />
             )}
             </div>
-          </div>
+          </>
+        )}
+      </AnimatedModal>
+
+      <AnimatedDrawer
+        open={showCalendar}
+        onClose={() => setShowCalendar(false)}
+        title="Calendar"
+        subtitle="Deadlines, interviews, and upcoming activity"
+        modal={false}
+      >
+        <CalendarPanel
+          accessToken={accessToken}
+          applications={applications}
+          events={calendarEvents}
+          loading={calendarLoading}
+          error={calendarError}
+          onRemoveEvent={removeCalendarEvent}
+          onRefreshEvents={refreshCalendarEvents}
+        />
+      </AnimatedDrawer>
+
+      <AnimatedDrawer
+        open={showGhostedPanel}
+        onClose={() => setShowGhostedPanel(false)}
+        title="Ghosted applications"
+        subtitle="Roles that stopped responding after follow-up"
+      >
+        <div className="flex justify-center">
+          <KanbanColumn
+            status="ghosted"
+            applications={sortedApplications.filter((app) => app.status === 'ghosted')}
+            onCardClick={(app) => {
+              setShowGhostedPanel(false)
+              setSelectedApp(app)
+            }}
+            onEdit={(app) => {
+              setShowGhostedPanel(false)
+              setSubmitError(null)
+              setEditingApp(app)
+            }}
+            onDelete={(app) => {
+              setSubmitError(null)
+              void handleDelete(app)
+            }}
+            interviewEventsByApplication={interviewEventsByApplication}
+          />
         </div>
-      )}
+      </AnimatedDrawer>
 
       <div className="relative flex min-h-0 flex-1">
-        <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-3 sm:w-48 sm:items-stretch sm:px-2">
-          <NavButton icon={<LayoutDashboard size={16} />} label="Board" active />
-          <NavButton
-            icon={<CalendarDays size={16} />}
-            label="Calendar"
-            active={showCalendar}
-            onClick={() => setShowCalendar((current) => !current)}
-          />
-          <NavButton
-            icon={<ListTodo size={16} />}
-            label="Today"
-            active={showToday}
-            onClick={() => setShowToday((current) => !current)}
-          />
-          <NavButton
-            icon={<BarChart3 size={16} />}
-            label="Analytics"
-            onClick={async () => {
-              const latestApplications = await refresh()
-              onOpenAnalytics?.(latestApplications.length > 0 ? latestApplications : applications)
-            }}
-          />
-          <NavButton icon={<ClipboardList size={16} />} label="Resumes" onClick={onOpenResumes} />
-          <NavButton icon={<Bot size={16} />} label="AI Builder" onClick={onOpenAIBuilder} />
-          <div className="my-2 border-t border-slate-100" />
-          <NavButton
-            icon={<EyeOff size={16} />}
-            label="Ghosted"
-            onClick={() => setShowGhostedPanel(true)}
-          />
-        </nav>
-
-        {showCalendar && (
-          <aside className="absolute inset-y-0 left-14 z-20 w-[min(18rem,calc(100vw-3.5rem))] shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 p-3 shadow-xl sm:left-48 lg:static lg:z-auto lg:shadow-none">
-            <CalendarPanel
-              accessToken={accessToken}
-              applications={applications}
-              events={calendarEvents}
-              loading={calendarLoading}
-              error={calendarError}
-              onRemoveEvent={removeCalendarEvent}
-              onRefreshEvents={refreshCalendarEvents}
-            />
-          </aside>
-        )}
+        <BoardSidebar
+          calendarOpen={showCalendar}
+          todayOpen={showToday}
+          userEmail={userEmail}
+          onToggleCalendar={() => setShowCalendar((current) => !current)}
+          onToggleToday={() => setShowToday((current) => !current)}
+          onOpenAnalytics={async () => {
+            const latestApplications = await refresh()
+            onOpenAnalytics?.(latestApplications.length > 0 ? latestApplications : applications)
+          }}
+          onOpenResumes={onOpenResumes}
+          onOpenAIBuilder={onOpenAIBuilder}
+          onOpenGhosted={() => setShowGhostedPanel(true)}
+          onLogout={handleBoardLogout}
+        />
 
         <main className="flex min-w-0 flex-1 flex-col">
-          <div className="border-b border-slate-200 bg-white px-4 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-base font-semibold text-slate-900">Application board</h1>
-                <p className="text-xs text-slate-500">
-                  {applications.length} application{applications.length === 1 ? '' : 's'} across your pipeline
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setShowFilterMenu((current) => !current)}
-                    className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
-                      statusFilter !== 'all' || platformFilter !== 'all'
-                        ? 'border-blue-200 bg-blue-50 text-blue-700'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Filter size={14} />
-                    Filter & sort
-                  </button>
-                  {showFilterMenu && (
-                    <FilterMenu
-                      status={statusFilter}
-                      platform={platformFilter}
-                      sort={sortBy}
-                      onStatusChange={setStatusFilter}
-                      onPlatformChange={setPlatformFilter}
-                      onSortChange={setSortBy}
-                      onClose={() => setShowFilterMenu(false)}
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
+          <BoardToolbar
+            totalCount={applications.length}
+            visibleCount={visibleApplications.length}
+            submittedCount={applications.filter((application) => application.status !== 'wishlist').length}
+            searchQuery={searchQuery}
+            status={statusFilter}
+            platform={platformFilter}
+            sort={sortBy}
+            onSearchChange={setSearchQuery}
+            onStatusChange={(status) => {
+              setStatusFilter(status)
+              if (status !== 'all') setMobileStatus(status)
+            }}
+            onPlatformChange={setPlatformFilter}
+            onSortChange={setSortBy}
+          />
 
           {(loading || error || submitError || analyzingAppIds.length > 0) && (
             <div className="space-y-1 px-4 pt-3">
-              {loading && <p className="text-xs text-slate-500">Loading applications…</p>}
+              {loading && <p className="text-xs text-app-muted">Loading applications…</p>}
               {error && <p className="text-xs text-red-600">{error}</p>}
               {submitError && !showForm && !editingApp && <p className="text-xs text-red-600">{submitError}</p>}
               {analyzingAppIds.length > 0 && (
-                <p className="flex items-center gap-2 text-xs text-blue-600">
-                  <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
+                <p className="flex items-center gap-2 text-xs text-app-accent">
+                  <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-emerald-200 border-t-app-accent" />
                   Analyzing job description…
                 </p>
               )}
@@ -826,16 +868,58 @@ export function KanbanBoard({
           )}
 
           {showToday && (
-            <div className="px-4 pt-4">
-              <TodayPanel
-                applications={applications}
-                events={calendarEvents}
-                onOpenApplication={setSelectedApp}
-              />
+            <BlurFade duration={0.28} direction="down">
+              <div className="px-3 pt-3 sm:px-4 sm:pt-4">
+                <TodayPanel
+                  applications={applications}
+                  events={calendarEvents}
+                  onOpenApplication={setSelectedApp}
+                />
+              </div>
+            </BlurFade>
+          )}
+
+          {!loading && applications.length === 0 && (
+            <div className="hidden px-4 pt-4 md:block">
+              <div className="flex items-center justify-between gap-6 rounded-2xl border border-app-border bg-app-panel px-5 py-4 shadow-[0_16px_40px_-34px_rgba(15,23,42,0.7)]">
+                <div className="flex min-w-0 items-center gap-4">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-app-accent-soft text-app-accent-strong">
+                    <BriefcaseBusiness size={20} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-app-ink">Start with one role you care about</p>
+                    <p className="mt-1 text-xs leading-5 text-app-muted">
+                      Add it to Wishlist now. You can attach the job description, documents, and deadlines as the application moves forward.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddPrefill({ status: 'wishlist' })
+                    setSubmitError(null)
+                    setShowForm(true)
+                  }}
+                  className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-app-accent px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-app-accent-strong"
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  Add your first role
+                </button>
+              </div>
             </div>
           )}
 
-          <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4">
+          <MobileStageSwitcher
+            applications={sortedApplications}
+            activeStatus={mobileStatus}
+            onStatusChange={setMobileStatus}
+          />
+
+          <div
+            ref={boardScrollRef}
+            onWheelCapture={handleBoardWheel}
+            className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-3 pb-24 pt-3 sm:p-4 md:pb-4"
+          >
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -844,32 +928,36 @@ export function KanbanBoard({
             onDragEnd={handleDragEnd}
             onDragCancel={handleDragCancel}
           >
-            <div className="flex gap-3 min-w-max h-full items-start">
-              {BOARD_STATUSES.map(status => (
-                <KanbanColumn
+            <div className="flex h-full min-w-full items-stretch gap-4 md:min-w-max">
+              {BOARD_STATUSES.map((status) => (
+                <div
                   key={status}
-                  status={status}
-                  applications={sortedApplications.filter(a => a.status === status)}
-                  draggingApplicationId={draggingAppId}
-                  dragOverStatus={dragOverStatus}
-                  onCardClick={(app) => setSelectedApp(app)}
-                  onEdit={(app) => {
-                    setSubmitError(null)
-                    setSelectedApp(null)
-                    setEditingApp(app)
-                  }}
-                  onDelete={(app) => {
-                    setSubmitError(null)
-                    void handleDelete(app)
-                  }}
-                  onMoveToGhosted={(app) => void moveToGhosted(app)}
-                  interviewEventsByApplication={interviewEventsByApplication}
-                />
+                  className={`${status === mobileStatus ? 'flex' : 'hidden'} h-full min-h-0 min-w-0 flex-1 md:flex md:flex-none`}
+                >
+                  <KanbanColumn
+                    status={status}
+                    applications={sortedApplications.filter(a => a.status === status)}
+                    draggingApplicationId={draggingAppId}
+                    dragOverStatus={dragOverStatus}
+                    onCardClick={(app) => setSelectedApp(app)}
+                    onEdit={(app) => {
+                      setSubmitError(null)
+                      setSelectedApp(null)
+                      setEditingApp(app)
+                    }}
+                    onDelete={(app) => {
+                      setSubmitError(null)
+                      void handleDelete(app)
+                    }}
+                    onMoveToGhosted={(app) => void moveToGhosted(app)}
+                    interviewEventsByApplication={interviewEventsByApplication}
+                  />
+                </div>
               ))}
             </div>
             <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
               {draggingApp ? (
-                <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-blue-200">
+                <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-emerald-200">
                   <ApplicationCard
                     application={draggingApp}
                     documentCount={draggingApp.documentCount ?? 0}
@@ -880,6 +968,48 @@ export function KanbanBoard({
           </DndContext>
           </div>
         </main>
+      </div>
+    </div>
+  )
+}
+
+function MobileStageSwitcher({
+  applications,
+  activeStatus,
+  onStatusChange,
+}: {
+  applications: Application[]
+  activeStatus: ApplicationStatus
+  onStatusChange: (status: ApplicationStatus) => void
+}) {
+  return (
+    <div className="border-b border-app-border/70 bg-app-bg/55 px-3 py-2 backdrop-blur md:hidden">
+      <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {BOARD_STATUSES.map((status) => {
+          const count = applications.filter((application) => application.status === status).length
+          const active = status === activeStatus
+
+          return (
+            <button
+              key={status}
+              type="button"
+              onClick={() => onStatusChange(status)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
+                active
+                  ? 'border-emerald-400/45 bg-emerald-400/12 text-app-success shadow-[0_8px_24px_-16px_rgba(52,211,153,0.55)]'
+                  : 'border-app-border/80 bg-app-panel/65 text-app-muted'
+              }`}
+              aria-pressed={active}
+            >
+              {statusLabel(status)}
+              <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-[10px] ${
+                active ? 'bg-emerald-400/15 text-app-success' : 'bg-app-deep/10 text-app-faint'
+              }`}>
+                {count}
+              </span>
+            </button>
+          )
+        })}
       </div>
     </div>
   )
@@ -925,16 +1055,16 @@ function InterviewMovePrompt({
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
+        className="w-full max-w-sm rounded-2xl border border-app-border bg-app-panel p-5 shadow-xl"
       >
         <h2 className="text-base font-semibold">Schedule interview</h2>
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="mt-1 text-sm text-app-muted">
           {application.company} · {application.role}
         </p>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
           <label>
-            <span className="mb-1 block text-xs font-medium text-gray-600">Interview date</span>
+            <span className="mb-1 block text-xs font-medium text-app-muted">Interview date</span>
             <input
               type="date"
               min={TODAY}
@@ -942,17 +1072,17 @@ function InterviewMovePrompt({
               onChange={(event) => setDate(event.target.value)}
               required
               autoFocus
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
             />
           </label>
           <label>
-            <span className="mb-1 block text-xs font-medium text-gray-600">Start time</span>
+            <span className="mb-1 block text-xs font-medium text-app-muted">Start time</span>
             <input
               type="time"
               value={time}
               onChange={(event) => setTime(event.target.value)}
               required
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
             />
           </label>
         </div>
@@ -964,7 +1094,7 @@ function InterviewMovePrompt({
             type="button"
             onClick={onCancel}
             disabled={saving}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            className="rounded-lg border border-app-border px-3 py-2 text-xs font-medium text-app-muted hover:bg-app-bg disabled:opacity-50"
           >
             Cancel move
           </button>
@@ -1020,15 +1150,15 @@ function OaMovePrompt({
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
+        className="w-full max-w-sm rounded-2xl border border-app-border bg-app-panel p-5 shadow-xl"
       >
         <h2 className="text-base font-semibold">Set online assessment deadline</h2>
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="mt-1 text-sm text-app-muted">
           {application.company} · {application.role}
         </p>
 
         <label className="mt-4 block">
-          <span className="mb-1 block text-xs font-medium text-gray-600">OA deadline</span>
+          <span className="mb-1 block text-xs font-medium text-app-muted">OA deadline</span>
           <input
             type="date"
             min={TODAY}
@@ -1036,7 +1166,7 @@ function OaMovePrompt({
             onChange={(event) => setDeadline(event.target.value)}
             required
             autoFocus
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
           />
         </label>
 
@@ -1047,7 +1177,7 @@ function OaMovePrompt({
             type="button"
             onClick={onCancel}
             disabled={saving}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            className="rounded-lg border border-app-border px-3 py-2 text-xs font-medium text-app-muted hover:bg-app-bg disabled:opacity-50"
           >
             Cancel move
           </button>
@@ -1060,114 +1190,6 @@ function OaMovePrompt({
           </button>
         </div>
       </form>
-    </div>
-  )
-}
-
-function NavButton({
-  icon,
-  label,
-  active = false,
-  onClick,
-}: {
-  icon: ReactNode
-  label: string
-  active?: boolean
-  onClick?: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium transition sm:justify-start ${
-        active
-          ? 'bg-emerald-50 text-emerald-700'
-          : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-      }`}
-    >
-      {icon}
-      <span className="hidden sm:inline">{label}</span>
-    </button>
-  )
-}
-
-function FilterMenu({
-  status,
-  platform,
-  sort,
-  onStatusChange,
-  onPlatformChange,
-  onSortChange,
-  onClose,
-}: {
-  status: 'all' | ApplicationStatus
-  platform: 'all' | Platform
-  sort: 'newest' | 'oldest' | 'company' | 'role'
-  onStatusChange: (value: 'all' | ApplicationStatus) => void
-  onPlatformChange: (value: 'all' | Platform) => void
-  onSortChange: (value: 'newest' | 'oldest' | 'company' | 'role') => void
-  onClose: () => void
-}) {
-  return (
-    <div className="absolute right-0 top-11 z-30 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
-      <div className="space-y-3">
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">Status</span>
-          <select
-            value={status}
-            onChange={(event) => onStatusChange(event.target.value as 'all' | ApplicationStatus)}
-            className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"
-          >
-            <option value="all">All statuses</option>
-            {BOARD_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">Platform</span>
-          <select
-            value={platform}
-            onChange={(event) => onPlatformChange(event.target.value as 'all' | Platform)}
-            className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"
-          >
-            <option value="all">All platforms</option>
-            {PLATFORMS.map((value) => <option key={value}>{value}</option>)}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">Sort</span>
-          <select
-            value={sort}
-            onChange={(event) => onSortChange(event.target.value as typeof sort)}
-            className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="company">Company A–Z</option>
-            <option value="role">Role A–Z</option>
-          </select>
-        </label>
-      </div>
-      <div className="mt-3 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => {
-            onStatusChange('all')
-            onPlatformChange('all')
-            onSortChange('newest')
-          }}
-          className="text-xs text-slate-500 hover:text-slate-900"
-        >
-          Reset
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
-        >
-          Done
-        </button>
-      </div>
     </div>
   )
 }
