@@ -51,6 +51,10 @@ const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 const TODAY = toLocalDateKey(new Date())
 
+function formatDisplayDate(date: string) {
+  return date.slice(0, 10)
+}
+
 interface Props {
   accessToken: string
   userEmail: string
@@ -248,8 +252,7 @@ export function KanbanBoard({
         ...(
           applicationData.status !== editingApp.status &&
           !automaticDeadline &&
-          applicationData.status !== 'oa' &&
-          applicationData.status !== 'ghosted'
+          applicationData.status !== 'oa'
           ? { deadline: undefined }
           : {}
         ),
@@ -275,7 +278,8 @@ export function KanbanBoard({
         }
       }
       if (editingApp.status === 'interview' && normalizedApplicationData.status !== 'interview') {
-        await removeInterviewEvent(editingApp.id)
+        const existingEvent = interviewEventsByApplication.get(editingApp.id)
+        if (existingEvent) await removeCalendarEvent(existingEvent.id)
       }
       setEditingApp(null)
       showToast('Application updated', 'success')
@@ -343,18 +347,14 @@ export function KanbanBoard({
       setSubmitError(null)
       setSelectedApp(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: nextStatus }))
-      const updatePayload: Partial<Application> = { status: nextStatus }
-      if (nextStatus !== 'ghosted') {
-        const automaticDeadline = getAutomaticDeadline(nextStatus)
-        if (automaticDeadline) {
-          updatePayload.deadline = automaticDeadline
-        }
-      } else if (app.deadline) {
-        updatePayload.deadline = app.deadline
-      }
-      await update(app.id, updatePayload)
+      const automaticDeadline = getAutomaticDeadline(nextStatus)
+      await update(app.id, {
+        status: nextStatus,
+        deadline: automaticDeadline,
+      })
       if (app.status === 'interview') {
-        await removeInterviewEvent(app.id)
+        const existingEvent = interviewEventsByApplication.get(app.id)
+        if (existingEvent) await removeCalendarEvent(existingEvent.id)
       }
       clearStatusOverride(app.id)
       showToast(`Moved to ${statusLabel(nextStatus)}`, 'success')
@@ -374,9 +374,10 @@ export function KanbanBoard({
       setSubmitError(null)
       setSelectedApp(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: 'ghosted' }))
-      await update(app.id, { status: 'ghosted', deadline: app.deadline })
+      await update(app.id, { status: 'ghosted', deadline: undefined })
       if (app.status === 'interview') {
-        await removeInterviewEvent(app.id)
+        const existingEvent = interviewEventsByApplication.get(app.id)
+        if (existingEvent) await removeCalendarEvent(existingEvent.id)
       }
       clearStatusOverride(app.id)
     } catch (err) {
@@ -440,7 +441,8 @@ export function KanbanBoard({
       setStatusOverrides((prev) => ({ ...prev, [app.id]: 'oa' }))
       await update(app.id, { status: 'oa', deadline })
       if (app.status === 'interview') {
-        await removeInterviewEvent(app.id)
+        const existingEvent = interviewEventsByApplication.get(app.id)
+        if (existingEvent) await removeCalendarEvent(existingEvent.id)
       }
       clearStatusOverride(app.id)
       setPendingOaApp(null)
@@ -466,11 +468,6 @@ export function KanbanBoard({
       delete next[appId]
       return next
     })
-  }
-
-  async function removeInterviewEvent(applicationId: string) {
-    const existingEvent = interviewEventsByApplication.get(applicationId)
-    if (existingEvent) await removeCalendarEvent(existingEvent.id)
   }
 
   return (
@@ -553,7 +550,7 @@ export function KanbanBoard({
 
       {/* Add form overlay */}
       {showForm && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
           <div>
             <AddApplicationForm
               key={addPrefill ? 'prefilled' : 'blank'}
@@ -575,7 +572,7 @@ export function KanbanBoard({
       )}
 
       {editingApp && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
           <div>
             <AddApplicationForm
               key={editingApp.id}
@@ -614,7 +611,7 @@ export function KanbanBoard({
       )}
 
       {selectedApp && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
           <div className="bg-white border border-gray-100 rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col">
             <div className="p-5 pb-0 flex-shrink-0">
               <div className="flex items-start justify-between gap-4 mb-3">
@@ -662,7 +659,7 @@ export function KanbanBoard({
                   <div className="flex justify-between gap-3">
                     <span className="text-xs font-medium text-gray-500">Deadline</span>
                     <span className="text-right text-gray-800">
-                      {selectedApp.deadline.slice(0, 10)}
+                      {formatDisplayDate(selectedApp.deadline)}
                     </span>
                   </div>
                 )}

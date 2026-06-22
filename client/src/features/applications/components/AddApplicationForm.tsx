@@ -56,7 +56,6 @@ export function AddApplicationForm({
   const [url, setUrl]           = useState(prefill?.url ?? '')
   const [notes, setNotes]       = useState(prefill?.notes ?? '')
   const [error, setError]       = useState('')
-  const deadlineMin = status === 'ghosted' ? undefined : TODAY
   const [submitting, setSubmitting] = useState(false)
   // Files chosen before the application exists. Held locally with object-URL
   // previews and uploaded by the parent once the application is created.
@@ -117,7 +116,6 @@ export function AddApplicationForm({
     }
     if (
       status !== 'interview' &&
-      status !== 'ghosted' &&
       !hasAutomaticDeadline(status) &&
       deadline &&
       deadline < TODAY
@@ -226,7 +224,7 @@ export function AddApplicationForm({
             </label>
             <input
               type="date"
-              min={deadlineMin}
+              min={TODAY}
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
               value={deadline}
               onChange={e => setDeadline(e.target.value)}
