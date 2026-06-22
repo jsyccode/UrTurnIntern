@@ -49,12 +49,14 @@ export function ApplicationCard({
   const isOverdue = application.deadline
     ? isLocalDateBefore(application.deadline)
     : false
+  const showOverdue = isOverdue && application.status !== 'ghosted'
+  const deadlineIcon = application.status === 'ghosted' ? '\u2744\uFE0F' : '\u23F2'
 
   return (
     <div
       onClick={onClick}
       className="bg-white rounded-xl border-l-4 border border-gray-100 p-3 cursor-pointer hover:border-gray-300 transition-colors"
-      style={{ borderLeftColor: s.border, backgroundColor: isOverdue? '#FFF5F5' : '#FFFFFF', borderColor: isOverdue? '#FECACA' : '#F3F4F6' }}
+      style={{ borderLeftColor: s.border, backgroundColor: showOverdue? '#FFF5F5' : '#FFFFFF', borderColor: showOverdue? '#FECACA' : '#F3F4F6' }}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -107,12 +109,12 @@ export function ApplicationCard({
 
       {application.status !== 'interview' && application.deadline && (
         <div className="mt-1.5">
-          <p className={`text-xs font-medium ${isOverdue ? 'text-red-600' : 'text-gray-400'}`}>
-            &#x23F2; {isOverdue
+          <p className={`text-xs font-medium ${showOverdue ? 'text-red-600' : 'text-gray-400'}`}>
+            {deadlineIcon} {showOverdue
               ? `Overdue · ${formatLocalDate(application.deadline)}`
               : formatLocalDate(application.deadline)}
           </p>
-          {isOverdue && canMoveToGhosted && onMoveToGhosted && (
+          {showOverdue && canMoveToGhosted && onMoveToGhosted && (
             <button
               type="button"
               onPointerDown={(event) => event.stopPropagation()}

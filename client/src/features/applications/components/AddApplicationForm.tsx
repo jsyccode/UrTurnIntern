@@ -36,6 +36,7 @@ interface Props {
   enableJobAndDocuments?: boolean
   enableInterviewScheduling?: boolean
   interviewEvent?: CalendarEvent
+  allowPastGhostedDeadline?: boolean
 }
 
 export function AddApplicationForm({
@@ -47,6 +48,7 @@ export function AddApplicationForm({
   enableJobAndDocuments = false,
   enableInterviewScheduling = false,
   interviewEvent,
+  allowPastGhostedDeadline = false,
 }: Props) {
   const [company, setCompany]   = useState(prefill?.company ?? '')
   const [role, setRole]         = useState(prefill?.role ?? '')
@@ -68,6 +70,7 @@ export function AddApplicationForm({
     toLocalTimeValue(interviewEvent?.startsAt)
   )
   const [interviewNotes, setInterviewNotes] = useState(interviewEvent?.description ?? '')
+  const canSelectPastDeadline = allowPastGhostedDeadline && status === 'ghosted'
 
   function handleAddFiles(files: FileList) {
     const added = Array.from(files).map((file, i) => ({
@@ -117,6 +120,7 @@ export function AddApplicationForm({
     if (
       status !== 'interview' &&
       !hasAutomaticDeadline(status) &&
+      !canSelectPastDeadline &&
       deadline &&
       deadline < TODAY
     ) {
@@ -224,7 +228,7 @@ export function AddApplicationForm({
             </label>
             <input
               type="date"
-              min={TODAY}
+              min={canSelectPastDeadline ? undefined : TODAY}
               className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
               value={deadline}
               onChange={e => setDeadline(e.target.value)}

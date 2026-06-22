@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -34,6 +34,7 @@ const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview',
 const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 const TODAY = toLocalDateKey(new Date())
+type SortBy = 'newest' | 'oldest' | 'company' | 'role'
 
 function formatDisplayDate(date: string) {
   return date.slice(0, 10)
@@ -71,6 +72,7 @@ export function KanbanBoard({
       activationConstraint: { distance: 6 },
     })
   )
+  const filterMenuRef = useRef<HTMLDivElement | null>(null)
   const [addPrefill, setAddPrefill] = useState<AddApplicationPrefill | undefined>(
     () => getInitialAddPrefill()
   )
@@ -81,8 +83,12 @@ export function KanbanBoard({
   const [statusFilter, setStatusFilter] = useState<'all' | ApplicationStatus>('all')
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
   const [showFilterMenu, setShowFilterMenu] = useState(false)
+  const [showGhostedFilterMenu, setShowGhostedFilterMenu] = useState(false)
   const [showGhostedPanel, setShowGhostedPanel] = useState(false)
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
+  const [sortBy, setSortBy] = useState<SortBy>('newest')
+  const [ghostedStatusFilter, setGhostedStatusFilter] = useState<'all' | ApplicationStatus>('all')
+  const [ghostedPlatformFilter, setGhostedPlatformFilter] = useState<'all' | Platform>('all')
+  const [ghostedSortBy, setGhostedSortBy] = useState<SortBy>('newest')
   const [draggingAppId, setDraggingAppId] = useState<string | null>(null)
   const [dragOverStatus, setDragOverStatus] = useState<ApplicationStatus | null>(null)
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
@@ -109,8 +115,18 @@ export function KanbanBoard({
   const sortedApplications = [...visibleApplications].sort((a, b) => {
     if (sortBy === 'company') return a.company.localeCompare(b.company)
     if (sortBy === 'role') return a.role.localeCompare(b.role)
-    if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    return compareByDeadline(a, b, sortBy)
+  })
+  const visibleGhostedApplications = displayApplications.filter((app) => {
+    const matchesGhostedColumn = app.status === 'ghosted'
+    const matchesStatus = ghostedStatusFilter === 'all' || app.status === ghostedStatusFilter
+    const matchesPlatform = ghostedPlatformFilter === 'all' || app.platform === ghostedPlatformFilter
+    return matchesGhostedColumn && matchesStatus && matchesPlatform
+  })
+  const sortedGhostedApplications = [...visibleGhostedApplications].sort((a, b) => {
+    if (ghostedSortBy === 'company') return a.company.localeCompare(b.company)
+    if (ghostedSortBy === 'role') return a.role.localeCompare(b.role)
+    return compareByDeadline(a, b, ghostedSortBy)
   })
   const draggingApp = draggingAppId
     ? displayApplications.find((application) => application.id === draggingAppId)
@@ -118,6 +134,19 @@ export function KanbanBoard({
   const selectedInterviewEvent = selectedApp
     ? interviewEventsByApplication.get(selectedApp.id)
     : undefined
+
+  useEffect(() => {
+    if (!showFilterMenu) return
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!filterMenuRef.current?.contains(event.target as Node)) {
+        setShowFilterMenu(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [showFilterMenu])
   
   useEffect(() => {
     if (!addPrefill) return
@@ -455,7 +484,7 @@ export function KanbanBoard({
           <span className="text-sm font-semibold">InternshipTracker</span>
         </div>
         <div className="flex items-center gap-3">
-          <div className="relative">
+          <div ref={filterMenuRef} className="relative">
             <button
               onClick={() => setShowFilterMenu((prev) => !prev)}
               className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
@@ -505,7 +534,7 @@ export function KanbanBoard({
                     <select
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'company' | 'role')}
-                      className="text-xs border border-gray-200 rounded-lg px-2 py-1"
+                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
                     >
                       <option value="newest">Newest first</option>
                       <option value="oldest">Oldest first</option>
@@ -601,10 +630,21 @@ export function KanbanBoard({
             className="h-full w-[min(330px,calc(100vw550rem))] max-w-full border-l border-gray-200 bg-white shadow-2xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="mb-3 flex justify-end">
+              <FilterSortMenu
+                open={showGhostedFilterMenu}
+                onOpenChange={setShowGhostedFilterMenu}
+                onStatusFilterChange={setGhostedStatusFilter}
+                platformFilter={ghostedPlatformFilter}
+                onPlatformFilterChange={setGhostedPlatformFilter}
+                sortBy={ghostedSortBy}
+                onSortByChange={setGhostedSortBy}
+              />
+            </div>
             <div className="h-[calc(100vh-3rem)] overflow-y-auto pr-1">
               <KanbanColumn
                 status="ghosted"
-                applications={sortedApplications.filter((app) => app.status === 'ghosted')}
+                applications={sortedGhostedApplications}
                 onCardClick={(app) => setSelectedApp(app)}
                 onEdit={(app) => {
                   setSubmitError(null)
@@ -624,7 +664,7 @@ export function KanbanBoard({
 
       {/* Add form overlay */}
       {showForm && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
           <div>
             <AddApplicationForm
               key={addPrefill ? 'prefilled' : 'blank'}
@@ -646,7 +686,7 @@ export function KanbanBoard({
       )}
 
       {editingApp && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
           <div>
             <AddApplicationForm
               key={editingApp.id}
@@ -655,6 +695,7 @@ export function KanbanBoard({
               prefill={editingApp}
               enableInterviewScheduling
               interviewEvent={interviewEventsByApplication.get(editingApp.id)}
+              allowPastGhostedDeadline={editingApp.status === 'ghosted'}
               onSubmit={handleUpdate}
               onCancel={() => {
                 setEditingApp(null)
@@ -685,7 +726,7 @@ export function KanbanBoard({
       )}
 
       {selectedApp && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
           <div className="bg-white border border-gray-100 rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col">
             <div className="p-5 pb-0 flex-shrink-0">
               <div className="flex items-start justify-between gap-4 mb-3">
@@ -881,6 +922,113 @@ export function KanbanBoard({
   )
 }
 
+function FilterSortMenu({
+  open,
+  onOpenChange,
+  onStatusFilterChange,
+  platformFilter,
+  onPlatformFilterChange,
+  sortBy,
+  onSortByChange,
+  align = 'right',
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onStatusFilterChange: (status: 'all' | ApplicationStatus) => void
+  platformFilter: 'all' | Platform
+  onPlatformFilterChange: (platform: 'all' | Platform) => void
+  sortBy: SortBy
+  onSortByChange: (sortBy: SortBy) => void
+  align?: 'left' | 'right'
+}) {
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        onOpenChange(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [onOpenChange, open])
+
+  return (
+    <div ref={menuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => onOpenChange(!open)}
+        className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
+      >
+        ⚙️ Filter & Sort
+      </button>
+      {open && (
+        <div
+          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-30`}
+        >
+          <div className="space-y-3 text-xs text-gray-700">
+            
+            <label className="block">
+              <span className="mb-1 block font-medium text-gray-500">Platform</span>
+              <select
+                value={platformFilter}
+                onChange={(e) => onPlatformFilterChange(e.target.value as 'all' | Platform)}
+                className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+              >
+                <option value="all">All platforms</option>
+                <option value="LinkedIn">LinkedIn</option>
+                <option value="JobStreet">JobStreet</option>
+                <option value="MyCareersFuture">MyCareersFuture</option>
+                <option value="Company Portal">Company Portal</option>
+                <option value="Indeed">Indeed</option>
+                <option value="Other">Other</option>
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="mb-1 block font-medium text-gray-500">Sort</span>
+              <select
+                value={sortBy}
+                onChange={(e) => onSortByChange(e.target.value as SortBy)}
+                className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="company">Company A-Z</option>
+                <option value="role">Role A-Z</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onStatusFilterChange('all')
+                onPlatformFilterChange('all')
+                onSortByChange('newest')
+              }}
+              className="text-xs text-gray-500 hover:text-gray-900"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              className="text-xs rounded-lg border border-gray-200 px-3 py-1.5 hover:bg-gray-50"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function InterviewMovePrompt({
   application,
   onCancel,
@@ -1062,6 +1210,25 @@ function OaMovePrompt({
 
 function isPlatform(value: string | null | undefined): value is Platform {
   return PLATFORMS.includes(value as Platform)
+}
+
+function compareByDeadline(a: Application, b: Application, sortBy: SortBy) {
+  const aDeadline = deadlineTime(a)
+  const bDeadline = deadlineTime(b)
+
+  if (aDeadline === null && bDeadline === null) {
+    return a.company.localeCompare(b.company) || a.role.localeCompare(b.role)
+  }
+  if (aDeadline === null) return 1
+  if (bDeadline === null) return -1
+
+  return sortBy === 'oldest'
+    ? aDeadline - bDeadline
+    : bDeadline - aDeadline
+}
+
+function deadlineTime(application: Application) {
+  return application.deadline ? new Date(application.deadline).getTime() : null
 }
 
 function toLocalDateKey(date: Date) {
