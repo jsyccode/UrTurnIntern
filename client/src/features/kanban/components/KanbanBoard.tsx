@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import {
   BarChart3,
   Bot,
@@ -50,6 +50,7 @@ const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview',
 const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 const TODAY = toLocalDateKey(new Date())
+type SortOption = 'newest' | 'oldest' | 'company' | 'role'
 
 interface Props {
   accessToken: string
@@ -98,12 +99,16 @@ export function KanbanBoard({
   const [showCalendar, setShowCalendar] = useState(() => window.innerWidth >= 1024)
   const [showToday, setShowToday] = useState(true)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
+  const [sortBy, setSortBy] = useState<SortOption>('newest')
+  const [ghostedPlatformFilter, setGhostedPlatformFilter] = useState<'all' | Platform>('all')
+  const [ghostedSortBy, setGhostedSortBy] = useState<SortOption>('newest')
+  const [showGhostedFilterMenu, setShowGhostedFilterMenu] = useState(false)
   const [draggingAppId, setDraggingAppId] = useState<string | null>(null)
   const [dragOverStatus, setDragOverStatus] = useState<ApplicationStatus | null>(null)
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
   const [pendingInterviewApp, setPendingInterviewApp] = useState<Application | null>(null)
   const [pendingOaApp, setPendingOaApp] = useState<Application | null>(null)
+  const filterMenuRef = useRef<HTMLDivElement>(null)
   const interviewEventsByApplication = new Map(
     calendarEvents
       .filter((event) => event.eventType === 'interview' && event.applicationId)
@@ -122,12 +127,15 @@ export function KanbanBoard({
     return matchesStatus && matchesPlatform
   })
 
-  const sortedApplications = [...visibleApplications].sort((a, b) => {
-    if (sortBy === 'company') return a.company.localeCompare(b.company)
-    if (sortBy === 'role') return a.role.localeCompare(b.role)
-    if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  })
+  const sortedApplications = sortApplications(visibleApplications, sortBy)
+  const ghostedApplications = sortApplications(
+    displayApplications.filter((app) => {
+      const matchesPlatform = ghostedPlatformFilter === 'all' || app.platform === ghostedPlatformFilter
+      return app.status === 'ghosted' && matchesPlatform
+    }),
+    ghostedSortBy,
+    'deadline'
+  )
   const draggingApp = draggingAppId
     ? displayApplications.find((application) => application.id === draggingAppId)
     : null
@@ -145,6 +153,20 @@ export function KanbanBoard({
     })
     window.history.replaceState({}, '', url)
   }, [addPrefill])
+
+  useEffect(() => {
+    if (!showFilterMenu) return
+
+    function closeFilterMenuOnOutsideClick(event: PointerEvent) {
+      if (!filterMenuRef.current?.contains(event.target as Node)) {
+        setShowFilterMenu(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', closeFilterMenuOnOutsideClick)
+    return () => document.removeEventListener('pointerdown', closeFilterMenuOnOutsideClick)
+  }, [showFilterMenu])
+
   const [detailsTab, setDetailsTab] = useState<'overview' | 'jobContext'>('overview')
   // Applications whose JD is being analyzed in the background (post-create). When
   // one finishes we bump `jobContextReloadKey` so an open Job Context tab refetches.
@@ -527,13 +549,36 @@ export function KanbanBoard({
       {showGhostedPanel && (
         <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={() => setShowGhostedPanel(false)}>
           <aside
-            className="h-full w-[min(330px,100vw)] border-l border-gray-200 bg-white shadow-2xl p-5"
+            className="h-full w-[min(350px,100vw)] border-l border-gray-200 bg-white shadow-2xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="h-[calc(100vh-3rem)] overflow-y-auto pr-1">
+            <div className="flex h-[calc(100vh-3rem)] flex-col gap-3 overflow-y-auto pr-1">
+              <div className="relative flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowGhostedFilterMenu((current) => !current)}
+                  className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+                    ghostedPlatformFilter !== 'all' || ghostedSortBy !== 'newest'
+                      ? 'border-blue-200 bg-blue-50 text-blue-700'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Filter size={14} />
+                  Filter & sort
+                </button>
+                {showGhostedFilterMenu && (
+                  <FilterMenu
+                    platform={ghostedPlatformFilter}
+                    sort={ghostedSortBy}
+                    onPlatformChange={setGhostedPlatformFilter}
+                    onSortChange={setGhostedSortBy}
+                    onClose={() => setShowGhostedFilterMenu(false)}
+                  />
+                )}
+              </div>
               <KanbanColumn
                 status="ghosted"
-                applications={sortedApplications.filter((app) => app.status === 'ghosted')}
+                applications={ghostedApplications}
                 onCardClick={(app) => setSelectedApp(app)}
                 onEdit={(app) => {
                   setSubmitError(null)
@@ -785,7 +830,7 @@ export function KanbanBoard({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                <div className="relative">
+                <div ref={filterMenuRef} className="relative">
                   <button
                     type="button"
                     onClick={() => setShowFilterMenu((current) => !current)}
@@ -1104,28 +1149,32 @@ function FilterMenu({
   onSortChange,
   onClose,
 }: {
-  status: 'all' | ApplicationStatus
+  status?: 'all' | ApplicationStatus
   platform: 'all' | Platform
-  sort: 'newest' | 'oldest' | 'company' | 'role'
-  onStatusChange: (value: 'all' | ApplicationStatus) => void
+  sort: SortOption
+  onStatusChange?: (value: 'all' | ApplicationStatus) => void
   onPlatformChange: (value: 'all' | Platform) => void
-  onSortChange: (value: 'newest' | 'oldest' | 'company' | 'role') => void
+  onSortChange: (value: SortOption) => void
   onClose: () => void
 }) {
+  const showStatusFilter = status !== undefined && onStatusChange
+
   return (
     <div className="absolute right-0 top-11 z-30 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
       <div className="space-y-3">
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">Status</span>
-          <select
-            value={status}
-            onChange={(event) => onStatusChange(event.target.value as 'all' | ApplicationStatus)}
-            className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"
-          >
-            <option value="all">All statuses</option>
-            {BOARD_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-          </select>
-        </label>
+        {showStatusFilter && (
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-slate-500">Status</span>
+            <select
+              value={status}
+              onChange={(event) => onStatusChange(event.target.value as 'all' | ApplicationStatus)}
+              className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"
+            >
+              <option value="all">All statuses</option>
+              {BOARD_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
+            </select>
+          </label>
+        )}
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-slate-500">Platform</span>
           <select
@@ -1141,7 +1190,7 @@ function FilterMenu({
           <span className="mb-1 block text-xs font-medium text-slate-500">Sort</span>
           <select
             value={sort}
-            onChange={(event) => onSortChange(event.target.value as typeof sort)}
+            onChange={(event) => onSortChange(event.target.value as SortOption)}
             className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"
           >
             <option value="newest">Newest first</option>
@@ -1155,7 +1204,7 @@ function FilterMenu({
         <button
           type="button"
           onClick={() => {
-            onStatusChange('all')
+            onStatusChange?.('all')
             onPlatformChange('all')
             onSortChange('newest')
           }}
@@ -1173,6 +1222,40 @@ function FilterMenu({
       </div>
     </div>
   )
+}
+
+function sortApplications(
+  applications: Application[],
+  sortBy: SortOption,
+  dateField: 'createdAt' | 'deadline' = 'createdAt'
+) {
+  return [...applications].sort((a, b) => {
+    if (sortBy === 'company') return a.company.localeCompare(b.company)
+    if (sortBy === 'role') return a.role.localeCompare(b.role)
+    return compareApplicationDates(a, b, dateField, sortBy)
+  })
+}
+
+function compareApplicationDates(
+  a: Application,
+  b: Application,
+  dateField: 'createdAt' | 'deadline',
+  sortBy: 'newest' | 'oldest'
+) {
+  const aDate = getApplicationDateTime(a, dateField)
+  const bDate = getApplicationDateTime(b, dateField)
+
+  if (aDate === null && bDate === null) return 0
+  if (aDate === null) return 1
+  if (bDate === null) return -1
+
+  return sortBy === 'oldest' ? aDate - bDate : bDate - aDate
+}
+
+function getApplicationDateTime(application: Application, dateField: 'createdAt' | 'deadline') {
+  const value = dateField === 'deadline' ? application.deadline : application.createdAt
+  if (!value) return null
+  return new Date(value).getTime()
 }
 
 function statusLabel(status: ApplicationStatus) {
