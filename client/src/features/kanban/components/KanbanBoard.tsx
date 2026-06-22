@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -34,6 +34,8 @@ const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview',
 const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
 const TODAY = toLocalDateKey(new Date())
+const GHOSTED_PANEL_MIN_WIDTH = 300
+const GHOSTED_PANEL_MAX_WIDTH = 1100
 type SortBy = 'newest' | 'oldest' | 'company' | 'role'
 
 function formatDisplayDate(date: string) {
@@ -85,6 +87,8 @@ export function KanbanBoard({
   const [showFilterMenu, setShowFilterMenu] = useState(false)
   const [showGhostedFilterMenu, setShowGhostedFilterMenu] = useState(false)
   const [showGhostedPanel, setShowGhostedPanel] = useState(false)
+  const [ghostedPanelWidth, setGhostedPanelWidth] = useState(330)
+  const [isResizingGhostedPanel, setIsResizingGhostedPanel] = useState(false)
   const [sortBy, setSortBy] = useState<SortBy>('newest')
   const [ghostedStatusFilter, setGhostedStatusFilter] = useState<'all' | ApplicationStatus>('all')
   const [ghostedPlatformFilter, setGhostedPlatformFilter] = useState<'all' | Platform>('all')
@@ -94,6 +98,9 @@ export function KanbanBoard({
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
   const [pendingInterviewApp, setPendingInterviewApp] = useState<Application | null>(null)
   const [pendingOaApp, setPendingOaApp] = useState<Application | null>(null)
+  const ghostedResizeStartXRef = useRef(0)
+  const ghostedResizeStartWidthRef = useRef(ghostedPanelWidth)
+  const suppressGhostedBackdropClickRef = useRef(false)
   const interviewEventsByApplication = new Map(
     calendarEvents
       .filter((event) => event.eventType === 'interview' && event.applicationId)
@@ -147,6 +154,38 @@ export function KanbanBoard({
     document.addEventListener('pointerdown', handlePointerDown)
     return () => document.removeEventListener('pointerdown', handlePointerDown)
   }, [showFilterMenu])
+
+  useEffect(() => {
+    if (!isResizingGhostedPanel) return
+
+    const originalCursor = document.body.style.cursor
+    const originalUserSelect = document.body.style.userSelect
+    document.body.style.cursor = 'ew-resize'
+    document.body.style.userSelect = 'none'
+
+    function handlePointerMove(event: PointerEvent) {
+      const maxWidth = Math.min(GHOSTED_PANEL_MAX_WIDTH, Math.max(GHOSTED_PANEL_MIN_WIDTH, window.innerWidth - 48))
+      const nextWidth = ghostedResizeStartWidthRef.current + ghostedResizeStartXRef.current - event.clientX
+      suppressGhostedBackdropClickRef.current = true
+      setGhostedPanelWidth(clamp(nextWidth, GHOSTED_PANEL_MIN_WIDTH, maxWidth))
+    }
+
+    function handlePointerUp() {
+      setIsResizingGhostedPanel(false)
+    }
+
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', handlePointerUp, { once: true })
+    window.addEventListener('pointercancel', handlePointerUp, { once: true })
+
+    return () => {
+      document.body.style.cursor = originalCursor
+      document.body.style.userSelect = originalUserSelect
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', handlePointerUp)
+      window.removeEventListener('pointercancel', handlePointerUp)
+    }
+  }, [isResizingGhostedPanel])
   
   useEffect(() => {
     if (!addPrefill) return
@@ -475,6 +514,24 @@ export function KanbanBoard({
     })
   }
 
+  function handleGhostedResizeStart(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault()
+    event.stopPropagation()
+    ghostedResizeStartXRef.current = event.clientX
+    ghostedResizeStartWidthRef.current = ghostedPanelWidth
+    suppressGhostedBackdropClickRef.current = false
+    setIsResizingGhostedPanel(true)
+  }
+
+  function handleGhostedBackdropClick() {
+    if (suppressGhostedBackdropClickRef.current) {
+      suppressGhostedBackdropClickRef.current = false
+      return
+    }
+
+    setShowGhostedPanel(false)
+  }
+
   return (
     <div className="h-screen bg-gray-50 flex flex-col overflow-hidden">
       {/* Topbar */}
@@ -575,7 +632,7 @@ export function KanbanBoard({
             aria-label={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
             title={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
             style={{
-              right: showGhostedPanel ? '253.1px' : '4px',
+              right: showGhostedPanel ? `${ghostedPanelWidth - 1}px` : '4px',
               writingMode: 'vertical-lr',
               textOrientation: 'mixed',
             }}
@@ -625,11 +682,24 @@ export function KanbanBoard({
       </div>
 
       {showGhostedPanel && (
-        <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={() => setShowGhostedPanel(false)}>
+        <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={handleGhostedBackdropClick}>
           <aside
-            className="h-full w-[min(330px,calc(100vw550rem))] max-w-full border-l border-gray-200 bg-white shadow-2xl p-5"
+            className="relative h-full max-w-[calc(100vw-3rem)] border-l border-gray-200 bg-white shadow-2xl p-5"
+            style={{ width: ghostedPanelWidth }}
             onClick={(e) => e.stopPropagation()}
           >
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize Ghosted panel"
+              title="Drag to resize"
+              onPointerDown={handleGhostedResizeStart}
+              className={`absolute inset-y-0 left-0 z-10 w-3 -translate-x-1/2 cursor-ew-resize touch-none ${
+                isResizingGhostedPanel ? 'bg-blue-200/50' : 'hover:bg-blue-100/70'
+              }`}
+            >
+              <div className="mx-auto h-full w-px bg-gray-200" />
+            </div>
             <div className="mb-3 flex justify-end">
               <FilterSortMenu
                 open={showGhostedFilterMenu}
@@ -644,6 +714,7 @@ export function KanbanBoard({
             <div className="h-[calc(100vh-3rem)] overflow-y-auto pr-1">
               <KanbanColumn
                 status="ghosted"
+                layout="grid"
                 applications={sortedGhostedApplications}
                 onCardClick={(app) => setSelectedApp(app)}
                 onEdit={(app) => {
@@ -1229,6 +1300,10 @@ function compareByDeadline(a: Application, b: Application, sortBy: SortBy) {
 
 function deadlineTime(application: Application) {
   return application.deadline ? new Date(application.deadline).getTime() : null
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max)
 }
 
 function toLocalDateKey(date: Date) {
