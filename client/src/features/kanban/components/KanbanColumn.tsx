@@ -14,16 +14,6 @@ const COLUMN_STYLES: Record<ApplicationStatus, { header: string; title: string; 
   ghosted:   { header: 'bg-slate-50',   title: 'text-slate-900',  count: 'bg-slate-200 text-slate-900',   active: 'bg-slate-50/60', label: 'Ghosted' },
 }
 
-const COLUMN_GUIDANCE: Record<ApplicationStatus, string> = {
-  wishlist: 'Roles you want to apply for',
-  applied: 'Waiting for a response',
-  oa: 'Online assessments to complete',
-  interview: 'Interviews in progress',
-  offer: 'Offers received',
-  rejected: 'Closed applications',
-  ghosted: 'No response after follow-up',
-}
-
 interface Props {
   status: ApplicationStatus
   applications: Application[]
@@ -67,21 +57,20 @@ export function KanbanColumn({
   const showFallbackPlaceholder = Boolean(isDropTarget && draggingApplicationId && !showsDraggedPlaceholder)
 
   return (
-    <div className="w-60 h-full flex-shrink-0 flex flex-col min-h-0">
-      <div className={`${s.header} rounded-t-xl border-b border-white/70 px-3 py-2.5 flex-shrink-0`}>
+    <div className="w-52 h-full flex-shrink-0 flex flex-col min-h-0">
+      <div className={`${s.header} rounded-t-xl border-b border-white/70 px-3 py-2 flex-shrink-0`}>
         <div className="flex items-center justify-between gap-2">
           <span className={`text-xs font-semibold ${s.title}`}>{s.label}</span>
           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${s.count}`}>
             {filteredApplications.length}
           </span>
         </div>
-        <p className="mt-0.5 truncate text-[10px] text-gray-500">{COLUMN_GUIDANCE[status]}</p>
         <div className="mt-2">
           <input
             type="search"
             value={searchCard}
             onChange={(e) => setSearchCard(e.target.value)}
-            placeholder="Search this stage…"
+            placeholder="🔍 Search this column..."
             className="w-full rounded-md border border-white/80 bg-white/90 px-2 py-1 text-xs text-gray-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
           />
         </div>
@@ -94,7 +83,7 @@ export function KanbanColumn({
       >
         {applications.length === 0 && !showFallbackPlaceholder ? (
           <div className="text-xs text-gray-400 text-center border border-dashed border-gray-200 rounded-lg p-3">
-            {emptyStateText(status)}
+            No applications yet
           </div>
         ) : filteredApplications.length === 0 && !showFallbackPlaceholder ? (
           <div className="text-xs text-gray-400 text-center border border-dashed border-gray-200 rounded-lg p-3">
@@ -121,19 +110,6 @@ export function KanbanColumn({
       </div>
     </div>
   )
-}
-
-function emptyStateText(status: ApplicationStatus) {
-  const labels: Record<ApplicationStatus, string> = {
-    wishlist: 'Save roles you want to explore here.',
-    applied: 'Move cards here after applying.',
-    oa: 'Move a card here when you receive an assessment.',
-    interview: 'Move a card here when an interview is scheduled.',
-    offer: 'Your offers will appear here.',
-    rejected: 'Closed applications will appear here.',
-    ghosted: 'Applications without a response will appear here.',
-  }
-  return labels[status]
 }
 
 function DropPlaceholder() {

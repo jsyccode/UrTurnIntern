@@ -1,18 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import {
-  BarChart3,
-  Bot,
-  CalendarDays,
-  ChevronDown,
-  ClipboardList,
-  EyeOff,
-  Filter,
-  LayoutDashboard,
-  LogOut,
-  ListTodo,
-  Plus,
-  UserRound,
-} from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -36,8 +22,6 @@ import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
 import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
 import { getAutomaticDeadline } from '@/features/applications/deadlineUtils'
-import { TodayPanel } from './TodayPanel'
-import { useToast } from '@/components/toastContext'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -82,7 +66,6 @@ export function KanbanBoard({
     update: updateCalendarEvent,
     remove: removeCalendarEvent,
   } = useCalendarEvents(accessToken)
-  const { showToast } = useToast()
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -99,9 +82,6 @@ export function KanbanBoard({
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
   const [showFilterMenu, setShowFilterMenu] = useState(false)
   const [showGhostedPanel, setShowGhostedPanel] = useState(false)
-  const [showCalendar, setShowCalendar] = useState(() => window.innerWidth >= 1024)
-  const [showToday, setShowToday] = useState(true)
-  const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
   const [draggingAppId, setDraggingAppId] = useState<string | null>(null)
   const [dragOverStatus, setDragOverStatus] = useState<ApplicationStatus | null>(null)
@@ -169,7 +149,6 @@ export function KanbanBoard({
         notes: appFields.notes,
         jobDescription,
       })
-      showToast(`${newApp.company} application added`, 'success')
 
       if (appFields.status === 'interview' && interviewSchedule) {
         try {
@@ -282,7 +261,6 @@ export function KanbanBoard({
         if (existingEvent) await removeCalendarEvent(existingEvent.id)
       }
       setEditingApp(null)
-      showToast('Application updated', 'success')
     } catch (err) {
       try {
         await update(editingApp.id, {
@@ -305,7 +283,6 @@ export function KanbanBoard({
     try {
       setSubmitError(null)
       await remove(app.id)
-      showToast('Application deleted', 'success')
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to delete')
     }
@@ -357,7 +334,6 @@ export function KanbanBoard({
         if (existingEvent) await removeCalendarEvent(existingEvent.id)
       }
       clearStatusOverride(app.id)
-      showToast(`Moved to ${statusLabel(nextStatus)}`, 'success')
     } catch (err) {
       clearStatusOverride(app.id)
       try {
@@ -471,60 +447,158 @@ export function KanbanBoard({
   }
 
   return (
-    <div className="h-screen bg-slate-50 flex flex-col overflow-hidden">
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-5 h-14 flex items-center justify-between">
+    <div className="h-screen bg-gray-50 flex flex-col overflow-hidden">
+      {/* Topbar */}
+      <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-white">
-            <ClipboardList size={17} />
-          </div>
-          <div>
-            <span className="block text-sm font-semibold text-slate-900">InternshipTracker</span>
-            <span className="hidden text-[10px] text-slate-400 sm:block">Your internship search workspace</span>
-          </div>
+          <div className="w-2 h-2 rounded-full bg-emerald-500" />
+          <span className="text-sm font-semibold">InternshipTracker</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <button
+              onClick={() => setShowFilterMenu((prev) => !prev)}
+              className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
+            >
+              ⚙️ Filter & Sort
+            </button>
+            {showFilterMenu && (
+              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-20">
+                <div className="space-y-3 text-xs text-gray-700">
+                  <label className="block">
+                    <span className="mb-1 block font-medium text-gray-500">Status</span>
+                    <select
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value as 'all' | ApplicationStatus)}
+                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                    >
+                      <option value="all">All statuses</option>
+                      <option value="wishlist">Wishlist</option>
+                      <option value="applied">Applied</option>
+                      <option value="oa">OA</option>
+                      <option value="interview">Interview</option>
+                      <option value="offer">Offer</option>
+                      <option value="rejected">Rejected</option>
+                      <option value="ghosted">Ghosted</option>
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 block font-medium text-gray-500">Platform</span>
+                    <select
+                      value={platformFilter}
+                      onChange={(e) => setPlatformFilter(e.target.value as 'all' | Platform)}
+                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                    >
+                      <option value="all">All platforms</option>
+                      <option value="LinkedIn">LinkedIn</option>
+                      <option value="JobStreet">JobStreet</option>
+                      <option value="MyCareersFuture">MyCareersFuture</option>
+                      <option value="Company Portal">Company Portal</option>
+                      <option value="Indeed">Indeed</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="mb-1 block font-medium text-gray-500">Sort</span>
+                    <select
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'company' | 'role')}
+                      className="text-xs border border-gray-200 rounded-lg px-2 py-1"
+                    >
+                      <option value="newest">Newest first</option>
+                      <option value="oldest">Oldest first</option>
+                      <option value="company">Company A–Z</option>
+                      <option value="role">Role A–Z</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('all')
+                      setPlatformFilter('all')
+                      setSortBy('newest')
+                    }}
+                    className="text-xs text-gray-500 hover:text-gray-900"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowFilterMenu(false)}
+                    className="text-xs rounded-lg border border-gray-200 px-3 py-1.5 hover:bg-gray-50"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+          
+          <button
+            type="button"
+            onClick={() => setShowGhostedPanel((prev) => !prev)}
+            className="fixed top-1/2 z-30 -translate-y-1/2 rounded-l-xl border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-gray-700 shadow-lg transition-transform duration-200 hover:bg-gray-50"
+            aria-label={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
+            title={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
+            style={{
+              right: showGhostedPanel ? '253.1px' : '4px',
+              writingMode: 'vertical-lr',
+              textOrientation: 'mixed',
+            }}
+          >
+            {showGhostedPanel ? 'Close Ghosted' : 'Show Ghosted'}
+          </button>
+          <button
+            onClick={async () => {
+              const latestApplications = await refresh()
+              onOpenAnalytics?.(latestApplications.length > 0 ? latestApplications : applications)
+            }}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Analytics
+          </button>
+          <button
+            onClick={() => onOpenResumes?.()}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Resumes
+          </button>
+          <button
+            onClick={() => onOpenAIBuilder?.()}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            AI Builder
+          </button>
           <button
             onClick={() => {
               setAddPrefill(undefined)
               setSubmitError(null)
               setShowForm(true)
             }}
-            className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+            className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
           >
-            <Plus size={14} />
-            <span className="hidden sm:inline">Add application</span>
+            + Add application
           </button>
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setShowProfileMenu((current) => !current)}
-              className="flex items-center gap-2 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
-            >
-              <UserRound size={15} />
-              <span className="hidden max-w-36 truncate md:inline">{userEmail}</span>
-              <ChevronDown size={13} />
-            </button>
-            {showProfileMenu && (
-              <div className="absolute right-0 top-11 z-30 w-52 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
-                <p className="truncate px-2 py-1.5 text-xs text-slate-500">{userEmail}</p>
-                <button
-                  type="button"
-                  onClick={() => onLogout()}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs text-red-600 hover:bg-red-50"
-                >
-                  <LogOut size={14} />
-                  Sign out
-                </button>
-              </div>
-            )}
-          </div>
+          {/* Show the current user's email for quick context. */}
+          <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
+          <button
+            onClick={() => onLogout()}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-gray-600"
+          >
+            Sign out
+          </button>
         </div>
-      </header>
+      </div>
 
       {showGhostedPanel && (
         <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={() => setShowGhostedPanel(false)}>
           <aside
-            className="h-full w-[min(330px,100vw)] border-l border-gray-200 bg-white shadow-2xl p-5"
+            className="h-full w-[min(330px,calc(100vw550rem))] max-w-full border-l border-gray-200 bg-white shadow-2xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="h-[calc(100vh-3rem)] overflow-y-auto pr-1">
@@ -725,117 +799,40 @@ export function KanbanBoard({
         </div>
       )}
 
-      <div className="relative flex min-h-0 flex-1">
-        <nav className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-slate-200 bg-white py-3 sm:w-48 sm:items-stretch sm:px-2">
-          <NavButton icon={<LayoutDashboard size={16} />} label="Board" active />
-          <NavButton
-            icon={<CalendarDays size={16} />}
-            label="Calendar"
-            active={showCalendar}
-            onClick={() => setShowCalendar((current) => !current)}
+      {/* Status banner */}
+      {loading && (
+        <div className="px-5 py-2 text-xs text-gray-500">Loading applications…</div>
+      )}
+      {error && (
+        <div className="px-5 py-2 text-xs text-red-600">{error}</div>
+      )}
+      {/* Surfaces post-create partial failures (the form has already closed). */}
+      {submitError && !showForm && !editingApp && (
+        <div className="px-5 py-2 text-xs text-red-600">{submitError}</div>
+      )}
+      {/* Background JD analysis indicator (non-blocking). */}
+      {analyzingAppIds.length > 0 && (
+        <div className="px-5 py-2 text-xs text-blue-600 flex items-center gap-2">
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
+          Analyzing job description in the background — it'll appear under Job Context when ready.
+        </div>
+      )}
+      {/* Body: leftmost calendar sidebar + board */}
+      <div className="flex-1 min-h-0 flex">
+        {/* Calendar sidebar — quick reference without leaving the board. */}
+        <aside className="w-80 shrink-0 border-r border-gray-100 overflow-y-auto p-3">
+          <CalendarPanel
+            accessToken={accessToken}
+            applications={applications}
+            events={calendarEvents}
+            loading={calendarLoading}
+            error={calendarError}
+            onRemoveEvent={removeCalendarEvent}
+            onRefreshEvents={refreshCalendarEvents}
           />
-          <NavButton
-            icon={<ListTodo size={16} />}
-            label="Today"
-            active={showToday}
-            onClick={() => setShowToday((current) => !current)}
-          />
-          <NavButton
-            icon={<BarChart3 size={16} />}
-            label="Analytics"
-            onClick={async () => {
-              const latestApplications = await refresh()
-              onOpenAnalytics?.(latestApplications.length > 0 ? latestApplications : applications)
-            }}
-          />
-          <NavButton icon={<ClipboardList size={16} />} label="Resumes" onClick={onOpenResumes} />
-          <NavButton icon={<Bot size={16} />} label="AI Builder" onClick={onOpenAIBuilder} />
-          <div className="my-2 border-t border-slate-100" />
-          <NavButton
-            icon={<EyeOff size={16} />}
-            label="Ghosted"
-            onClick={() => setShowGhostedPanel(true)}
-          />
-        </nav>
-
-        {showCalendar && (
-          <aside className="absolute inset-y-0 left-14 z-20 w-[min(18rem,calc(100vw-3.5rem))] shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 p-3 shadow-xl sm:left-48 lg:static lg:z-auto lg:shadow-none">
-            <CalendarPanel
-              accessToken={accessToken}
-              applications={applications}
-              events={calendarEvents}
-              loading={calendarLoading}
-              error={calendarError}
-              onRemoveEvent={removeCalendarEvent}
-              onRefreshEvents={refreshCalendarEvents}
-            />
-          </aside>
-        )}
-
-        <main className="flex min-w-0 flex-1 flex-col">
-          <div className="border-b border-slate-200 bg-white px-4 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-base font-semibold text-slate-900">Application board</h1>
-                <p className="text-xs text-slate-500">
-                  {applications.length} application{applications.length === 1 ? '' : 's'} across your pipeline
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setShowFilterMenu((current) => !current)}
-                    className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
-                      statusFilter !== 'all' || platformFilter !== 'all'
-                        ? 'border-blue-200 bg-blue-50 text-blue-700'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Filter size={14} />
-                    Filter & sort
-                  </button>
-                  {showFilterMenu && (
-                    <FilterMenu
-                      status={statusFilter}
-                      platform={platformFilter}
-                      sort={sortBy}
-                      onStatusChange={setStatusFilter}
-                      onPlatformChange={setPlatformFilter}
-                      onSortChange={setSortBy}
-                      onClose={() => setShowFilterMenu(false)}
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {(loading || error || submitError || analyzingAppIds.length > 0) && (
-            <div className="space-y-1 px-4 pt-3">
-              {loading && <p className="text-xs text-slate-500">Loading applications…</p>}
-              {error && <p className="text-xs text-red-600">{error}</p>}
-              {submitError && !showForm && !editingApp && <p className="text-xs text-red-600">{submitError}</p>}
-              {analyzingAppIds.length > 0 && (
-                <p className="flex items-center gap-2 text-xs text-blue-600">
-                  <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
-                  Analyzing job description…
-                </p>
-              )}
-            </div>
-          )}
-
-          {showToday && (
-            <div className="px-4 pt-4">
-              <TodayPanel
-                applications={applications}
-                events={calendarEvents}
-                onOpenApplication={setSelectedApp}
-              />
-            </div>
-          )}
-
-          <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4">
+        </aside>
+        {/* Board */}
+        <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4">
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -878,8 +875,7 @@ export function KanbanBoard({
               ) : null}
             </DragOverlay>
           </DndContext>
-          </div>
-        </main>
+        </div>
       </div>
     </div>
   )
@@ -1062,119 +1058,6 @@ function OaMovePrompt({
       </form>
     </div>
   )
-}
-
-function NavButton({
-  icon,
-  label,
-  active = false,
-  onClick,
-}: {
-  icon: ReactNode
-  label: string
-  active?: boolean
-  onClick?: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium transition sm:justify-start ${
-        active
-          ? 'bg-emerald-50 text-emerald-700'
-          : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-      }`}
-    >
-      {icon}
-      <span className="hidden sm:inline">{label}</span>
-    </button>
-  )
-}
-
-function FilterMenu({
-  status,
-  platform,
-  sort,
-  onStatusChange,
-  onPlatformChange,
-  onSortChange,
-  onClose,
-}: {
-  status: 'all' | ApplicationStatus
-  platform: 'all' | Platform
-  sort: 'newest' | 'oldest' | 'company' | 'role'
-  onStatusChange: (value: 'all' | ApplicationStatus) => void
-  onPlatformChange: (value: 'all' | Platform) => void
-  onSortChange: (value: 'newest' | 'oldest' | 'company' | 'role') => void
-  onClose: () => void
-}) {
-  return (
-    <div className="absolute right-0 top-11 z-30 w-72 rounded-xl border border-slate-200 bg-white p-3 shadow-xl">
-      <div className="space-y-3">
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">Status</span>
-          <select
-            value={status}
-            onChange={(event) => onStatusChange(event.target.value as 'all' | ApplicationStatus)}
-            className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"
-          >
-            <option value="all">All statuses</option>
-            {BOARD_STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">Platform</span>
-          <select
-            value={platform}
-            onChange={(event) => onPlatformChange(event.target.value as 'all' | Platform)}
-            className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"
-          >
-            <option value="all">All platforms</option>
-            {PLATFORMS.map((value) => <option key={value}>{value}</option>)}
-          </select>
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs font-medium text-slate-500">Sort</span>
-          <select
-            value={sort}
-            onChange={(event) => onSortChange(event.target.value as typeof sort)}
-            className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="company">Company A–Z</option>
-            <option value="role">Role A–Z</option>
-          </select>
-        </label>
-      </div>
-      <div className="mt-3 flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => {
-            onStatusChange('all')
-            onPlatformChange('all')
-            onSortChange('newest')
-          }}
-          className="text-xs text-slate-500 hover:text-slate-900"
-        >
-          Reset
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
-        >
-          Done
-        </button>
-      </div>
-    </div>
-  )
-}
-
-function statusLabel(status: ApplicationStatus) {
-  if (status === 'oa') return 'OA'
-  return status.charAt(0).toUpperCase() + status.slice(1)
 }
 
 function isPlatform(value: string | null | undefined): value is Platform {
