@@ -167,12 +167,6 @@ export function KanbanBoard({
     return () => document.removeEventListener('pointerdown', closeFilterMenuOnOutsideClick)
   }, [showFilterMenu])
 
-  useEffect(() => {
-    if (!showGhostedPanel) {
-      setShowGhostedFilterMenu(false)
-    }
-  }, [showGhostedPanel])
-
   const [detailsTab, setDetailsTab] = useState<'overview' | 'jobContext'>('overview')
   // Applications whose JD is being analyzed in the background (post-create). When
   // one finishes we bump `jobContextReloadKey` so an open Job Context tab refetches.
