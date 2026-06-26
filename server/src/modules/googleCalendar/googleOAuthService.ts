@@ -216,6 +216,105 @@ export async function patchAllDayEvent(
   }
 }
 
+// Insert a timed event (used for interviews). `startIso`/`endIso` are full
+// RFC3339 timestamps with a UTC `Z` offset, so Google stores the exact instant
+// and shows it in the viewer's timezone — no separate timeZone field needed.
+export async function insertTimedEvent(
+  accessToken: string,
+  calendarId: string,
+  summary: string,
+  startIso: string,
+  endIso: string,
+  description?: string
+): Promise<string> {
+  const res = await fetch(
+    `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        summary,
+        description,
+        start: { dateTime: startIso },
+        end: { dateTime: endIso },
+      }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Insert timed event failed: ${res.status} ${await res.text()}`);
+  }
+  const data = (await res.json()) as { id: string };
+  return data.id;
+}
+
+export async function patchTimedEvent(
+  accessToken: string,
+  calendarId: string,
+  eventId: string,
+  summary: string,
+  startIso: string,
+  endIso: string
+): Promise<void> {
+  const res = await fetch(
+    `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        summary,
+        start: { dateTime: startIso },
+        end: { dateTime: endIso },
+      }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Patch timed event failed: ${res.status} ${await res.text()}`);
+  }
+}
+
+export type BusyInterval = { start: string; end: string };
+
+// Query free/busy across the given calendars for a window. With the
+// `calendar.freebusy` scope this returns ONLY busy blocks (start/end) — never
+// event titles or details — so we learn when the user is busy without seeing
+// what they're doing. Calendars Google can't read are skipped silently.
+export async function queryFreeBusy(
+  accessToken: string,
+  calendarIds: string[],
+  timeMin: string,
+  timeMax: string
+): Promise<BusyInterval[]> {
+  const res = await fetch(`${CALENDAR_API}/freeBusy`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      timeMin,
+      timeMax,
+      items: calendarIds.map((id) => ({ id })),
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`FreeBusy query failed: ${res.status} ${await res.text()}`);
+  }
+  const data = (await res.json()) as {
+    calendars?: Record<string, { busy?: BusyInterval[] }>;
+  };
+  const busy: BusyInterval[] = [];
+  for (const cal of Object.values(data.calendars ?? {})) {
+    for (const b of cal.busy ?? []) busy.push({ start: b.start, end: b.end });
+  }
+  return busy;
+}
+
 export async function deleteEvent(
   accessToken: string,
   calendarId: string,

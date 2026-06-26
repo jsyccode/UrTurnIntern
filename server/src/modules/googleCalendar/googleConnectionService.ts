@@ -85,7 +85,8 @@ export async function deleteEventLinks(userId: string): Promise<void> {
 }
 
 // Fresh access token + app calendar id for a connected user, or null if the
-// user hasn't connected Google. Used by FreeBusy/push (Phase 2 next steps).
+// user hasn't connected Google. Used by deadline/interview push and FreeBusy
+// conflict checks.
 export async function getAccessContext(
   userId: string
 ): Promise<{ accessToken: string; calendarId: string } | null> {

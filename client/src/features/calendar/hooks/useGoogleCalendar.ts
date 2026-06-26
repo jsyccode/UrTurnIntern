@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/api'
 import { useToast } from '@/components/toastContext'
 
@@ -19,6 +19,11 @@ export function useGoogleCalendar(accessToken: string | null) {
   const [status, setStatus] = useState<GoogleStatus | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Guards against overlapping syncs (rapid status changes fire several). If a
+  // sync is requested while one runs, we remember to run once more afterwards so
+  // the final state is always reconciled.
+  const syncing = useRef(false)
+  const syncQueued = useRef(false)
 
   const refresh = useCallback(async () => {
     if (!accessToken) return
@@ -65,19 +70,32 @@ export function useGoogleCalendar(accessToken: string | null) {
   // prompt) and tell the user instead of failing silently.
   const sync = useCallback(async () => {
     if (!accessToken) return
+    // Don't let syncs overlap; if one is already running, queue a single re-run.
+    if (syncing.current) {
+      syncQueued.current = true
+      return
+    }
+    syncing.current = true
     try {
-      const result = await api<SyncResponse>('/api/google-calendar/sync', {
-        method: 'POST',
-        accessToken,
-      })
-      if (result?.expired) {
-        await refresh()
-        showToast('Your Google connection expired — please reconnect.', 'error')
-      }
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Google sync failed'
-      setError(message)
-      showToast(message, 'error')
+      do {
+        syncQueued.current = false
+        try {
+          const result = await api<SyncResponse>('/api/google-calendar/sync', {
+            method: 'POST',
+            accessToken,
+          })
+          if (result?.expired) {
+            await refresh()
+            showToast('Your Google connection expired — please reconnect.', 'error')
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Google sync failed'
+          setError(message)
+          showToast(message, 'error')
+        }
+      } while (syncQueued.current)
+    } finally {
+      syncing.current = false
     }
   }, [accessToken, refresh, showToast])
 

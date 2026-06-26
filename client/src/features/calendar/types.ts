@@ -36,4 +36,7 @@ export interface CreateCalendarEventInput {
   endsAt?: string | null
   allDay?: boolean
   status?: CalendarEventStatus
+  // Set by the server's connect-time conflict sweep; the client only ever
+  // clears it (to dismiss a review).
+  needsReview?: boolean
 }

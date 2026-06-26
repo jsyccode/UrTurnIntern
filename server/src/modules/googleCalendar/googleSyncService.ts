@@ -4,12 +4,17 @@ import { GoogleTokenError } from "./googleOAuthService.js";
 import {
   deleteEvent,
   insertAllDayEvent,
+  insertTimedEvent,
   patchAllDayEvent,
+  patchTimedEvent,
 } from "./googleOAuthService.js";
+import { resolveEnd } from "./conflictUtils.js";
 
-// Reconciles the user's application deadlines with all-day events in their
-// InternshipTracker Google calendar. (Phase 2, all-day only for now — timed
-// interviews + FreeBusy come later.)
+// Reconciles the user's InternshipTracker events with their dedicated Google
+// calendar: application deadlines push as all-day events, and confirmed
+// interviews push as timed events. Pure planners (planDeadlineSync /
+// planInterviewSync) decide the inserts/patches/deletes; the effectful
+// syncGoogleCalendar runs them against Google + the DB.
 
 export type AppRow = {
   id: string;
@@ -69,6 +74,42 @@ export function planDeadlineSync(apps: AppRow[], links: LinkRow[]): SyncPlan {
   return { inserts, patches, deletes };
 }
 
+// A timed interview event from `calendar_events`. Unlike deadlines (which use
+// the links table), interviews store their Google id on the row itself.
+export type InterviewRow = {
+  id: string;
+  title: string;
+  description: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  status: "proposed" | "confirmed";
+  google_event_id: string | null;
+};
+
+export type InterviewSyncPlan = {
+  inserts: InterviewRow[]; // confirmed, not yet pushed
+  patches: InterviewRow[]; // confirmed and pushed -> keep Google in step
+  deletes: InterviewRow[]; // pushed but no longer confirmed -> remove from Google
+};
+
+// Pure decision step for interviews. Only CONFIRMED interviews belong in Google;
+// a "proposed" interview (the user chose "keep in app only" on a conflict) is
+// removed from Google if it was previously pushed. Patches are unconditional for
+// confirmed+pushed rows — interviews are few, so re-patching is cheaper than
+// tracking a separate "last synced" marker.
+export function planInterviewSync(events: InterviewRow[]): InterviewSyncPlan {
+  const inserts: InterviewRow[] = [];
+  const patches: InterviewRow[] = [];
+  const deletes: InterviewRow[] = [];
+  for (const ev of events) {
+    const confirmed = ev.status === "confirmed";
+    if (confirmed && !ev.google_event_id) inserts.push(ev);
+    else if (confirmed && ev.google_event_id) patches.push(ev);
+    else if (!confirmed && ev.google_event_id) deletes.push(ev);
+  }
+  return { inserts, patches, deletes };
+}
+
 export type SyncResult = {
   pushed: number;
   updated: number;
@@ -79,7 +120,7 @@ export type SyncResult = {
   expired: boolean;
 };
 
-export async function syncDeadlines(userId: string): Promise<SyncResult> {
+export async function syncGoogleCalendar(userId: string): Promise<SyncResult> {
   // Resolve a live access token. A dead refresh token surfaces here as a
   // GoogleTokenError — report it as `expired` so the UI can prompt a reconnect.
   let ctx: Awaited<ReturnType<typeof getAccessContext>>;
@@ -152,11 +193,84 @@ export async function syncDeadlines(userId: string): Promise<SyncResult> {
     if (error) throw new Error(error.message);
   }
 
+  // --- Interviews (confirmed timed events from calendar_events) ---
+  const { data: evData, error: evErr } = await supabaseAdmin
+    .from("calendar_events")
+    .select("id, title, description, starts_at, ends_at, status, google_event_id")
+    .eq("user_id", userId)
+    .eq("event_type", "interview");
+  if (evErr) throw new Error(evErr.message);
+  const interviews = (evData ?? []) as InterviewRow[];
+
+  const iPlan = planInterviewSync(interviews);
+
+  // Push newly-confirmed interviews and record their Google id on the row.
+  for (const ev of iPlan.inserts) {
+    const eventId = await insertTimedEvent(
+      accessToken,
+      calendarId,
+      ev.title,
+      ev.starts_at,
+      resolveEnd(ev.starts_at, ev.ends_at),
+      ev.description ?? undefined
+    );
+    const { error } = await supabaseAdmin
+      .from("calendar_events")
+      .update({ google_event_id: eventId })
+      .eq("id", ev.id)
+      .eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  }
+
+  // Keep already-pushed interviews in step (time/title may have changed).
+  for (const ev of iPlan.patches) {
+    await patchTimedEvent(
+      accessToken,
+      calendarId,
+      ev.google_event_id as string,
+      ev.title,
+      ev.starts_at,
+      resolveEnd(ev.starts_at, ev.ends_at)
+    );
+  }
+
+  // Remove from Google interviews that are no longer confirmed; clear the id so
+  // a later re-confirm re-pushes cleanly.
+  for (const ev of iPlan.deletes) {
+    await deleteEvent(accessToken, calendarId, ev.google_event_id as string).catch(
+      () => undefined
+    );
+    const { error } = await supabaseAdmin
+      .from("calendar_events")
+      .update({ google_event_id: null })
+      .eq("id", ev.id)
+      .eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  }
+
   return {
-    pushed: plan.inserts.length,
-    updated: plan.patches.length,
-    removed: plan.deletes.length,
+    pushed: plan.inserts.length + iPlan.inserts.length,
+    updated: plan.patches.length + iPlan.patches.length,
+    removed: plan.deletes.length + iPlan.deletes.length,
     skipped: false,
     expired: false,
   };
+}
+
+// Best-effort removal of a single pushed event from the user's Google calendar.
+// Used when a calendar_events row is deleted directly (e.g. moving a card out of
+// Interview), since the row — and its google_event_id — vanish with it, so the
+// reconcile sweep can never see it. Failures are swallowed: a leftover Google
+// event must not block the in-app delete.
+export async function deleteGoogleEvent(
+  userId: string,
+  googleEventId: string
+): Promise<void> {
+  try {
+    const ctx = await getAccessContext(userId);
+    if (!ctx) return;
+    await deleteEvent(ctx.accessToken, ctx.calendarId, googleEventId);
+  } catch {
+    // ignore — token expired/revoked, or the event is already gone
+  }
 }
