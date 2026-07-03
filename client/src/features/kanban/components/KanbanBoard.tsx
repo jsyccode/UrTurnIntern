@@ -528,6 +528,8 @@ export function KanbanBoard({
       }
       setSubmitError(err instanceof Error ? err.message : 'Failed to move application')
     }
+
+    setShowOverdueMoveModal(false)
   }
 
   async function moveOverdueToGhosted(appsToMove: Application[]) {
