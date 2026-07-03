@@ -21,7 +21,18 @@ import { uploadDocuments } from '@/features/applications/hooks/useDocuments'
 import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
 import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
+import { checkInterviewConflicts, type Conflict, type ConflictCheck } from '@/features/calendar/conflicts'
+import type { CalendarEventStatus } from '@/features/calendar/types'
 import { getAutomaticDeadline } from '@/features/applications/deadlineUtils'
+import { useToast } from '@/components/toastContext'
+
+// Toast text after an interview's conflict check, so the user can tell whether
+// FreeBusy actually consulted their Google calendar (not just in-app events).
+function freeBusyNotice(googleChecked: boolean): { message: string; type: 'success' | 'info' } {
+  return googleChecked
+    ? { message: 'No conflicts — checked your Google calendar ✓', type: 'success' }
+    : { message: 'No conflicts — Google not connected, checked in-app events only', type: 'info' }
+}
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -69,6 +80,7 @@ export function KanbanBoard({
     update: updateCalendarEvent,
     remove: removeCalendarEvent,
   } = useCalendarEvents(accessToken)
+  const { showToast } = useToast()
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -98,6 +110,17 @@ export function KanbanBoard({
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
   const [pendingInterviewApp, setPendingInterviewApp] = useState<Application | null>(null)
   const [pendingOaApp, setPendingOaApp] = useState<Application | null>(null)
+  // Conflict warning for interviews scheduled via the Add/Edit form (the drag
+  // flow has its own in-modal warning). Holds the clashes + a resolver the dialog
+  // calls with the user's choice ('confirmed' = schedule + push, 'proposed' = in-app only).
+  const [interviewConflictPrompt, setInterviewConflictPrompt] = useState<{
+    conflicts: Conflict[]
+    googleChecked: boolean
+    resolve: (decision: 'confirmed' | 'proposed' | 'back') => void
+  } | null>(null)
+  // Whether scheduling will actually consult Google (reported up by CalendarPanel).
+  // Drives the live "your Google calendar is/isn't included" hint on schedule pop-ups.
+  const [googleWillCheck, setGoogleWillCheck] = useState(false)
   const ghostedResizeStartXRef = useRef(0)
   const ghostedResizeStartWidthRef = useRef(ghostedPanelWidth)
   const suppressGhostedBackdropClickRef = useRef(false)
@@ -212,6 +235,20 @@ export function KanbanBoard({
     try {
       setSubmitError(null)
       const { documents, jobDescription, interviewSchedule, ...appFields } = data
+
+      // Check interview conflicts BEFORE creating anything, so "Change date &
+      // time" can return the user to the form with nothing half-created.
+      let interviewStatus: 'confirmed' | 'proposed' = 'confirmed'
+      if (appFields.status === 'interview' && interviewSchedule) {
+        const decision = await resolveInterviewStatus(
+          interviewSchedule.startsAt,
+          interviewSchedule.endsAt ?? null,
+          null
+        )
+        if (decision === 'back') return // leave the form open to edit the time
+        interviewStatus = decision
+      }
+
       const newApp = await create({
         ...appFields,
         notes: appFields.notes,
@@ -226,9 +263,9 @@ export function KanbanBoard({
             eventType: 'interview',
             applicationId: newApp.id,
             startsAt: interviewSchedule.startsAt,
-            endsAt: null,
+            endsAt: interviewSchedule.endsAt ?? null,
             allDay: false,
-            status: 'confirmed',
+            status: interviewStatus,
           })
         } catch (err) {
           setSubmitError(
@@ -304,30 +341,39 @@ export function KanbanBoard({
           : {}
         ),
       }
-      await update(editingApp.id, normalizedApplicationData)
-
+      // Calendar writes happen BEFORE the application update so the deadline
+      // change's refetch can't clobber a freshly-written interview event.
       if (normalizedApplicationData.status === 'interview' && interviewSchedule) {
-        const existingEvent = interviewEventsByApplication.get(editingApp.id)
+        const existingEvents = interviewEventsFor(editingApp.id)
+        const decision = await resolveInterviewStatus(
+          interviewSchedule.startsAt,
+          interviewSchedule.endsAt ?? null,
+          existingEvents[0]?.id ?? null
+        )
+        if (decision === 'back') return // leave the edit form open to change the time
         const eventInput = {
           title: `Interview: ${normalizedApplicationData.company} — ${normalizedApplicationData.role}`,
           description: interviewSchedule.description ?? null,
           eventType: 'interview' as const,
           applicationId: editingApp.id,
           startsAt: interviewSchedule.startsAt,
-          endsAt: null,
+          endsAt: interviewSchedule.endsAt ?? null,
           allDay: false,
-          status: 'confirmed' as const,
+          status: decision,
         }
-        if (existingEvent) {
-          await updateCalendarEvent(existingEvent.id, eventInput)
+        if (existingEvents.length > 0) {
+          await updateCalendarEvent(existingEvents[0].id, eventInput)
+          for (const dup of existingEvents.slice(1)) await removeCalendarEvent(dup.id)
         } else {
           await createCalendarEvent(eventInput)
         }
+      } else if (
+        editingApp.status === 'interview' &&
+        normalizedApplicationData.status !== 'interview'
+      ) {
+        await removeInterviewEvents(editingApp.id)
       }
-      if (editingApp.status === 'interview' && normalizedApplicationData.status !== 'interview') {
-        const existingEvent = interviewEventsByApplication.get(editingApp.id)
-        if (existingEvent) await removeCalendarEvent(existingEvent.id)
-      }
+      await update(editingApp.id, normalizedApplicationData)
       setEditingApp(null)
     } catch (err) {
       try {
@@ -368,6 +414,54 @@ export function KanbanBoard({
     setDragOverStatus(isStatus(nextStatus) ? nextStatus : null)
   }
 
+  // All interview events for an application (normally one). Returned as an array
+  // so callers can also clean up accidental duplicates, not just the first match.
+  function interviewEventsFor(appId: string) {
+    return calendarEvents.filter(
+      (e) => e.eventType === 'interview' && e.applicationId === appId
+    )
+  }
+
+  // Remove every interview event for an application (clears any stray duplicates).
+  async function removeInterviewEvents(appId: string) {
+    for (const event of interviewEventsFor(appId)) {
+      await removeCalendarEvent(event.id)
+    }
+  }
+
+  // Check a form-scheduled interview time for conflicts and decide its status.
+  // Returns 'confirmed' (no clash, or the user chose to schedule anyway) or
+  // 'proposed' (user chose to keep it in-app only). The check is advisory, so if
+  // it fails we proceed as 'confirmed' rather than block scheduling.
+  async function resolveInterviewStatus(
+    startsAt: string,
+    endsAt: string | null,
+    excludeEventId: string | null
+  ): Promise<'confirmed' | 'proposed' | 'back'> {
+    let result: ConflictCheck
+    try {
+      result = await checkInterviewConflicts(accessToken, { startsAt, endsAt, excludeEventId })
+    } catch {
+      showToast("Couldn't check for conflicts — scheduling anyway.", 'info')
+      return 'confirmed'
+    }
+    if (result.conflicts.length === 0) {
+      const notice = freeBusyNotice(result.googleChecked)
+      showToast(notice.message, notice.type)
+      return 'confirmed'
+    }
+    return new Promise<'confirmed' | 'proposed' | 'back'>((resolve) => {
+      setInterviewConflictPrompt({
+        conflicts: result.conflicts,
+        googleChecked: result.googleChecked,
+        resolve: (decision) => {
+          setInterviewConflictPrompt(null)
+          resolve(decision)
+        },
+      })
+    })
+  }
+
   async function handleDragEnd(event: DragEndEvent) {
     const appId = String(event.active.id)
     const nextStatus = event.over?.id
@@ -392,15 +486,15 @@ export function KanbanBoard({
       setSubmitError(null)
       setSelectedApp(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: nextStatus }))
+      // Remove interview events BEFORE the status/deadline update. The deadline
+      // change triggers a calendar refetch, so doing this first avoids a race
+      // where the refetch resurrects the just-removed event.
+      if (app.status === 'interview') await removeInterviewEvents(app.id)
       const automaticDeadline = getAutomaticDeadline(nextStatus)
       await update(app.id, {
         status: nextStatus,
         deadline: automaticDeadline,
       })
-      if (app.status === 'interview') {
-        const existingEvent = interviewEventsByApplication.get(app.id)
-        if (existingEvent) await removeCalendarEvent(existingEvent.id)
-      }
       clearStatusOverride(app.id)
     } catch (err) {
       clearStatusOverride(app.id)
@@ -418,11 +512,8 @@ export function KanbanBoard({
       setSubmitError(null)
       setSelectedApp(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: 'ghosted' }))
+      if (app.status === 'interview') await removeInterviewEvents(app.id)
       await update(app.id, { status: 'ghosted', deadline: undefined })
-      if (app.status === 'interview') {
-        const existingEvent = interviewEventsByApplication.get(app.id)
-        if (existingEvent) await removeCalendarEvent(existingEvent.id)
-      }
       clearStatusOverride(app.id)
     } catch (err) {
       clearStatusOverride(app.id)
@@ -435,33 +526,47 @@ export function KanbanBoard({
     }
   }
 
-  async function confirmInterviewMove(startsAt: string) {
+  async function confirmInterviewMove(
+    startsAt: string,
+    endsAt: string | null,
+    status: CalendarEventStatus
+  ) {
     if (!pendingInterviewApp) return
 
     const app = pendingInterviewApp
-    const existingEvent = interviewEventsByApplication.get(app.id)
+    const existingEvents = interviewEventsFor(app.id)
 
     try {
       setSubmitError(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: 'interview' }))
-      await update(app.id, { status: 'interview', deadline: undefined })
 
       const eventInput = {
         title: `Interview: ${app.company} — ${app.role}`,
-        description: existingEvent?.description ?? null,
+        description: existingEvents[0]?.description ?? null,
         eventType: 'interview' as const,
         applicationId: app.id,
         startsAt,
-        endsAt: null,
+        endsAt,
         allDay: false,
-        status: 'confirmed' as const,
+        // 'confirmed' pushes to Google on the next sync; 'proposed' (user chose
+        // "keep in app only" on a conflict) stays in-app and is not pushed.
+        status,
       }
 
-      if (existingEvent) {
-        await updateCalendarEvent(existingEvent.id, eventInput)
+      // Write the event BEFORE clearing the deadline. Clearing it triggers a
+      // calendar refetch; doing the write first means the refetch sees the event
+      // instead of dropping it and letting the next move create a duplicate.
+      // Reuse one existing event and remove any accidental strays.
+      if (existingEvents.length > 0) {
+        await updateCalendarEvent(existingEvents[0].id, eventInput)
+        for (const dup of existingEvents.slice(1)) {
+          await removeCalendarEvent(dup.id)
+        }
       } else {
         await createCalendarEvent(eventInput)
       }
+
+      await update(app.id, { status: 'interview', deadline: undefined })
 
       clearStatusOverride(app.id)
       setPendingInterviewApp(null)
@@ -483,11 +588,10 @@ export function KanbanBoard({
     try {
       setSubmitError(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: 'oa' }))
+      // Remove interview events BEFORE setting the OA deadline (which triggers a
+      // calendar refetch), so the refetch can't re-add the deleted event.
+      if (app.status === 'interview') await removeInterviewEvents(app.id)
       await update(app.id, { status: 'oa', deadline })
-      if (app.status === 'interview') {
-        const existingEvent = interviewEventsByApplication.get(app.id)
-        if (existingEvent) await removeCalendarEvent(existingEvent.id)
-      }
       clearStatusOverride(app.id)
       setPendingOaApp(null)
     } catch (err) {
@@ -742,6 +846,7 @@ export function KanbanBoard({
               prefill={addPrefill}
               enableJobAndDocuments
               enableInterviewScheduling
+              googleWillCheck={googleWillCheck}
               onSubmit={handleAdd}
               onCancel={() => {
                 setShowForm(false)
@@ -765,6 +870,7 @@ export function KanbanBoard({
               submitLabel="Update application"
               prefill={editingApp}
               enableInterviewScheduling
+              googleWillCheck={googleWillCheck}
               interviewEvent={interviewEventsByApplication.get(editingApp.id)}
               allowPastGhostedDeadline={editingApp.status === 'ghosted'}
               onSubmit={handleUpdate}
@@ -783,8 +889,17 @@ export function KanbanBoard({
       {pendingInterviewApp && (
         <InterviewMovePrompt
           application={pendingInterviewApp}
+          googleWillCheck={googleWillCheck}
           onCancel={() => setPendingInterviewApp(null)}
           onConfirm={confirmInterviewMove}
+          onCheckConflicts={(startsAt, endsAt) =>
+            checkInterviewConflicts(accessToken, {
+              startsAt,
+              endsAt,
+              excludeEventId:
+                interviewEventsByApplication.get(pendingInterviewApp.id)?.id ?? null,
+            })
+          }
         />
       )}
 
@@ -793,6 +908,14 @@ export function KanbanBoard({
           application={pendingOaApp}
           onCancel={() => setPendingOaApp(null)}
           onConfirm={confirmOaMove}
+        />
+      )}
+
+      {interviewConflictPrompt && (
+        <InterviewConflictDialog
+          conflicts={interviewConflictPrompt.conflicts}
+          googleChecked={interviewConflictPrompt.googleChecked}
+          onResolve={interviewConflictPrompt.resolve}
         />
       )}
 
@@ -941,6 +1064,10 @@ export function KanbanBoard({
             error={calendarError}
             onRemoveEvent={removeCalendarEvent}
             onRefreshEvents={refreshCalendarEvents}
+            onResolveReview={async (id) => {
+              await updateCalendarEvent(id, { needsReview: false })
+            }}
+            onGoogleConnectedChange={setGoogleWillCheck}
           />
         </aside>
         {/* Board */}
@@ -1100,19 +1227,55 @@ function FilterSortMenu({
   )
 }
 
+// Format a conflicting busy block for display, e.g. "3 Jul, 2:00 pm – 3:00 pm".
+function formatConflictRange(startIso: string, endIso: string): string {
+  const start = new Date(startIso)
+  const timeOpts = { hour: 'numeric', minute: '2-digit' } as const
+  const day = start.toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })
+  const from = start.toLocaleTimeString('en-SG', timeOpts)
+  const to = new Date(endIso).toLocaleTimeString('en-SG', timeOpts)
+  return `${day}, ${from} – ${to}`
+}
+
 function InterviewMovePrompt({
   application,
+  googleWillCheck,
   onCancel,
   onConfirm,
+  onCheckConflicts,
 }: {
   application: Application
+  googleWillCheck: boolean
   onCancel: () => void
-  onConfirm: (startsAt: string) => Promise<void>
+  onConfirm: (startsAt: string, endsAt: string | null, status: CalendarEventStatus) => Promise<void>
+  onCheckConflicts: (startsAt: string, endsAt: string | null) => Promise<ConflictCheck>
 }) {
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [saving, setSaving] = useState(false)
+  const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 'form' = pick a time; 'conflicts' = clashes found, choose how to proceed.
+  const [phase, setPhase] = useState<'form' | 'conflicts'>('form')
+  const [conflicts, setConflicts] = useState<Conflict[]>([])
+  const [googleChecked, setGoogleChecked] = useState(false)
+  const [pendingStartsAt, setPendingStartsAt] = useState('')
+  const [pendingEndsAt, setPendingEndsAt] = useState<string | null>(null)
+  const { showToast } = useToast()
+
+  // Write the event, then close (parent unmounts this on success). Errors keep
+  // the modal open so they stay visible.
+  async function commit(startsAt: string, endsAt: string | null, status: CalendarEventStatus) {
+    setSaving(true)
+    setError(null)
+    try {
+      await onConfirm(startsAt, endsAt, status)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to schedule interview')
+      setSaving(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -1124,31 +1287,54 @@ function InterviewMovePrompt({
       setError('Interview date cannot be in the past.')
       return
     }
+    if (endTime && endTime <= time) {
+      setError('End time must be after the start time.')
+      return
+    }
 
-    setSaving(true)
+    const startsAt = new Date(`${date}T${time}`).toISOString()
+    // Optional: if left blank the server defaults to a 1-hour event.
+    const endsAt = endTime ? new Date(`${date}T${endTime}`).toISOString() : null
     setError(null)
+    setChecking(true)
     try {
-      await onConfirm(new Date(`${date}T${time}`).toISOString())
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to schedule interview')
+      const result = await onCheckConflicts(startsAt, endsAt)
+      if (result.conflicts.length > 0) {
+        setConflicts(result.conflicts)
+        setGoogleChecked(result.googleChecked)
+        setPendingStartsAt(startsAt)
+        setPendingEndsAt(endsAt)
+        setPhase('conflicts')
+        return
+      }
+      const notice = freeBusyNotice(result.googleChecked)
+      showToast(notice.message, notice.type)
+      await commit(startsAt, endsAt, 'confirmed')
+    } catch {
+      // The availability check is advisory; if it fails (e.g. offline) don't
+      // block the user — just schedule it, but say the check didn't run.
+      showToast("Couldn't check for conflicts — scheduling anyway.", 'info')
+      await commit(startsAt, endsAt, 'confirmed')
     } finally {
-      setSaving(false)
+      setChecking(false)
     }
   }
 
+  const busy = saving || checking
+
   return (
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
-      >
-        <h2 className="text-base font-semibold">Schedule interview</h2>
-        <p className="mt-1 text-sm text-gray-500">
-          {application.company} · {application.role}
-        </p>
+      {phase === 'form' ? (
+        <form
+          onSubmit={handleSubmit}
+          className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
+        >
+          <h2 className="text-base font-semibold">Schedule interview</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            {application.company} · {application.role}
+          </p>
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <label>
+          <label className="mt-4 block">
             <span className="mb-1 block text-xs font-medium text-gray-600">Interview date</span>
             <input
               type="date"
@@ -1160,38 +1346,181 @@ function InterviewMovePrompt({
               className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
             />
           </label>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-gray-600">Start time</span>
-            <input
-              type="time"
-              value={time}
-              onChange={(event) => setTime(event.target.value)}
-              required
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-            />
-          </label>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <label>
+              <span className="mb-1 block text-xs font-medium text-gray-600">Start time</span>
+              <input
+                type="time"
+                value={time}
+                onChange={(event) => setTime(event.target.value)}
+                required
+                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              />
+            </label>
+            <label>
+              <span className="mb-1 block text-xs font-medium text-gray-600">
+                End time <span className="font-normal text-gray-400">(optional)</span>
+              </span>
+              <input
+                type="time"
+                value={endTime}
+                onChange={(event) => setEndTime(event.target.value)}
+                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              />
+            </label>
+          </div>
+
+          <p className={`mt-3 text-[11px] ${googleWillCheck ? 'text-emerald-600' : 'text-amber-600'}`}>
+            {googleWillCheck
+              ? '✓ Google connected — clashes with your calendar will be flagged'
+              : '⚠ Google not connected — only your in-app events are checked'}
+          </p>
+
+          {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={busy}
+              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            >
+              Cancel move
+            </button>
+            <button
+              type="submit"
+              disabled={busy || !date || !time}
+              className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+            >
+              {checking ? 'Checking…' : 'Schedule & move'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl">
+          <h2 className="text-base font-semibold text-amber-700">Time conflict</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            This time overlaps {conflicts.length} existing{' '}
+            {conflicts.length === 1 ? 'event' : 'events'}
+            {googleChecked ? ' (incl. your Google calendar)' : ''}:
+          </p>
+
+          <ul className="mt-3 space-y-1.5 max-h-40 overflow-y-auto">
+            {conflicts.map((c, i) => (
+              <li
+                key={i}
+                className="rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1.5"
+              >
+                <p className="text-xs font-medium text-gray-800 truncate">{c.title}</p>
+                <p className="text-[11px] text-gray-500">{formatConflictRange(c.start, c.end)}</p>
+              </li>
+            ))}
+          </ul>
+
+          {!googleChecked && (
+            <p className="mt-2 text-[11px] text-gray-400">
+              Checked your in-app events only (Google Calendar not connected).
+            </p>
+          )}
+
+          {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+
+          <div className="mt-5 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => commit(pendingStartsAt, pendingEndsAt, 'confirmed')}
+              disabled={busy}
+              className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+            >
+              {saving ? 'Scheduling…' : 'Schedule anyway'}
+            </button>
+            <button
+              type="button"
+              onClick={() => commit(pendingStartsAt, pendingEndsAt, 'proposed')}
+              disabled={busy}
+              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            >
+              Keep in app only (don't add to Google)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPhase('form')
+                setError(null)
+              }}
+              disabled={busy}
+              className="rounded-lg px-3 py-2 text-xs font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+            >
+              Change date &amp; time
+            </button>
+          </div>
         </div>
+      )}
+    </div>
+  )
+}
 
-        {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+// Conflict warning shown for interviews scheduled via the Add/Edit form. Both
+// choices create the event (the application is already set to Interview); the
+// only difference is whether it also pushes to Google.
+function InterviewConflictDialog({
+  conflicts,
+  googleChecked,
+  onResolve,
+}: {
+  conflicts: Conflict[]
+  googleChecked: boolean
+  onResolve: (decision: 'confirmed' | 'proposed' | 'back') => void
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl">
+        <h2 className="text-base font-semibold text-amber-700">Time conflict</h2>
+        <p className="mt-1 text-sm text-gray-500">
+          This interview overlaps {conflicts.length} existing{' '}
+          {conflicts.length === 1 ? 'event' : 'events'}
+          {googleChecked ? ' (incl. your Google calendar)' : ''}:
+        </p>
 
-        <div className="mt-5 flex justify-end gap-2">
+        <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto">
+          {conflicts.map((c, i) => (
+            <li key={i} className="rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1.5">
+              <p className="truncate text-xs font-medium text-gray-800">{c.title}</p>
+              <p className="text-[11px] text-gray-500">{formatConflictRange(c.start, c.end)}</p>
+            </li>
+          ))}
+        </ul>
+
+        {!googleChecked && (
+          <p className="mt-2 text-[11px] text-gray-400">
+            Checked your in-app events only (Google Calendar not connected).
+          </p>
+        )}
+
+        <div className="mt-5 flex flex-col gap-2">
           <button
             type="button"
-            onClick={onCancel}
-            disabled={saving}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            onClick={() => onResolve('confirmed')}
+            className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700"
           >
-            Cancel move
+            Schedule anyway
           </button>
           <button
-            type="submit"
-            disabled={saving || !date || !time}
-            className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+            type="button"
+            onClick={() => onResolve('proposed')}
+            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
           >
-            {saving ? 'Moving…' : 'Schedule & move'}
+            Keep in app only (don't add to Google)
+          </button>
+          <button
+            type="button"
+            onClick={() => onResolve('back')}
+            className="rounded-lg px-3 py-2 text-xs font-medium text-gray-500 hover:bg-gray-50"
+          >
+            Change date &amp; time
           </button>
         </div>
-      </form>
+      </div>
     </div>
   )
 }

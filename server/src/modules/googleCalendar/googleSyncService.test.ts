@@ -1,6 +1,12 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { planDeadlineSync, type AppRow, type LinkRow } from "./googleSyncService.js";
+import {
+  planDeadlineSync,
+  planInterviewSync,
+  type AppRow,
+  type InterviewRow,
+  type LinkRow,
+} from "./googleSyncService.js";
 
 // Unit tests for the pure reconcile step. These exercise the decision logic
 // (what to insert / patch / delete) without any DB or Google network calls.
@@ -82,5 +88,57 @@ describe("planDeadlineSync", () => {
     assert.deepEqual(plan.inserts.map((i) => i.app.id), ["new"]);
     assert.deepEqual(plan.patches.map((p) => p.link.id), ["l-changed"]);
     assert.deepEqual(plan.deletes.map((d) => d.id), ["l-orphan"]);
+  });
+});
+
+function interview(partial: Partial<InterviewRow> & { id: string }): InterviewRow {
+  return {
+    title: "Interview: Acme — SWE Intern",
+    description: null,
+    starts_at: "2026-07-01T02:00:00Z",
+    ends_at: null,
+    status: "confirmed",
+    google_event_id: null,
+    ...partial,
+  };
+}
+
+describe("planInterviewSync", () => {
+  it("returns an empty plan for no events", () => {
+    assert.deepEqual(planInterviewSync([]), { inserts: [], patches: [], deletes: [] });
+  });
+
+  it("inserts a confirmed interview that has not been pushed", () => {
+    const plan = planInterviewSync([
+      interview({ id: "e1", status: "confirmed", google_event_id: null }),
+    ]);
+    assert.deepEqual(plan.inserts.map((e) => e.id), ["e1"]);
+    assert.equal(plan.patches.length, 0);
+    assert.equal(plan.deletes.length, 0);
+  });
+
+  it("patches a confirmed interview that was already pushed", () => {
+    const plan = planInterviewSync([
+      interview({ id: "e1", status: "confirmed", google_event_id: "g1" }),
+    ]);
+    assert.deepEqual(plan.patches.map((e) => e.id), ["e1"]);
+    assert.equal(plan.inserts.length, 0);
+    assert.equal(plan.deletes.length, 0);
+  });
+
+  it("deletes from Google an interview that is no longer confirmed", () => {
+    const plan = planInterviewSync([
+      interview({ id: "e1", status: "proposed", google_event_id: "g1" }),
+    ]);
+    assert.deepEqual(plan.deletes.map((e) => e.id), ["e1"]);
+    assert.equal(plan.inserts.length, 0);
+    assert.equal(plan.patches.length, 0);
+  });
+
+  it("ignores a proposed interview that was never pushed", () => {
+    const plan = planInterviewSync([
+      interview({ id: "e1", status: "proposed", google_event_id: null }),
+    ]);
+    assert.deepEqual(plan, { inserts: [], patches: [], deletes: [] });
   });
 });

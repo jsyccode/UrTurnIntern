@@ -21,6 +21,7 @@ export type AddApplicationSubmit = Omit<Application, 'id' | 'createdAt'> & {
   jobDescription?: string
   interviewSchedule?: {
     startsAt: string
+    endsAt?: string
     description?: string
   }
 }
@@ -37,6 +38,9 @@ interface Props {
   enableInterviewScheduling?: boolean
   interviewEvent?: CalendarEvent
   allowPastGhostedDeadline?: boolean
+  // Whether a conflict check will consult Google (connected + healthy). Shows a
+  // live hint next to the interview time so the user knows what's being checked.
+  googleWillCheck?: boolean
 }
 
 export function AddApplicationForm({
@@ -49,6 +53,7 @@ export function AddApplicationForm({
   enableInterviewScheduling = false,
   interviewEvent,
   allowPastGhostedDeadline = false,
+  googleWillCheck = false,
 }: Props) {
   const [company, setCompany]   = useState(prefill?.company ?? '')
   const [role, setRole]         = useState(prefill?.role ?? '')
@@ -68,6 +73,9 @@ export function AddApplicationForm({
   )
   const [interviewTime, setInterviewTime] = useState(
     toLocalTimeValue(interviewEvent?.startsAt)
+  )
+  const [interviewEndTime, setInterviewEndTime] = useState(
+    toLocalTimeValue(interviewEvent?.endsAt ?? undefined)
   )
   const [interviewNotes, setInterviewNotes] = useState(interviewEvent?.description ?? '')
   const canSelectPastDeadline = allowPastGhostedDeadline && status === 'ghosted'
@@ -113,6 +121,10 @@ export function AddApplicationForm({
       setError('Interview date cannot be in the past.')
       return
     }
+    if (status === 'interview' && interviewEndTime && interviewTime && interviewEndTime <= interviewTime) {
+      setError('Interview end time must be after the start time.')
+      return
+    }
     if (status === 'oa' && !deadline) {
       setError('Online assessment deadline is required.')
       return
@@ -154,6 +166,9 @@ export function AddApplicationForm({
           ? {
               interviewSchedule: {
                 startsAt: new Date(`${interviewDate}T${interviewTime}`).toISOString(),
+                endsAt: interviewEndTime
+                  ? new Date(`${interviewDate}T${interviewEndTime}`).toISOString()
+                  : undefined,
                 description: interviewNotes.trim() || undefined,
               },
             }
@@ -274,23 +289,32 @@ export function AddApplicationForm({
       {enableInterviewScheduling && status === 'interview' && (
         <div className="mb-4 rounded-xl border border-cyan-100 bg-cyan-50/50 p-3">
           <p className="mb-2 text-xs font-semibold text-cyan-900">Interview timing</p>
-          <div className="grid grid-cols-2 gap-3">
-            <label>
-              <span className="mb-1 block text-xs text-gray-500">Interview date</span>
-              <input
-                type="date"
-                min={TODAY}
-                value={interviewDate}
-                onChange={(e) => setInterviewDate(e.target.value)}
-                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
-              />
-            </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-gray-500">Interview date</span>
+            <input
+              type="date"
+              min={TODAY}
+              value={interviewDate}
+              onChange={(e) => setInterviewDate(e.target.value)}
+              className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+            />
+          </label>
+          <div className="mt-3 grid grid-cols-2 gap-3">
             <label>
               <span className="mb-1 block text-xs text-gray-500">Start time</span>
               <input
                 type="time"
                 value={interviewTime}
                 onChange={(e) => setInterviewTime(e.target.value)}
+                className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
+              />
+            </label>
+            <label>
+              <span className="mb-1 block text-xs text-gray-500">End time</span>
+              <input
+                type="time"
+                value={interviewEndTime}
+                onChange={(e) => setInterviewEndTime(e.target.value)}
                 className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
               />
             </label>
@@ -304,6 +328,12 @@ export function AddApplicationForm({
               className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm"
             />
           </label>
+
+          <p className={`mt-3 text-[11px] ${googleWillCheck ? 'text-emerald-600' : 'text-amber-600'}`}>
+            {googleWillCheck
+              ? '✓ Google connected — clashes with your calendar will be flagged'
+              : '⚠ Google not connected — only your in-app events are checked'}
+          </p>
         </div>
       )}
 

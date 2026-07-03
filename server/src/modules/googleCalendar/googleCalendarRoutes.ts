@@ -3,6 +3,7 @@ import { requireAuth } from "../auth/authMiddleware.js";
 import type { AuthenticatedRequest } from "../auth/authRequest.js";
 import {
   callbackHandler,
+  checkConflictsHandler,
   connectHandler,
   disconnectHandler,
   statusHandler,
@@ -30,3 +31,4 @@ googleCalendarRouter.post("/connect", requireAuth, wrap(connectHandler));
 googleCalendarRouter.get("/status", requireAuth, wrap(statusHandler));
 googleCalendarRouter.delete("/connect", requireAuth, wrap(disconnectHandler));
 googleCalendarRouter.post("/sync", requireAuth, wrap(syncHandler));
+googleCalendarRouter.post("/check-conflicts", requireAuth, wrap(checkConflictsHandler));

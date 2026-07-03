@@ -43,6 +43,23 @@ export async function listCalendarEvents(
   return (data as CalendarEventRow[]).map(toDto);
 }
 
+export async function getCalendarEvent(
+  userId: string,
+  eventId: string
+): Promise<CalendarEventDto | null> {
+  // Single event scoped to the user — used before delete to learn whether it was
+  // pushed to Google (so the Google copy can be cleaned up too).
+  const { data, error } = await supabaseAdmin
+    .from("calendar_events")
+    .select("*")
+    .eq("id", eventId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data ? toDto(data as CalendarEventRow) : null;
+}
+
 export async function createCalendarEvent(
   userId: string,
   input: CreateCalendarEventInput
@@ -83,6 +100,7 @@ export async function updateCalendarEvent(
   if (input.endsAt !== undefined) patch.ends_at = input.endsAt;
   if (input.allDay !== undefined) patch.all_day = input.allDay;
   if (input.status !== undefined) patch.status = input.status;
+  if (input.needsReview !== undefined) patch.needs_review = input.needsReview;
 
   const { data, error } = await supabaseAdmin
     .from("calendar_events")
