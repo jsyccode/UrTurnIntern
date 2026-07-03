@@ -21,7 +21,7 @@ import { uploadDocuments } from '@/features/applications/hooks/useDocuments'
 import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
 import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
-import { getAutomaticDeadline } from '@/features/applications/deadlineUtils'
+import { formatLocalDate, getAutomaticDeadline, isLocalDateBefore } from '@/features/applications/deadlineUtils'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -98,6 +98,7 @@ export function KanbanBoard({
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
   const [pendingInterviewApp, setPendingInterviewApp] = useState<Application | null>(null)
   const [pendingOaApp, setPendingOaApp] = useState<Application | null>(null)
+  const [showOverdueMoveModal, setShowOverdueMoveModal] = useState(false)
   const ghostedResizeStartXRef = useRef(0)
   const ghostedResizeStartWidthRef = useRef(ghostedPanelWidth)
   const suppressGhostedBackdropClickRef = useRef(false)
@@ -141,6 +142,9 @@ export function KanbanBoard({
   const selectedInterviewEvent = selectedApp
     ? interviewEventsByApplication.get(selectedApp.id)
     : undefined
+  const overdueApplications = [...displayApplications]
+    .filter((app) => app.status !== 'ghosted' && Boolean(app.deadline) && isLocalDateBefore(app.deadline as string))
+    .sort((a, b) => compareByDeadline(a, b, 'oldest'))
 
   useEffect(() => {
     if (!showFilterMenu) return
@@ -433,6 +437,47 @@ export function KanbanBoard({
       }
       setSubmitError(err instanceof Error ? err.message : 'Failed to move application')
     }
+  }
+
+  async function moveOverdueToGhosted(appsToMove: Application[]) {
+    if (appsToMove.length === 0) return
+
+    const failedApps: string[] = []
+    setSubmitError(null)
+    setSelectedApp(null)
+    setStatusOverrides((prev) => {
+      const next = { ...prev }
+      appsToMove.forEach((app) => {
+        next[app.id] = 'ghosted'
+      })
+      return next
+    })
+
+    for (const app of appsToMove) {
+      try {
+        await update(app.id, { status: 'ghosted', deadline: undefined })
+        if (app.status === 'interview') {
+          const existingEvent = interviewEventsByApplication.get(app.id)
+          if (existingEvent) await removeCalendarEvent(existingEvent.id)
+        }
+        clearStatusOverride(app.id)
+      } catch {
+        failedApps.push(`${app.company} (${app.role})`)
+        clearStatusOverride(app.id)
+        try {
+          await update(app.id, { status: app.status, deadline: app.deadline })
+        } catch {
+          // Keep the batch failure visible if rollback also fails.
+        }
+      }
+    }
+
+    if (failedApps.length > 0) {
+      setSubmitError(`Failed to move: ${failedApps.join(', ')}`)
+      throw new Error(`Failed to move ${failedApps.length} application${failedApps.length === 1 ? '' : 's'}`)
+    }
+
+    setShowOverdueMoveModal(false)
   }
 
   async function confirmInterviewMove(startsAt: string) {
@@ -733,6 +778,16 @@ export function KanbanBoard({
         </div>
       )}
 
+      {overdueApplications.length > 0 && !showOverdueMoveModal && (
+        <button
+          type="button"
+          onClick={() => setShowOverdueMoveModal(true)}
+          className="fixed bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-lg hover:bg-red-50"
+        >
+          Move overdued cards
+        </button>
+      )}
+
       {/* Add form overlay */}
       {showForm && (
         <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
@@ -793,6 +848,14 @@ export function KanbanBoard({
           application={pendingOaApp}
           onCancel={() => setPendingOaApp(null)}
           onConfirm={confirmOaMove}
+        />
+      )}
+
+      {showOverdueMoveModal && (
+        <OverdueMovePrompt
+          applications={overdueApplications}
+          onCancel={() => setShowOverdueMoveModal(false)}
+          onConfirm={moveOverdueToGhosted}
         />
       )}
 
@@ -1100,6 +1163,149 @@ function FilterSortMenu({
   )
 }
 
+function OverdueMovePrompt({
+  applications,
+  onCancel,
+  onConfirm,
+}: {
+  applications: Application[]
+  onCancel: () => void
+  onConfirm: (applications: Application[]) => Promise<void>
+}) {
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(applications.map((app) => app.id)))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const selectedApplications = applications.filter((app) => selectedIds.has(app.id))
+
+  useEffect(() => {
+    setSelectedIds(new Set(applications.map((app) => app.id)))
+  }, [applications])
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    if (selectedApplications.length === 0) {
+      setError('Select at least one overdue card to move.')
+      return
+    }
+
+    setSaving(true)
+    setError(null)
+    try {
+      await onConfirm(selectedApplications)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to move overdue cards')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function toggleApplication(applicationId: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(applicationId)) {
+        next.delete(applicationId)
+      } else {
+        next.add(applicationId)
+      }
+      return next
+    })
+  }
+
+  function selectAll() {
+    setSelectedIds(new Set(applications.map((app) => app.id)))
+  }
+
+  function clearAll() {
+    setSelectedIds(new Set())
+  }
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4">
+      <form
+        onSubmit={handleSubmit}
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-gray-100 bg-white shadow-xl"
+      >
+        <div className="border-b border-gray-100 p-5 pb-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold">Move overdued cards</h2>
+              <p className="mt-1 text-sm text-gray-500">
+                {applications.length} overdue {applications.length === 1 ? 'card' : 'cards'} found.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={saving}
+              className="text-xs text-gray-500 hover:text-gray-900 disabled:opacity-50"
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between gap-3 text-xs">
+            <span className="font-medium text-gray-600">
+              {selectedApplications.length} selected
+            </span>
+            <div className="flex gap-3">
+              <button type="button" onClick={selectAll} className="text-blue-600 hover:text-blue-800">
+                Select all
+              </button>
+              <button type="button" onClick={clearAll} className="text-gray-500 hover:text-gray-900">
+                Clear
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          <div className="space-y-2">
+            {applications.map((application) => (
+              <label
+                key={application.id}
+                className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 bg-white p-3 transition-colors hover:bg-gray-50"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(application.id)}
+                  onChange={() => toggleApplication(application.id)}
+                  disabled={saving}
+                  className="mt-1 h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-gray-900">
+                    {application.role}
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs text-gray-500">
+                    {application.company} · {application.platform}
+                  </span>
+                </span>
+                <span className="shrink-0 rounded-full bg-red-50 px-2 py-1 text-xs font-medium text-red-700">
+                  {application.deadline ? formatLocalDate(application.deadline) : 'No date'}
+                </span>
+              </label>
+            ))}
+          </div>
+
+          {error && <p className="mt-3 text-center text-xs text-red-600">{error}</p>}
+        </div>
+
+        <div className="border-t border-gray-100 p-4">
+          <div className="flex justify-center">
+            <button
+              type="submit"
+              disabled={saving || selectedApplications.length === 0}
+              className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-900 disabled:opacity-50"
+            >
+              {saving ? 'Moving...' : 'Move to ghosted'}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 function InterviewMovePrompt({
   application,
   onCancel,
@@ -1219,7 +1425,6 @@ function OaMovePrompt({
       setError('OA deadline cannot be in the past.')
       return
     }
-
     setSaving(true)
     setError(null)
     try {
