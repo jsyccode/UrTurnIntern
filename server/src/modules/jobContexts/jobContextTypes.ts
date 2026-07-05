@@ -1,6 +1,21 @@
 // Job Context model: AI-extracted, structured representation of a job posting.
 // Plain TS only (Zod lives in jobContextSchema.ts), matching the applications module split.
 
+/**
+ * C3: Atomic, de-duplicated requirement emitted by the richer JD extractor.
+ * Optional on JobContext — old records without it fall back to signal-list scoring.
+ */
+export type AtomicRequirement = {
+  label: string;
+  tier: "must" | "preferred";
+  importance: "high" | "medium" | "low";
+  category: "technical" | "domain" | "soft_skill" | "responsibility" | "qualification" | "other";
+  evidenceQuote: string;  // verbatim substring from the JD (fabrications detected & dropped)
+  fieldOfStudy?: string;  // qualification reqs only (e.g. "Computer Science")
+  alternativeGroup?: string; // shared id for "X or Y or Z" interchangeable alternatives
+  confidence: number;     // 0–1
+};
+
 export type JobSignal = {
   label: string
   category: 'technical' | 'domain' | 'soft_skill' | 'responsibility' | 'qualification' | 'other'
@@ -31,6 +46,8 @@ export type AnalyticsClassification = {
 }
 
 export type JobContext = {
+  // C3: atomic requirements list (optional — absent on older records).
+  requirements?: AtomicRequirement[]
   roleSummary: string
   roleCategory:
     | 'frontend' | 'backend' | 'fullstack' | 'data'

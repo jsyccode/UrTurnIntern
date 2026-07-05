@@ -12,6 +12,7 @@ import {
   createEmptyResumeBullet,
 } from '@/features/resumes/types'
 import { Button } from '@/components/ui/button'
+import { useState } from 'react'
 
 // Controlled structured editor for a ResumeJson. The parent owns the draft state
 // and the Save/Cancel actions; this component only emits the next value.
@@ -54,21 +55,39 @@ function CommaList({
   onChange: (v: string[]) => void
   placeholder?: string
 }) {
+  // Keep the raw text the user is typing in local state so spaces and trailing
+  // commas survive while editing. We only parse into the array (trim + drop
+  // empties) for storage. Re-sync from `values` when it changes externally.
+  const [text, setText] = useState(values.join(', '))
+  const [prevValues, setPrevValues] = useState(values)
+
+  if (values !== prevValues) {
+    setPrevValues(values)
+    const parsed = text
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (parsed.join(' ') !== values.join(' ')) {
+      setText(values.join(', '))
+    }
+  }
+
   return (
     <div>
       <label className={labelClass}>{label}</label>
       <input
         className={inputClass}
-        value={values.join(', ')}
+        value={text}
         placeholder={placeholder ?? 'Comma-separated'}
-        onChange={(e) =>
+        onChange={(e) => {
+          setText(e.target.value)
           onChange(
             e.target.value
               .split(',')
               .map((s) => s.trim())
               .filter(Boolean)
           )
-        }
+        }}
       />
     </div>
   )
