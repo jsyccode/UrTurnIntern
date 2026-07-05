@@ -74,11 +74,12 @@ function renderFields(data: ExtractedJobData) {
   setField('role', data.role)
   setField('platform', data.platform)
   setField('url', data.url)
+  setField('deadline', data.deadline)
   setField('jobDescription', data.jobDescription)
 }
 
 function countFields(data: ExtractedJobData): number {
-  return [data.company, data.role, data.platform, data.url, data.jobDescription].filter(Boolean).length
+  return [data.company, data.role, data.platform, data.url, data.deadline, data.jobDescription].filter(Boolean).length
 }
 
 function setField(id: keyof ExtractedJobData, value: string | null) {

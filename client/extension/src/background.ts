@@ -69,6 +69,7 @@ function buildTrackerUrl(data: ExtractedJobData): string {
     ['role', data.role],
     ['platform', data.platform],
     ['url', data.url],
+    ['deadline', data.deadline],
     ['jobDescription', data.jobDescription],
   ]
     .filter((entry): entry is [string, string] => Boolean(entry[1]))

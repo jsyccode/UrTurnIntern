@@ -7,9 +7,11 @@ import {
 import {
   createCalendarEvent,
   deleteCalendarEvent,
+  getCalendarEvent,
   listCalendarEvents,
   updateCalendarEvent,
 } from "./calendarEventService.js";
+import { deleteGoogleEvent } from "../googleCalendar/googleSyncService.js";
 
 // Controllers for CRUD operations on calendar events. These assume
 // `requireAuth` already ran and `req.user.id` is available.
@@ -69,7 +71,15 @@ export async function deleteHandler(
   next: NextFunction
 ) {
   try {
-    await deleteCalendarEvent(req.user.id, getIdParam(req));
+    const id = getIdParam(req);
+    // Read the event first so we can remove its Google copy (if any) after the
+    // row is deleted — the reconcile sweep can't, since the google id lived on
+    // the row that's now gone.
+    const existing = await getCalendarEvent(req.user.id, id);
+    await deleteCalendarEvent(req.user.id, id);
+    if (existing?.googleEventId) {
+      await deleteGoogleEvent(req.user.id, existing.googleEventId);
+    }
     res.status(204).send();
   } catch (err) {
     next(err);

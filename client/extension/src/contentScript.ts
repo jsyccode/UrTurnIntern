@@ -43,6 +43,7 @@ function extractJobData(): ExtractedJobData {
     role: getFinalRole(role, platformData.role),
     platform: detectPlatform(window.location),
     url: window.location.href,
+    deadline: structuredData.deadline ?? platformData.deadline ?? metadataData.deadline,
     jobDescription: structuredData.jobDescription ?? platformData.jobDescription ?? metadataData.jobDescription,
   })
 }
@@ -55,6 +56,7 @@ function extractStructuredJobData(): ExtractedJobData {
     role: readTextValue(jobPosting?.title),
     platform: null,
     url: readTextValue(jobPosting?.url),
+    deadline: normalizeDeadline(readTextValue(jobPosting?.validThrough)),
     jobDescription: textFromHtml(readTextValue(jobPosting?.description)),
   })
 }
@@ -199,6 +201,7 @@ function extractMyCareersFuture(): ExtractedJobData {
     role: textFromSelector('[data-testid="job-title"], [data-cy="job-title"]'),
     platform: null,
     url: null,
+    deadline: extractMyCareersFutureClosingDate(),
     jobDescription: textFromSelector('[data-testid="job-description"], [data-cy="job-description"]'),
   })
 }
@@ -262,6 +265,7 @@ function extractMetadataJobData(): ExtractedJobData {
     role: textFromMeta('job:title'),
     platform: null,
     url: textFromMeta('og:url'),
+    deadline: normalizeDeadline(textFromMeta('job:valid_through')),
     jobDescription: textFromMeta('description') ?? textFromMeta('og:description'),
   })
 }
@@ -330,6 +334,7 @@ function compactJobData(data: Partial<ExtractedJobData>): ExtractedJobData {
     role: normalizeText(data.role),
     platform: data.platform ?? null,
     url: normalizeText(data.url),
+    deadline: normalizeDeadline(data.deadline),
     jobDescription: normalizeText(data.jobDescription),
   }
 }
@@ -340,17 +345,57 @@ function emptyJobData(): ExtractedJobData {
     role: null,
     platform: null,
     url: null,
+    deadline: null,
     jobDescription: null,
   }
 }
 
 function hasExtractedFieldBeyondUrl(data: ExtractedJobData): boolean {
-  return Boolean(data.company || data.role || data.platform || data.jobDescription)
+  return Boolean(data.company || data.role || data.platform || data.deadline || data.jobDescription)
 }
 
 function normalizeText(value: string | null | undefined): string | null {
   const normalized = value?.replace(/\s+/g, ' ').trim()
   return normalized ? normalized : null
+}
+
+function extractMyCareersFutureClosingDate(): string | null {
+  const pageText = normalizeText(document.body.innerText || document.body.textContent)
+  const match = pageText?.match(/\bClosing\s+on\s+(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})\b/i)
+  if (!match) return null
+
+  return datePartsToDateKey(match[1], match[2], match[3])
+}
+
+function normalizeDeadline(value: string | null | undefined): string | null {
+  const text = normalizeText(value)
+  if (!text) return null
+
+  const isoMatch = text.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`
+
+  const closingMatch = text.match(/\b(\d{1,2})\s+([A-Za-z]{3,})\s+(\d{4})\b/)
+  if (closingMatch) return datePartsToDateKey(closingMatch[1], closingMatch[2], closingMatch[3])
+
+  return null
+}
+
+function datePartsToDateKey(dayValue: string, monthValue: string, yearValue: string): string | null {
+  const month = monthNameToNumber(monthValue)
+  if (!month) return null
+
+  const day = Number(dayValue)
+  const year = Number(yearValue)
+  if (!Number.isInteger(day) || !Number.isInteger(year) || day < 1 || day > 31) return null
+
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function monthNameToNumber(value: string): number | null {
+  const normalized = value.slice(0, 3).toLowerCase()
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+  const index = months.indexOf(normalized)
+  return index === -1 ? null : index + 1
 }
 
 function parseJson(value: string | null): unknown {

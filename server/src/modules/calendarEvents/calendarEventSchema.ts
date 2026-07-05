@@ -23,7 +23,11 @@ export const createCalendarEventSchema = z.object({
   status: calendarEventStatusSchema.default("confirmed"),
 });
 
-export const updateCalendarEventSchema = createCalendarEventSchema.partial();
+export const updateCalendarEventSchema = createCalendarEventSchema.partial().extend({
+  // `needsReview` is set by the server (connect-time conflict sweep), but the
+  // client may clear it to dismiss a review from the calendar's review list.
+  needsReview: z.boolean().optional(),
+});
 
 export type CreateCalendarEventBody = z.infer<typeof createCalendarEventSchema>;
 export type UpdateCalendarEventBody = z.infer<typeof updateCalendarEventSchema>;

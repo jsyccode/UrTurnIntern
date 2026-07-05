@@ -19,7 +19,17 @@ import {
   saveConnection,
 } from "./googleConnectionService.js";
 import { consumeState, createState } from "./oauthState.js";
-import { syncDeadlines } from "./googleSyncService.js";
+import { syncGoogleCalendar } from "./googleSyncService.js";
+import { checkConflicts, reconcileOnConnect } from "./conflictService.js";
+import { z } from "zod";
+
+// Body for POST /check-conflicts. Times are full ISO timestamps (what the client
+// sends via Date.toISOString()).
+const checkConflictsSchema = z.object({
+  startsAt: z.string().datetime({ offset: true }),
+  endsAt: z.string().datetime({ offset: true }).nullish(),
+  excludeEventId: z.string().uuid().nullish(),
+});
 
 // POST /api/google-calendar/connect
 // Returns the Google consent URL for the authenticated user. The client then
@@ -82,6 +92,13 @@ export async function callbackHandler(req: Request, res: Response) {
     // connection point at events in the old (now orphaned) calendar. Clear them
     // so the next sync re-pushes deadlines into this new calendar.
     await deleteEventLinks(userId);
+    // Flag any pre-existing interviews that clash with the user's Google
+    // calendar (best-effort — must never block the connect redirect).
+    try {
+      await reconcileOnConnect(userId);
+    } catch {
+      // ignore — reconciliation is advisory
+    }
     res.redirect(`${appUrl}/?google=connected`);
   } catch {
     res.redirect(`${appUrl}/?google=error`);
@@ -142,14 +159,36 @@ export async function disconnectHandler(
 }
 
 // POST /api/google-calendar/sync
-// Reconcile the user's application deadlines into their Google calendar.
+// Reconcile the user's deadlines + confirmed interviews into their Google calendar.
 export async function syncHandler(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const result = await syncDeadlines(req.user.id);
+    const result = await syncGoogleCalendar(req.user.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/google-calendar/check-conflicts
+// Check a proposed interview time against the user's own timed events and their
+// Google calendar's busy blocks. Returns conflicts (warnings) — never blocks.
+export async function checkConflictsHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const { startsAt, endsAt, excludeEventId } = checkConflictsSchema.parse(req.body);
+    const result = await checkConflicts(
+      req.user.id,
+      startsAt,
+      endsAt ?? null,
+      excludeEventId ?? undefined
+    );
     res.json(result);
   } catch (err) {
     next(err);

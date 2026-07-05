@@ -1,5 +1,6 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import type { Application, ApplicationStatus } from '@/features/applications/types'
+import type { CalendarEvent } from '@/features/calendar/types'
 import { ApplicationCard } from '@/features/applications/components/ApplicationCard'
 import { useState } from 'react'
 
@@ -16,21 +17,27 @@ const COLUMN_STYLES: Record<ApplicationStatus, { header: string; title: string; 
 interface Props {
   status: ApplicationStatus
   applications: Application[]
+  layout?: 'stack' | 'grid'
   draggingApplicationId?: string | null
   dragOverStatus?: ApplicationStatus | null
   onCardClick?: (app: Application) => void
   onEdit?: (app: Application) => void
   onDelete?: (app: Application) => void
+  onMoveToGhosted?: (app: Application) => void
+  interviewEventsByApplication?: Map<string, CalendarEvent>
 }
 
 export function KanbanColumn({
   status,
   applications,
+  layout = 'stack',
   draggingApplicationId,
   dragOverStatus,
   onCardClick,
   onEdit,
-  onDelete
+  onDelete,
+  onMoveToGhosted,
+  interviewEventsByApplication,
 }: Props) {
   const s = COLUMN_STYLES[status]
   const { isOver, setNodeRef } = useDroppable({ id: status })
@@ -52,7 +59,7 @@ export function KanbanColumn({
   const showFallbackPlaceholder = Boolean(isDropTarget && draggingApplicationId && !showsDraggedPlaceholder)
 
   return (
-    <div className="w-52 h-full flex-shrink-0 flex flex-col min-h-0">
+    <div className={`${layout === 'grid' ? 'w-full' : 'w-52 flex-shrink-0'} h-full flex flex-col min-h-0`}>
       <div className={`${s.header} rounded-t-xl border-b border-white/70 px-3 py-2 flex-shrink-0`}>
         <div className="flex items-center justify-between gap-2">
           <span className={`text-xs font-semibold ${s.title}`}>{s.label}</span>
@@ -72,9 +79,9 @@ export function KanbanColumn({
       </div>
       <div
         ref={setNodeRef}
-        className={`bg-gray-50 rounded-b-xl p-2 flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 transition-colors duration-150 ${
+        className={`bg-gray-50 rounded-b-xl p-2 flex-1 min-h-0 overflow-y-auto transition-colors duration-150 ${
           isDropTarget ? s.active : ''
-        }`}
+        } ${layout === 'grid' ? 'grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2' : 'flex flex-col gap-2'}`}
       >
         {applications.length === 0 && !showFallbackPlaceholder ? (
           <div className="text-xs text-gray-400 text-center border border-dashed border-gray-200 rounded-lg p-3">
@@ -94,6 +101,8 @@ export function KanbanColumn({
                 onClick={() => onCardClick?.(app)}
                 onEdit={() => onEdit?.(app)}
                 onDelete={() => onDelete?.(app)}
+                onMoveToGhosted={() => onMoveToGhosted?.(app)}
+                interviewEvent={interviewEventsByApplication?.get(app.id)}
                 documentCount={app.documentCount ?? 0}
               />
             ))}
@@ -117,6 +126,8 @@ function DraggableApplicationCard({
   onClick,
   onEdit,
   onDelete,
+  onMoveToGhosted,
+  interviewEvent,
   documentCount,
 }: {
   application: Application
@@ -124,6 +135,8 @@ function DraggableApplicationCard({
   onClick?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  onMoveToGhosted?: () => void
+  interviewEvent?: CalendarEvent
   documentCount?: number
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -150,6 +163,8 @@ function DraggableApplicationCard({
           onClick={onClick}
           onEdit={onEdit}
           onDelete={onDelete}
+          onMoveToGhosted={onMoveToGhosted}
+          interviewEvent={interviewEvent}
           documentCount={documentCount}
         />
       )}

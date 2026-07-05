@@ -47,4 +47,6 @@ export type CreateCalendarEventInput = {
   status?: CalendarEventStatus;
 };
 
-export type UpdateCalendarEventInput = Partial<CreateCalendarEventInput>;
+export type UpdateCalendarEventInput = Partial<CreateCalendarEventInput> & {
+  needsReview?: boolean;
+};

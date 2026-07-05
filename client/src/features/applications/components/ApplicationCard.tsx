@@ -1,4 +1,6 @@
 import type { Application, ApplicationStatus } from '../types'
+import type { CalendarEvent } from '@/features/calendar/types'
+import { formatLocalDate, isLocalDateBefore } from '../deadlineUtils'
 
 const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; color: string; label: string }> = {
   wishlist:  { border: '#7F77DD', bg: '#EEEDFE', color: '#3C3489', label: 'Wishlist' },
@@ -10,9 +12,13 @@ const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; col
   ghosted:   { border: '#64748B', bg: '#F1F5F9', color: '#334155', label: 'Ghosted' },
 }
 
-function formatDate(dateStr: string) {
-  const date = new Date(dateStr)
-  return date.toLocaleDateString('en-SG', { day: 'numeric', month: 'short', year: 'numeric' })
+function formatInterviewDate(iso: string) {
+  return new Date(iso).toLocaleString('en-SG', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
 }
 
 interface Props {
@@ -20,28 +26,37 @@ interface Props {
   onClick?: () => void
   onEdit?: () => void
   onDelete?: () => void
+  onMoveToGhosted?: () => void
+  interviewEvent?: CalendarEvent
   documentCount?: number
 }
 
-export function ApplicationCard({ application, onClick, onEdit, onDelete, documentCount = 0 }: Props) {
+export function ApplicationCard({
+  application,
+  onClick,
+  onEdit,
+  onDelete,
+  onMoveToGhosted,
+  interviewEvent,
+  documentCount = 0,
+}: Props) {
   const s = STATUS_STYLES[application.status]
-  const isOverdue = (() => {
-    if (!application.deadline) return false
-
-    const deadline = new Date(application.deadline)
-    const today = new Date()
-
-    deadline.setHours(0, 0, 0, 0)
-    today.setHours(0, 0, 0, 0)
-
-    return deadline < today
-  })()
+  const canMoveToGhosted = (
+    application.status === 'wishlist' ||
+    application.status === 'applied' ||
+    application.status === 'oa'
+  )
+  const isOverdue = application.deadline
+    ? isLocalDateBefore(application.deadline)
+    : false
+  const showOverdue = isOverdue && application.status !== 'ghosted'
+  const deadlineIcon = application.status === 'ghosted' ? '\u2744\uFE0F' : '\u23F2'
 
   return (
     <div
       onClick={onClick}
       className="bg-white rounded-xl border-l-4 border border-gray-100 p-3 cursor-pointer hover:border-gray-300 transition-colors"
-      style={{ borderLeftColor: s.border, backgroundColor: isOverdue? '#FFF5F5' : '#FFFFFF', borderColor: isOverdue? '#FECACA' : '#F3F4F6' }}
+      style={{ borderLeftColor: s.border, backgroundColor: showOverdue? '#FFF5F5' : '#FFFFFF', borderColor: showOverdue? '#FECACA' : '#F3F4F6' }}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -92,13 +107,32 @@ export function ApplicationCard({ application, onClick, onEdit, onDelete, docume
         </span>
       </div>
 
-      {application.deadline && (
-        <p 
-          className={`text-xs mt-1.5 font-medium ${
-            isOverdue ? 'text-red-600' : 'text-gray-400'
-          }`}
-        >
-          &#x23F2; {isOverdue ? 'Overdue' : formatDate(application.deadline)}
+      {application.status !== 'interview' && application.deadline && (
+        <div className="mt-1.5">
+          <p className={`text-xs font-medium ${showOverdue ? 'text-red-600' : 'text-gray-400'}`}>
+            {deadlineIcon} {showOverdue
+              ? `Overdue · ${formatLocalDate(application.deadline)}`
+              : formatLocalDate(application.deadline)}
+          </p>
+          {showOverdue && canMoveToGhosted && onMoveToGhosted && (
+            <button
+              type="button"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation()
+                onMoveToGhosted()
+              }}
+              className="mt-1 text-[11px] font-semibold text-red-600 hover:text-red-800"
+            >
+              Move to Ghosted →
+            </button>
+          )}
+        </div>
+      )}
+
+      {application.status === 'interview' && interviewEvent && (
+        <p className="mt-1.5 truncate text-xs font-medium text-cyan-700">
+          ◷ {formatInterviewDate(interviewEvent.startsAt)}
         </p>
       )}
 

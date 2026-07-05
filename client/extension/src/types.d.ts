@@ -11,6 +11,7 @@ interface ExtractedJobData {
   role: string | null
   platform: TrackerPlatform | null
   url: string | null
+  deadline: string | null
   jobDescription: string | null
 }
 

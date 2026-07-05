@@ -9,6 +9,7 @@
     "build:extension": "tsc -p extension/tsconfig.json",
     "check:extension": "tsc -p extension/tsconfig.json --noEmit",
     "lint": "eslint .",
+    "test": "node --experimental-strip-types --test tests/**/*.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

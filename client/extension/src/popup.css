@@ -11,11 +11,15 @@ body {
 }
 
 .popup {
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: 560px;
+  padding: 14px;
 }
 
 header {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
 }
 
 .eyebrow {
@@ -31,10 +35,11 @@ h1 {
 }
 
 .status {
-  margin-bottom: 12px;
+  flex-shrink: 0;
+  margin-bottom: 10px;
   border: 1px solid #d1fae5;
   border-radius: 8px;
-  padding: 9px 10px;
+  padding: 8px 10px;
   color: #065f46;
   background: #ecfdf5;
   font-size: 13px;
@@ -43,14 +48,16 @@ h1 {
 
 .fields {
   display: grid;
-  gap: 8px;
-  margin: 0 0 14px;
+  gap: 6px;
+  min-height: 0;
+  margin: 0 0 10px;
+  overflow: auto;
 }
 
 .field {
   border: 1px solid #e5e7eb;
   border-radius: 8px;
-  padding: 9px 10px;
+  padding: 7px 9px;
   background: #ffffff;
 }
 
@@ -83,6 +90,7 @@ dd.empty {
 }
 
 button {
+  flex-shrink: 0;
   width: 100%;
   border: 0;
   border-radius: 8px;
