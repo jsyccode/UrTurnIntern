@@ -60,6 +60,7 @@ interface Props {
   onOpenAnalytics?: (applications: Application[]) => void
   onOpenResumes?: () => void
   onOpenAIBuilder?: () => void
+  onOpenNotifications?: () => void
 }
 
 export function KanbanBoard({
@@ -69,6 +70,7 @@ export function KanbanBoard({
   onOpenAnalytics,
   onOpenResumes,
   onOpenAIBuilder,
+  onOpenNotifications,
 }: Props) {
   const { applications, loading, error, refresh, create, update, remove } = useApplications(accessToken)
   const {
@@ -810,6 +812,12 @@ export function KanbanBoard({
             className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
           >
             AI Builder
+          </button>
+          <button
+            onClick={() => onOpenNotifications?.()}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Notifications
           </button>
           <button
             onClick={() => {

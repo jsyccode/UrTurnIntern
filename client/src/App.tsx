@@ -9,16 +9,19 @@ import { AnalyticsDashboard } from '@/features/analytics/components/AnalyticsDas
 import { ResumeLibraryPage } from '@/features/resumes/components/ResumeLibraryPage'
 import { ResumeDetailPage } from '@/features/resumes/components/ResumeDetailPage'
 import { AIResumeBuilderPage } from '@/features/resumeBuilder/components/AIResumeBuilderPage'
+import { NotificationsPage } from '@/features/notifications/components/NotificationsPage'
 import type { Application } from '@/features/applications/types'
 
 type AuthView = 'login' | 'signup'
-type MainView = 'board' | 'analytics' | 'resumes' | 'resumeDetail' | 'aiResumeBuilder'
+type MainView = 'board' | 'analytics' | 'resumes' | 'resumeDetail' | 'aiResumeBuilder' | 'notifications'
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [loadingSession, setLoadingSession] = useState(true)
   const [view, setView] = useState<AuthView>('login')
-  const [mainView, setMainView] = useState<MainView>('board')
+  const [mainView, setMainView] = useState<MainView>(() =>
+    new URL(window.location.href).searchParams.has('gmail') ? 'notifications' : 'board'
+  )
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null)
   const [analyticsApplications, setAnalyticsApplications] = useState<Application[]>([])
 
@@ -128,6 +131,15 @@ export default function App() {
     )
   }
 
+  if (mainView === 'notifications') {
+    return (
+      <NotificationsPage
+        accessToken={session.access_token}
+        onBack={() => setMainView('board')}
+      />
+    )
+  }
+
   return (
     <KanbanBoard
       accessToken={session.access_token}
@@ -142,6 +154,7 @@ export default function App() {
         setSelectedResumeId(null)
         setMainView('aiResumeBuilder')
       }}
+      onOpenNotifications={() => setMainView('notifications')}
     />
   )
 }
