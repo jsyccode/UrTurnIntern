@@ -30,6 +30,17 @@ export class GoogleTokenError extends Error {
   }
 }
 
+// Thrown when Google says the event we're patching no longer exists (404/410),
+// e.g. the user deleted it by hand or it lives in an old calendar from a
+// previous connection. Callers treat the stored google_event_id as stale and
+// re-create the event instead of failing the whole sync.
+export class StaleEventError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StaleEventError";
+  }
+}
+
 export function isGoogleConfigured(): boolean {
   return Boolean(
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REDIRECT_URI
@@ -211,6 +222,9 @@ export async function patchAllDayEvent(
       }),
     }
   );
+  if (res.status === 404 || res.status === 410) {
+    throw new StaleEventError(`Patch event failed: ${res.status} ${await res.text()}`);
+  }
   if (!res.ok) {
     throw new Error(`Patch event failed: ${res.status} ${await res.text()}`);
   }
@@ -273,6 +287,11 @@ export async function patchTimedEvent(
       }),
     }
   );
+  if (res.status === 404 || res.status === 410) {
+    throw new StaleEventError(
+      `Patch timed event failed: ${res.status} ${await res.text()}`
+    );
+  }
   if (!res.ok) {
     throw new Error(`Patch timed event failed: ${res.status} ${await res.text()}`);
   }

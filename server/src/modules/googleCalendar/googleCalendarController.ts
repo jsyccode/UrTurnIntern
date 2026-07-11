@@ -11,6 +11,7 @@ import {
   revokeToken,
 } from "./googleOAuthService.js";
 import {
+  clearInterviewEventIds,
   deleteConnection,
   deleteEventLinks,
   getAccessContext,
@@ -90,8 +91,9 @@ export async function callbackHandler(req: Request, res: Response) {
     await saveConnection(userId, tokens.refresh_token, calendarId);
     // Connecting always creates a fresh calendar, so any links from a previous
     // connection point at events in the old (now orphaned) calendar. Clear them
-    // so the next sync re-pushes deadlines into this new calendar.
+    // so the next sync re-pushes deadlines and interviews into this new calendar.
     await deleteEventLinks(userId);
+    await clearInterviewEventIds(userId);
     // Flag any pre-existing interviews that clash with the user's Google
     // calendar (best-effort — must never block the connect redirect).
     try {
@@ -151,6 +153,7 @@ export async function disconnectHandler(
       await deleteConnection(req.user.id);
       // Clear sync links so a future reconnect re-syncs into the new calendar.
       await deleteEventLinks(req.user.id);
+      await clearInterviewEventIds(req.user.id);
     }
     res.status(204).send();
   } catch (err) {

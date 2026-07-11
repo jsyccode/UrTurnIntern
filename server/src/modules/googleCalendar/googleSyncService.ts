@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
 import { getAccessContext } from "./googleConnectionService.js";
-import { GoogleTokenError } from "./googleOAuthService.js";
+import { GoogleTokenError, StaleEventError } from "./googleOAuthService.js";
 import {
   deleteEvent,
   insertAllDayEvent,
@@ -173,12 +173,30 @@ export async function syncGoogleCalendar(userId: string): Promise<SyncResult> {
     if (error) throw new Error(error.message);
   }
 
-  // Update events whose deadline date changed.
+  // Update events whose deadline date changed. If Google no longer knows the
+  // stored event id (deleted by hand, or left behind in a previous connection's
+  // calendar), re-create the event instead of failing the sync.
   for (const { link, dateStr, summary } of plan.patches) {
-    await patchAllDayEvent(accessToken, calendarId, link.google_event_id, summary, dateStr);
+    let eventId = link.google_event_id;
+    try {
+      await patchAllDayEvent(accessToken, calendarId, eventId, summary, dateStr);
+    } catch (err) {
+      if (!(err instanceof StaleEventError)) throw err;
+      eventId = await insertAllDayEvent(
+        accessToken,
+        calendarId,
+        summary,
+        dateStr,
+        "InternshipTracker deadline"
+      );
+    }
     const { error } = await supabaseAdmin
       .from("google_calendar_event_links")
-      .update({ synced_deadline: dateStr, updated_at: new Date().toISOString() })
+      .update({
+        google_event_id: eventId,
+        synced_deadline: dateStr,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", link.id);
     if (error) throw new Error(error.message);
   }
@@ -222,16 +240,36 @@ export async function syncGoogleCalendar(userId: string): Promise<SyncResult> {
     if (error) throw new Error(error.message);
   }
 
-  // Keep already-pushed interviews in step (time/title may have changed).
+  // Keep already-pushed interviews in step (time/title may have changed). A
+  // stale event id (event deleted in Google, or pointing into an old calendar
+  // from a previous connection) means re-create rather than fail.
   for (const ev of iPlan.patches) {
-    await patchTimedEvent(
-      accessToken,
-      calendarId,
-      ev.google_event_id as string,
-      ev.title,
-      ev.starts_at,
-      resolveEnd(ev.starts_at, ev.ends_at)
-    );
+    try {
+      await patchTimedEvent(
+        accessToken,
+        calendarId,
+        ev.google_event_id as string,
+        ev.title,
+        ev.starts_at,
+        resolveEnd(ev.starts_at, ev.ends_at)
+      );
+    } catch (err) {
+      if (!(err instanceof StaleEventError)) throw err;
+      const eventId = await insertTimedEvent(
+        accessToken,
+        calendarId,
+        ev.title,
+        ev.starts_at,
+        resolveEnd(ev.starts_at, ev.ends_at),
+        ev.description ?? undefined
+      );
+      const { error } = await supabaseAdmin
+        .from("calendar_events")
+        .update({ google_event_id: eventId })
+        .eq("id", ev.id)
+        .eq("user_id", userId);
+      if (error) throw new Error(error.message);
+    }
   }
 
   // Remove from Google interviews that are no longer confirmed; clear the id so
