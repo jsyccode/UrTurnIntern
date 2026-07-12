@@ -84,6 +84,19 @@ export async function deleteEventLinks(userId: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+// Interviews store their Google id on the calendar_events row itself (not in
+// the links table), so connect/disconnect must clear those too — otherwise the
+// next sync patches event ids that only existed in the old calendar and Google
+// answers 404.
+export async function clearInterviewEventIds(userId: string): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("calendar_events")
+    .update({ google_event_id: null })
+    .eq("user_id", userId)
+    .not("google_event_id", "is", null);
+  if (error) throw new Error(error.message);
+}
+
 // Fresh access token + app calendar id for a connected user, or null if the
 // user hasn't connected Google. Used by deadline/interview push and FreeBusy
 // conflict checks.
