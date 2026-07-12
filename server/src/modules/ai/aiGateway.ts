@@ -4,17 +4,11 @@
 //      requests back-to-back.
 //   2. SPACE — consecutive calls to the same model are spaced by GEMINI_MIN_SPACING_MS to stay
 //      under the per-minute request limit.
-//   3. PREFLIGHT — if today's per-model daily budget is already spent, fail fast (AiQuotaError)
-//      WITHOUT burning a doomed request.
-//   4. COUNT — a successful call increments the shared daily counter; a real per-day 429 snaps the
-//      bucket to exhausted so the UI reflects 0 immediately.
-// Callers still wrap this in withAiRetry, which retries a per-minute 429 and fails fast on a
-// per-day one (see aiRetryService).
+// Quota enforcement itself is the API's 429, classified and retried by withAiRetry (per-minute
+// waits, per-day fails fast with a clear message).
 
 import { GoogleGenAI } from "@google/genai";
 import { env } from "../../config/env.js";
-import { AiQuotaError, classifyRateLimit } from "./aiRetryService.js";
-import { capForModel, getUsage, incrementUsage, markExhausted } from "./aiUsageService.js";
 
 let client: GoogleGenAI | null = null;
 function getClient(): GoogleGenAI {
@@ -56,23 +50,11 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
 export async function generateContentGoverned(args: GenerateContentArgs): Promise<GenerateContentResult> {
   const model = args.model;
   return enqueue(async () => {
-    // Preflight the daily budget — don't spend a call we know will 429.
-    if ((await getUsage(model)) >= capForModel(model)) throw new AiQuotaError("daily");
-
     // Space consecutive calls to this model.
     const wait = env.GEMINI_MIN_SPACING_MS - (Date.now() - (lastCallAt.get(model) ?? 0));
     if (wait > 0) await sleep(wait);
     lastCallAt.set(model, Date.now());
 
-    try {
-      const response = await getClient().models.generateContent(args);
-      await incrementUsage(model);
-      return response;
-    } catch (err) {
-      // A genuine per-day 429 means the true allowance is spent — snap the bucket to exhausted so
-      // the budget UI corrects to 0. withAiRetry will surface this as AiQuotaError("daily").
-      if (classifyRateLimit(err).kind === "perDay") await markExhausted(model);
-      throw err;
-    }
+    return getClient().models.generateContent(args);
   });
 }

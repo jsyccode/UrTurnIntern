@@ -33,9 +33,9 @@ export type Verdict = "met" | "partial" | "missing";
 // nothing.
 //
 //   Met     → 1.00
-//   Partial → 0.40
+//   Partial → 0.50
 //   Missing → 0.00
-const CREDIT: Record<Verdict, number> = { met: 1, partial: 0.4, missing: 0 };
+const CREDIT: Record<Verdict, number> = { met: 1, partial: 0.5, missing: 0 };
 
 // ─── Résumé → plain text (what the LLM judges against) ────────────────────────
 
@@ -123,21 +123,59 @@ export function normaliseSection(raw: string): SectionToken {
   return "none";
 }
 
-const judgeSchema = z.object({
-  results: z.array(
-    z.object({
-      index: z.number().int().min(0),
-      verdict: z.enum(["met", "partial", "missing"]),
-      reason: z.string(),
-      // Accept any string and normalise — the model often returns a section LABEL, not the token.
-      section: z.string().optional().default("none"),
-      // Verbatim snippet from the résumé that supports a met/partial verdict ("" for missing).
-      evidence: z.string().optional().default(""),
-    })
-  ),
-});
-
 export type Judged = { verdict: Verdict; reason: string; section: string; evidence: string };
+type JudgeRow = { index: number; verdict: Verdict; reason: string; section: string; evidence: string };
+
+// Map the model's verdict text onto the three tokens we score on, tolerating the ordinary ways a model
+// drifts from the contract: case, whitespace, and elaborations ("Met", "fully met", "partially met",
+// "partial credit", "not met"/"none"/"absent"). Returns null only when the text names no recognisable
+// verdict at all. Order matters — "not met" contains "met", so missing is tested before met.
+function normaliseVerdict(v: unknown): Verdict | null {
+  if (typeof v !== "string") return null;
+  const s = v.toLowerCase();
+  if (s.includes("partial")) return "partial";
+  if (s.includes("miss") || s.includes("not met") || s.includes("none") || s.includes("absent")) return "missing";
+  if (s.includes("met") || s.includes("satisf") || s.includes("yes")) return "met";
+  return null;
+}
+
+// Turn a raw judge response into scored rows, REPAIRING the common drifts instead of rejecting the
+// whole batch for one stray field. A strict all-or-nothing schema check meant a single row with
+// "verdict":"Met" or "index":"3" failed the ENTIRE parse — and because the judge runs at temperature 0,
+// every retry reproduced the identical bad row (≈23s of backoff for nothing). Here each row is coerced
+// independently: unwrap {results:[…]} or a bare […], accept a numeric-string index, normalise the
+// verdict, default the free-text fields. Only a row with no usable index or verdict is dropped — its
+// requirement then reads as ungraded and is caught by the completeness check in callJudge.
+function coerceJudgeRows(raw: unknown): JudgeRow[] {
+  const arr: unknown[] = Array.isArray(raw)
+    ? raw
+    : Array.isArray((raw as { results?: unknown })?.results)
+      ? (raw as { results: unknown[] }).results
+      : [];
+  const rows: JudgeRow[] = [];
+  for (const item of arr) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const index = Number(r.index);
+    const verdict = normaliseVerdict(r.verdict);
+    if (!Number.isInteger(index) || index < 0 || !verdict) continue;
+    rows.push({
+      index,
+      verdict,
+      reason: typeof r.reason === "string" ? r.reason : "",
+      section: typeof r.section === "string" ? r.section : "none",
+      evidence: typeof r.evidence === "string" ? r.evidence : "",
+    });
+  }
+  return rows;
+}
+
+// A requirement the model didn't return a usable verdict for, even after coercion. It is NOT scored
+// as "missing" — llmJudgeMatch drops these from the run and tells the user to Re-analyse — so one
+// straggler can neither tank nor fail the whole score. The marker rides in `reason` because it never
+// reaches the client (these rows are excluded before requirement rows are built).
+const UNGRADED_REASON = "__ungraded__";
+const UNGRADED: Judged = { verdict: "missing", reason: UNGRADED_REASON, section: "none", evidence: "" };
 
 // The single production judge call: grades a batch of requirements against the whole résumé in ONE
 // Gemini request. Called by gradeAll for every cache-miss.
@@ -150,8 +188,9 @@ export async function callJudge(
     .map((r, i) => {
       const tier = r.origin === "required" ? "must-have" : "preferred";
       const alt = r.alternativeGroup ? ` · alt:${r.alternativeGroup}` : "";
+      const dur = r.durationBounded ? " · duration-bundled" : "";
       const jd = r.evidence ? ` (JD: "${r.evidence}")` : "";
-      return `${i}. [${tier} · ${r.category}${alt}] ${r.label}${jd}`;
+      return `${i}. [${tier} · ${r.category}${alt}${dur}] ${r.label}${jd}`;
     })
     .join("\n");
 
@@ -196,6 +235,7 @@ CRITICAL — but do NOT over-penalise actual DEGREE requirements (the one place 
 STILL be strict where it genuinely matters:
 - Genuinely different technologies are NOT equivalent: Java ≠ JavaScript, AWS ≠ GCP ≠ Azure, React ≠ Angular, SQL ≠ NoSQL — unless the JD itself says "or similar".
 - Honour negation ("limited exposure to X" → missing/partial).
+- Requirements tagged "duration-bundled" ask for a LENGTH of experience with a skill ("1 year of hands-on programming"). Judge ONLY whether the SKILL is demonstrated, by the normal rules above. NEVER return "missing" merely because the résumé does not state how long the candidate has done it — the scorer accounts for the unverifiable duration separately.
 
 For each requirement also return:
 - "reason": ≤ 20 words. If met indirectly, STATE THE BASIS (e.g. "BSc Computer Science satisfies CS-or-related degree"). If PARTIAL, state the GAP — name the adjacent work AND what's missing for full credit (e.g. "N-tier backend is adjacent, but no distributed mechanism is named").
@@ -239,7 +279,13 @@ Only after passing all three checks, emit the JSON.
 Return JSON only:
 { "results": [ { "index": <int>, "verdict": "met"|"partial"|"missing", "reason": "<text>", "section": "summary"|"education"|"experience"|"project"|"skills"|"none", "evidence": "<verbatim résumé snippet or empty>" } ] }`;
 
-  const parsed = await withAiRetry(async () => {
+  // Parsing lives INSIDE withAiRetry so only a GENUINELY unrecoverable response is retried. Field-level
+  // drift (a capitalised verdict, a numeric-string index, a bare top-level array instead of {results})
+  // is REPAIRED by coerceJudgeRows, not retried — at temperature 0 a retry would reproduce it exactly.
+  // The one thing still worth a retry is a TRUNCATED response that never graded some requirements: that
+  // is missing DATA, so we require a verdict for every requirement index and retry if any is absent
+  // (never silently score an ungraded requirement as "missing", which would wrongly tank the score).
+  const validated = await withAiRetry(async () => {
     const response = await generateContentGoverned({
       model: env.GEMINI_JUDGE_MODEL,
       contents: prompt,
@@ -255,15 +301,26 @@ Return JSON only:
       },
     });
     if (!response.text) throw new Error("Empty judge response");
-    return parseAiJson(response.text);
+    const rows = coerceJudgeRows(parseAiJson(response.text));
+    const covered = new Set(rows.map((r) => r.index));
+    const ungraded = reqs.map((_, i) => i).filter((i) => !covered.has(i));
+    // Retry ONLY a badly-broken response — MOST requirements ungraded, usually a truncated batch. A
+    // handful of stragglers is NOT worth a whole-batch retry (at temperature 0 it just reproduces the
+    // same gap): accept the response and mark those rows UNGRADED. llmJudgeMatch then drops them from
+    // the score with a "tap Re-analyse" note, instead of failing everything or scoring them missing.
+    if (ungraded.length > reqs.length / 2) {
+      throw new Error(
+        `AI did not return valid JSON (incomplete judge response — ${ungraded.length} of ${reqs.length} requirements ungraded)`
+      );
+    }
+    return rows;
   });
 
-  const validated = judgeSchema.parse(parsed);
   return reqs.map((_, i) => {
-    const row = validated.results.find((r) => r.index === i);
+    const row = validated.find((r) => r.index === i);
     return row
       ? { verdict: row.verdict, reason: row.reason, section: normaliseSection(row.section), evidence: row.evidence }
-      : { verdict: "missing" as Verdict, reason: "No verdict returned.", section: "none", evidence: "" };
+      : UNGRADED;
   });
 }
 
@@ -275,7 +332,9 @@ Return JSON only:
 // here → treated as a miss and recomputed (harmless).
 
 function perReqHash(req: Requirement, projection: string): string {
-  const sig = `${req.key}:${req.origin}:${req.category}:${req.evidence}`;
+  // durationBounded is folded in so flipping the flag (a compile-rule change) re-grades exactly the
+  // affected requirements instead of serving verdicts judged under the old duration semantics.
+  const sig = `${req.key}:${req.origin}:${req.category}:${req.evidence}${req.durationBounded ? ":durationBounded" : ""}`;
   return createHash("sha256")
     .update(`${sig}||${projection}||${env.GEMINI_JUDGE_MODEL}||${PROMPT_VERSION}`)
     .digest("hex");
@@ -292,6 +351,21 @@ function perReqHash(req: Requirement, projection: string): string {
 // Prior verdicts are keyed by the GROUP (displayed) key, so the projection is decided per group and
 // shared by its alternative members. A no-change re-score reproduces identical keys → all cache hits
 // → zero grade calls → identical result (stability by determinism, not by freezing).
+// The résumé projection a MET verdict is cache-keyed on: pinned to JUST its evidence section (an edit
+// elsewhere then leaves the key unchanged → a full-credit match is memoized, never re-graded), and the
+// whole résumé when the section is unknown/empty. The READER (requirementCacheKeys, from the prior
+// verdict) and the WRITER (llmJudgeMatch's mirror-write, from the fresh verdict) BOTH derive the key
+// through this, so a met verdict is stored under the EXACT key the next prior-carrying re-score reads.
+function metSectionProjection(
+  section: string | undefined,
+  sections: ResumeSections,
+  resumeText: string
+): string {
+  if (!section) return resumeText;
+  const token = normaliseSection(section);
+  return token !== "none" && sections[token] ? `@${token}:${sections[token]}` : resumeText;
+}
+
 export function requirementCacheKeys(
   reqs: Requirement[],
   resume: ResumeJson,
@@ -303,16 +377,13 @@ export function requirementCacheKeys(
   const keys: string[] = new Array(reqs.length);
   for (const { memberIdx, repKey } of groupMembership(reqs)) {
     const p = priorByKey.get(repKey);
-    let projection = resumeText;
-    if (p && p.userVerdict === undefined) {
-      const v = VERDICT_FOR_STATE[p.state];
-      if (v === "met" && p.section) {
-        const token = normaliseSection(p.section);
-        if (token !== "none" && sections[token]) {
-          projection = `@${token}:${sections[token]}`;
-        }
-      }
-    }
+    // A prior MET pins to its evidence section (memoized across untouched-section edits); everything
+    // else keys on the whole résumé so any change re-grades it. Same helper the mirror-write uses, so
+    // the read key on a re-score matches the write key from the cold analysis.
+    const projection =
+      p && p.userVerdict === undefined && VERDICT_FOR_STATE[p.state] === "met"
+        ? metSectionProjection(p.section, sections, resumeText)
+        : resumeText;
     for (const i of memberIdx) keys[i] = perReqHash(reqs[i]!, projection);
   }
   return keys;
@@ -365,14 +436,37 @@ async function gradeAll(
 
 // ─── Scoring helpers ──────────────────────────────────────────────────────────
 
-function weightedCoverage(entries: Array<{ weight: number; credit: number }>): number | null {
-  let w = 0;
-  let c = 0;
-  for (const e of entries) {
-    w += e.weight;
-    c += e.weight * e.credit;
+// Largest-remainder (Hamilton) apportionment: hand out `total` WHOLE marks across `weights` so the
+// result sums to EXACTLY `total`. Each group first takes floor(share); the leftover marks then go to
+// the groups with the largest fractional remainders (ties broken by index, so it's deterministic and
+// stable across re-scores). This is what lets the "exam" reconcile — Σ mark === total — instead of
+// rounding each group's share on its own, where Σ round(xᵢ) ≠ round(Σ xᵢ) and a category's rows no
+// longer add up to its shown total.
+//
+// `minEach` reserves that many marks for EVERY group before the weighted split of the remainder.
+// Without it, a requirement whose exact share (total·w/Σw) is below ~1 floors to 0 — a real
+// requirement worth nothing: Met or Missing it earns 0 AND adds 0 to its category's available marks,
+// so a genuine gap stops denting coverage and a category can read the contradictory "100% covered ·
+// 1 missing". A floor of 1 keeps every requirement meaningful and makes any gap cost something. The
+// reserve is applied only when it fits (minEach·n ≤ total); with more groups than marks it falls back
+// to a pure weighted split so the sum can never exceed `total`.
+function apportionMarks(weights: number[], total: number, minEach = 0): number[] {
+  const n = weights.length;
+  const sum = weights.reduce((s, w) => s + w, 0);
+  if (n === 0) return [];
+  if (sum <= 0 || total <= 0) return weights.map(() => 0);
+  const floor = minEach > 0 && minEach * n <= total ? minEach : 0;
+  const pool = total - floor * n; // marks left to split by weight after the per-group reserve
+  const exact = weights.map((w) => floor + (pool * w) / sum);
+  const marks = exact.map((e) => Math.floor(e));
+  let remaining = total - marks.reduce((s, m) => s + m, 0);
+  const byRemainder = exact
+    .map((e, i) => ({ i, frac: e - Math.floor(e) }))
+    .sort((a, b) => (b.frac !== a.frac ? b.frac - a.frac : a.i - b.i));
+  for (let k = 0; remaining > 0 && k < byRemainder.length; k++, remaining--) {
+    marks[byRemainder[k]!.i]!++;
   }
-  return w === 0 ? null : c / w;
+  return marks;
 }
 
 // Band thresholds match Jobscan's guidance (75+ = strong target). A missing high-importance
@@ -477,12 +571,15 @@ const STATE_FOR: Record<Verdict, RequirementRow["state"]> = {
   missing: "missing",
 };
 
-// ─── Prior verdicts: a memoization HINT, not an override ──────────────────────
-// On a re-score after a tailoring edit the client sends back its CURRENT verdicts. The scorer uses
-// them ONLY to choose each requirement's cache projection (see requirementCacheKeys): a solid,
-// full-credit match is pinned to its evidence section so an untouched-section edit doesn't re-grade
-// it, while a gap is keyed on the whole résumé so any genuine improvement is caught. No verdict is
-// ever floored or frozen — re-grading is honest and independent; the prior set is a cache hint only.
+// ─── Prior verdicts: the stability baseline, not an override ──────────────────
+// On a re-score after a tailoring edit the client sends back its CURRENT verdicts. They serve three
+// jobs: (1) choose each requirement's cache projection (requirementCacheKeys) — a full-credit match
+// is pinned to its evidence section, a gap is keyed on the whole résumé so a genuine improvement is
+// always caught; (2) preserveMetVerdicts — a prior match whose evidence still exists can't be
+// noisily re-rolled down; (3) preserveGapVerdicts — a prior gap can't be noisily re-rolled up on
+// evidence that pre-existed the edit. Together: a verdict only moves when the résumé text relevant
+// to it actually changed. Nothing is frozen — new/removed evidence re-grades honestly, and
+// forceRescore ("Re-analyse", sent without priors) is always a fully independent re-grade.
 export type PriorVerdict = {
   key: string;
   state: RequirementRow["state"];
@@ -517,6 +614,16 @@ function stripToWords(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
+// Whole-word containment on stripToWords output: does `needle` appear in `haystack` on WORD boundaries?
+// Padding both with spaces means a short skill token like "r" or "c" matches only a standalone "r"/"c"
+// — never the letter buried inside "science" or "bsc". A raw `.includes` matched those substrings and
+// wrongly demoted real one/two-letter skills (R, C) as "degree-only" evidence. Multi-word snippets
+// ("n tier backend") still match only when those words appear consecutively. Empty needle → false.
+function tokenIncludes(haystack: string, needle: string): boolean {
+  if (!needle) return false;
+  return ` ${haystack} `.includes(` ${needle} `);
+}
+
 // The degree/entry lines of the Education section — the text that must NOT, on its own, satisfy a
 // specific competency. Built from the same fields resumeToText serialises for the header line.
 function educationHeaderLines(resume: ResumeJson): string[] {
@@ -549,13 +656,17 @@ export function groundVerdicts(
   return judged.map((j, i) => {
     if (j.verdict === "missing") return j;
     const evN = stripToWords(j.evidence ?? "");
-    // (1) Grounding: the cited snippet must actually exist in the résumé text.
-    if (evN.length < 4 || !haystack.includes(evN)) return GROUNDING_DEMOTION;
-    // (2) Degree-inference: a specific (non-qualification) competency can't be satisfied by the
-    //     degree line itself — only by a bullet/skill that names it. If the evidence IS (a substring
-    //     of) an education header line, it's degree-inference → demote.
+    // (1) Grounding: the cited snippet must actually exist in the résumé text, as WHOLE WORDS. Any
+    // real mention grounds the verdict — including short skill tokens (SQL, AWS, Go, C, R). Whole-word
+    // (tokenIncludes) matches a standalone "r"/"c" but not the letter inside "science", so short skills
+    // aren't falsely dropped; an empty snippet (no mention at all) still fails. No length floor.
+    if (!tokenIncludes(haystack, evN)) return GROUNDING_DEMOTION;
+    // (2) Degree-inference: a specific (non-qualification) competency can't be satisfied by the degree
+    //     line itself — only by a bullet/skill that names it. If the evidence is (whole-word) an
+    //     education header line, it's degree-inference → demote. Whole-word here is what stops a
+    //     one-letter skill like "R"/"C" being demoted just because that letter sits inside "Bachelor".
     const req = reqs[i]!;
-    if (req.category !== "qualification" && eduHeaders.some((h) => h === evN || h.includes(evN))) {
+    if (req.category !== "qualification" && eduHeaders.some((h) => tokenIncludes(h, evN))) {
       return GROUNDING_DEMOTION;
     }
     return j;
@@ -589,7 +700,7 @@ export function preserveMetVerdicts(
     if (!p || p.userVerdict !== undefined) continue; // ledger has final say elsewhere
     if (VERDICT_FOR_STATE[p.state] !== "met") continue; // only guard a prior MATCH
     const evN = stripToWords(p.evidence ?? "");
-    if (evN.length < 4 || !haystack.includes(evN)) continue; // its proof must still be present
+    if (!tokenIncludes(haystack, evN)) continue; // its proof must still be present as whole words (a standalone "r"/"c", not the letter inside a word)
     // If the group already grades as a match on this re-roll, there's nothing to preserve.
     const bestCredit = Math.max(...memberIdx.map((i) => CREDIT[out[i]!.verdict]));
     if (bestCredit >= CREDIT.met) continue;
@@ -606,6 +717,71 @@ export function preserveMetVerdicts(
   return out;
 }
 
+// ─── Duration cap: a duration-bundled skill maxes out at partial ───────────────
+// A requirement like "1 year of hands-on Python" bundles a SKILL (judged against the résumé) with a
+// DURATION (which a résumé cannot verify). The judge is told to grade only the skill; this cap then
+// deterministically converts a full "met" into "partial": the skill earns its adjacent-work credit,
+// the unverifiable duration withholds the rest. partial/missing pass through unchanged. Runs at
+// read time (like grounding) so cached verdicts are capped too; the user ledger still overrides in
+// buildGroups — an explicit "I have this" is full credit, duration claim included.
+export function capDurationBoundedVerdicts(reqs: Requirement[], judged: Judged[]): Judged[] {
+  return judged.map((j, i) => {
+    if (!reqs[i]!.durationBounded || j.verdict !== "met") return j;
+    return {
+      ...j,
+      verdict: "partial",
+      reason: `${j.reason ? j.reason.replace(/\.?\s*$/, ". ") : ""}Capped at partial: the skill is shown, but a résumé can't verify the required duration.`,
+    };
+  });
+}
+
+// ─── Ratchet guard: a gap only upgrades on NEW evidence ────────────────────────
+// The symmetric partner to preserveMetVerdicts. Any edit re-keys every partial/missing requirement
+// (whole-résumé projection), forcing a fresh judge roll over ALL gaps — and the judge is not
+// reproducible run-to-run, so an unrelated gap can flip to met/partial citing evidence that was
+// ALREADY in the résumé when the previous roll judged it a gap. preserveMetVerdicts suppresses the
+// downward noise but nothing suppressed the upward noise, so every edit harvested random upgrades
+// and the score ratcheted up. This guard closes that direction: a prior partial/missing may only
+// upgrade when the evidence it now cites contains text that was NOT in the previously-scored résumé
+// — i.e. the upgrade was actually earned by the edit. Pre-existing evidence means the previous roll
+// saw exactly this text and judged it a gap, so the flip is re-roll noise → the prior verdict is
+// restored. Not a freeze: new/changed evidence upgrades immediately, and the explicit "Re-analyse"
+// (forceRescore, no priors) plus the user ledger remain the honest escape hatches when the ORIGINAL
+// roll under-credited something. Skips user-ledger'd requirements (buildGroups owns those).
+export function preserveGapVerdicts(
+  reqs: Requirement[],
+  judged: Judged[],
+  previousResumeText: string | undefined,
+  priorVerdicts?: PriorVerdict[]
+): Judged[] {
+  if (!previousResumeText || !priorVerdicts || priorVerdicts.length === 0) return judged;
+  const priorByKey = new Map(priorVerdicts.map((p) => [p.key, p]));
+  const prevHaystack = stripToWords(previousResumeText);
+  const out = judged.slice();
+  for (const { memberIdx, repKey } of groupMembership(reqs)) {
+    const p = priorByKey.get(repKey);
+    if (!p || p.userVerdict !== undefined) continue; // ledger has final say elsewhere
+    const priorVerdict = VERDICT_FOR_STATE[p.state];
+    if (priorVerdict === "met") continue; // only guard a prior GAP (preserveMetVerdicts owns mets)
+    // Checked per MEMBER: the group displays its best member, so every upgraded member must justify
+    // itself — one genuinely-new snippet upgrades the group, pre-existing snippets are reverted.
+    for (const i of memberIdx) {
+      const j = out[i]!;
+      if (CREDIT[j.verdict] <= CREDIT[priorVerdict]) continue; // downgrades/same are not ours to police
+      const evN = stripToWords(j.evidence ?? "");
+      if (evN && !tokenIncludes(prevHaystack, evN)) continue; // whole-word: earned by new/changed text → accept
+      out[i] = {
+        verdict: priorVerdict,
+        reason: p.reason?.trim() || j.reason,
+        section: p.section ?? j.section,
+        // A restored partial keeps its prior snippet (grounding re-validates it); missing cites nothing.
+        evidence: priorVerdict === "partial" ? (p.evidence ?? "") : "",
+      };
+    }
+  }
+  return out;
+}
+
 // ─── Public entry point ───────────────────────────────────────────────────────
 
 export async function llmJudgeMatch(
@@ -614,7 +790,11 @@ export async function llmJudgeMatch(
   ledger?: UserLedger,
   sourceText?: string,
   priorVerdicts?: PriorVerdict[],
-  forceRescore?: boolean
+  forceRescore?: boolean,
+  // The résumé as it was at the LAST analysis — what priorVerdicts were judged against. Lets
+  // preserveGapVerdicts tell a genuinely-earned upgrade (evidence is new text) from re-roll noise
+  // (evidence pre-existed). Sent by the client alongside priorVerdicts; absent → guard is a no-op.
+  previousResume?: ResumeJson
 ): Promise<MatchAnalysis> {
   // sourceText (the original JD text) activates the hallucination guard in compileRequirements:
   // any extracted requirement whose evidence quote is not present in the JD is dropped.
@@ -657,7 +837,6 @@ export async function llmJudgeMatch(
       missIdx.map((i) => reqs[i]!),
       jobContext.seniority ?? "unknown"
     );
-    await Promise.all(missIdx.map((i, j) => saveVerdict(keys[i]!, fresh[j]!)));
     missIdx.forEach((i, j) => {
       cached[i] = fresh[j]!;
     });
@@ -670,13 +849,65 @@ export async function llmJudgeMatch(
   // Re-analyse (no priorVerdicts sent), which stay fully honest re-grades.
   judged = preserveMetVerdicts(reqs, judged, resumeText, priorVerdicts);
 
+  // Ratchet guard (the symmetric partner) — a prior gap only upgrades when its cited evidence is
+  // text the previous roll never saw; a flip justified by pre-existing text is re-roll noise and the
+  // prior verdict is restored. No-op without previousResume/priorVerdicts.
+  judged = preserveGapVerdicts(
+    reqs,
+    judged,
+    previousResume ? resumeToText(previousResume) : undefined,
+    priorVerdicts
+  );
+
+  // Persist POST-guard verdicts for the requirements actually re-judged this run, so the cache
+  // always stores exactly what was scored — a noisy upgrade the guard reverted must never be
+  // readable as truth by the next re-score. (Grounding stays read-time, applied to hits too.)
+  if (missIdx.length > 0) {
+    // Never cache an UNGRADED straggler — leave it a miss so the next run (or Re-analyse) re-grades it.
+    await Promise.all(
+      missIdx.map((i) =>
+        judged[i]!.reason === UNGRADED_REASON ? Promise.resolve() : saveVerdict(keys[i]!, judged[i]!)
+      )
+    );
+    // Mirror-write: a MET verdict's NEXT prior-carrying re-score reads it under the section-pinned key
+    // (requirementCacheKeys), but this run stored it under the whole-résumé read key above — so that
+    // first re-score would MISS and needlessly re-judge every settled match, letting judge noise
+    // (e.g. a degree-line inference) demote it and cancel a real gain. Also store each met under the
+    // section-pinned key it will be read by, making that re-score a true hit.
+    const sections = resumeSections(resume);
+    await Promise.all(
+      missIdx.flatMap((i) => {
+        const f = judged[i]!;
+        if (f.verdict !== "met") return [];
+        const pinnedKey = perReqHash(reqs[i]!, metSectionProjection(f.section, sections, resumeText));
+        return pinnedKey === keys[i] ? [] : [saveVerdict(pinnedKey, f)];
+      })
+    );
+  }
+
+  // Drop any requirement the judge still didn't grade (a straggler the model omitted that no prior
+  // verdict rescued). Excluding it — rather than scoring it "missing" — stops one ungraded row from
+  // tanking OR failing the whole score; the count is surfaced below so the user can Re-analyse.
+  let scoredReqs = reqs;
+  const ungradedCount = judged.filter((j) => j.reason === UNGRADED_REASON).length;
+  if (ungradedCount > 0) {
+    const keep = judged.map((j) => j.reason !== UNGRADED_REASON);
+    scoredReqs = reqs.filter((_, i) => keep[i]!);
+    judged = judged.filter((_, i) => keep[i]!);
+  }
+
   // Strict grounding backstop — the FINAL authority over the judge: a credited verdict must quote
   // evidence that physically exists, and a specific competency can't be satisfied by the degree line
   // alone. Re-applied on every read (including cache hits) so it's deterministic. The user ledger
   // still overrides inside scoreFromVerdicts, so an "I have this" confirmation is never demoted.
-  judged = groundVerdicts(reqs, judged, resume, resumeText);
+  judged = groundVerdicts(scoredReqs, judged, resume, resumeText);
 
-  const analysis = scoreFromVerdicts(reqs, judged, ledger);
+  // Duration cap — a duration-bundled requirement's demonstrated skill earns at most partial (the
+  // duration itself is unverifiable from a résumé). Read-time and last, so no guard can exceed it.
+  judged = capDurationBoundedVerdicts(scoredReqs, judged);
+
+  const analysis = scoreFromVerdicts(scoredReqs, judged, ledger);
+  if (ungradedCount > 0) analysis.ungradedCount = ungradedCount;
   return eligibilityChecks.length > 0 ? { ...analysis, eligibilityChecks } : analysis;
 }
 
@@ -692,21 +923,33 @@ export function scoreFromVerdicts(
 ): MatchAnalysis {
   const groups = buildGroups(reqs, judged, ledger);
 
-  // ── Scores ────────────────────────────────────────────────────────────────
-  const creditOf = (g: Group) => CREDIT[g.verdict]; // met:1, partial:0.4, missing:0 (no section cap)
-  const entry = (g: Group) => ({ weight: g.weight, credit: creditOf(g) });
-  const overall = weightedCoverage(groups.map(entry)) ?? 0;
-  // ── Fixed marking scheme: each requirement (after alternatives collapse to one group) is worth a
-  // set number of marks out of 100, allocated from its deterministic weight. The headline equals
-  // Σ(mark × credit), so the per-requirement breakdown reconciles exactly to the score — an "exam".
-  const totalWeight = groups.reduce((s, g) => s + g.weight, 0);
-  const markOf = (g: Group) => (totalWeight > 0 ? Math.round((100 * g.weight) / totalWeight) : 0);
+  // ── Fixed marking scheme (largest-remainder apportionment) ──────────────────
+  // 100 WHOLE marks are apportioned across the groups by weight so Σ mark === 100 EXACTLY; the earned
+  // score and every category subtotal are then derived by SUMMING these per-group integers. Rounding
+  // each group's fractional share on its own (round(100·wᵢ/Σw)) AND separately rounding the category
+  // aggregate made the two disagree — Σ round(xᵢ) ≠ round(Σ xᵢ) — so a category read "/13" while its
+  // five rows summed to 15. One canonical integer per group makes the exam reconcile at every level:
+  // rows → category → 100. Every group is floored at 1 mark (minEach) so no real requirement is worth
+  // 0 (a missing one always dents its coverage), WITHOUT flattening the weight spread the way a
+  // 2-mark floor did — must-haves keep the bulk of the marks, so they weigh far more than nice-to-haves.
+  const creditOf = (g: Group) => CREDIT[g.verdict]; // met:1, partial:0.5, missing:0
+  const marks = apportionMarks(groups.map((g) => g.weight), 100, 1);
+  const markByKey = new Map(groups.map((g, i) => [g.key, marks[i]!]));
+  const markOf = (g: Group) => markByKey.get(g.key) ?? 0;
+  // Earned per group = mark × credit, kept EXACT (no per-group rounding). With credit ∈ {0, 0.5, 1}
+  // and integer marks, each group's earned is always a whole or half mark, so rows → category → total
+  // reconcile precisely; only the final headline % is rounded, once. Rounding each group on its own
+  // instead distorted partial credit (round(mark × 0.5) rounds a 0.5 UP, so an odd-mark partial earned
+  // more than half, and a 1-mark partial earned a full mark — indistinguishable from Met).
+  const earnedOf = (g: Group) => markOf(g) * creditOf(g);
+  const overallMatchScore = Math.round(groups.reduce((s, g) => s + earnedOf(g), 0));
+
   const required = groups.filter((g) => g.origin === "required");
   const hasUnmetHighMustHave = required.some((g) => g.importance === "high" && g.verdict === "missing");
-  // Soft knockout: a missing high-importance must-have caps the headline below the "strong"
-  // band (≤74), so the number stays honest with the band (see bandFor).
-  const rawScore = Math.round(100 * overall);
-  const overallMatchScore = hasUnmetHighMustHave ? Math.min(74, rawScore) : rawScore;
+  // "Not a STRONG match while a must-have is missing" is a BAND concern, enforced once in bandFor
+  // (strong→moderate on hasUnmetHighMustHave). We deliberately do NOT clamp the number — a removed
+  // Math.min(74, …) once froze the headline at 74 and hid tailoring gains — so it stays the honest
+  // earned-marks total.
 
   // ── Requirement rows (sorted: gaps first, must-haves first) ─────────────────
   const order: Record<Verdict, number> = { missing: 0, partial: 1, met: 2 };

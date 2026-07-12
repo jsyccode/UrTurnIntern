@@ -9,7 +9,7 @@ import { env } from "../../config/env.js";
 import { withAiRetry } from "../ai/aiRetryService.js";
 import { generateContentGoverned } from "../ai/aiGateway.js";
 import { thinkingLevel } from "../ai/thinkingLevel.js";
-import { parseAiJson } from "../ai/aiJsonService.js";
+import { parseAiJson, parseAiResponse } from "../ai/aiJsonService.js";
 import type { ResumeJson } from "./resumeTypes.js";
 import type { JobContext } from "../jobContexts/jobContextTypes.js";
 
@@ -107,7 +107,7 @@ export function buildWeakSpotBlock(targets: TailorTarget[], isEntrySection: bool
         .join("; ");
       const together =
         g.targets.length > 1
-          ? ` These ${g.targets.length} requirements ALL come from this ONE line — lift them TOGETHER in a SINGLE rewrite of this bullet (one named mechanism may satisfy several via cross-credit); do NOT spread them across other bullets.`
+          ? ` These ${g.targets.length} requirements come from this ONE line. IF a concrete mechanism already true in the résumé can lift several of them at once (cross-credit), do it in a SINGLE rewrite of this bullet — do NOT spread them across other bullets. BUT "together" applies ONLY to rewriting: if you CANNOT truthfully lift them and must ask instead, each of these ${g.targets.length} requirements STILL needs its OWN separate, self-labelling question — cross-credit is only real once the user confirms the mechanism, so one question must NEVER stand in for the others, and you must never drop one just because it shares a line with another.`
           : "";
       return `BULLET ${i + 1}: "${g.evidence}"\n   scores PARTIAL on: ${reqs}.${together}`;
     })
@@ -131,7 +131,11 @@ HOW A REQUIREMENT EARNS FULL CREDIT (so your rewrite actually lifts the score):
 DO NOT FAKE PROGRESS (this is critical):
 - If a weak spot is a specific technical area and the résumé does NOT already name such a concrete mechanism verbatim, then NO truthful rewrite you can make will lift it past "partial". Rephrasing the same generic words does not help — and worse, sprinkling the skill across extra bullets manufactures NEW partial matches elsewhere. So DO NOT do it.
 - Instead, address that weak spot in your "reply": tell the user plainly that you can't raise it without inventing a tool they didn't list, and ASK whether they actually used a specific one (name likely candidates, e.g. "Which database did you use — Postgres, MongoDB, Redis?"). Only if they confirm a real one in the conversation may you then weave that named mechanism in. Return NO suggestion for that weak spot until they do.
-- DO THIS FOR EVERY WEAK SPOT YOU CANNOT TRUTHFULLY LIFT — skip none. When SEVERAL weak spots each need a mechanism you can't find in the résumé, ask about ALL of them in the SAME reply: one short, clear question per weak spot, each naming that area's likely candidates (e.g. databases → "Postgres, MongoDB, Redis?"; networking → "WebSockets, raw sockets, gRPC?"; distributed systems → "a message queue, sharding, replication?"). Never silently drop a weak spot you didn't lift — if you can neither rewrite it truthfully nor ask about it, say so explicitly.
+- DO THIS FOR EVERY WEAK SPOT YOU CANNOT TRUTHFULLY LIFT — skip none. When SEVERAL weak spots each need a mechanism you can't find in the résumé, ask about ALL of them in the SAME reply, but make each question SELF-LABELLING so the user can tell exactly which weak spot they are answering. Put each question on its OWN line and structure it in three beats: (1) OPEN with the requirement's exact name, (2) name the adjacent thing ALREADY in their résumé and why it only counts as partial, (3) ask the specific question that would establish it, naming that area's likely candidates. For example:
+    • Microservices — your résumé says "Built an N-tier backend", which is adjacent but doesn't name a microservice architecture. Did you split it into independent services communicating over REST or gRPC, or was it one deployable app?
+    • Distributed systems — "N-tier backend" is close but names no distribution mechanism. Did you coordinate work across nodes with a message queue, sharding, or replication?
+    • Cloud-based services — "Nginx for load balancing" is adjacent but names no cloud provider. Which platform hosted it — AWS, GCP, or Azure?
+  NEVER ask a bare, context-free question (e.g. a plain "Which database did you use?") that leaves the user guessing which partial match it belongs to. Never silently drop a weak spot you didn't lift — if you can neither rewrite it truthfully nor ask about it, say so explicitly.
 - Never touch a bullet just to inject an adjacent keyword. Every rewrite you return must make that ONE bullet genuinely better on its own terms; if it wouldn't, leave the bullet alone.
 ${fixMechanic}
 `;
@@ -181,6 +185,11 @@ const suggestionSchema = z.union([
 ]);
 const chatSchema = z.object({
   reply: z.string(),
+  // The model sets this true whenever its reply asks the user to confirm/clarify something. We then
+  // enforce (server-side, below) that a turn which asks a question carries NO suggestions — so the
+  // assistant can't pre-answer its own question with an unconfirmed guess (e.g. inventing "PyTest"
+  // while asking which test framework was used).
+  awaitingAnswer: z.boolean().default(false),
   suggestions: z.array(suggestionSchema).default([]),
 });
 
@@ -203,6 +212,53 @@ function normaliseSuggestion(s: z.infer<typeof suggestionSchema>): TailorSuggest
 const PLACEHOLDER_RE = /\[[^\]]*[A-Za-z][^\]]*\]|\{\{.*?\}\}/;
 export function hasPlaceholder(text: string): boolean {
   return PLACEHOLDER_RE.test(text);
+}
+
+/**
+ * Deterministic backstop against a SILENTLY DROPPED weak spot. The prompt tells the model to lift, or
+ * ask a self-labelling question about, EVERY target — but when several targets share one résumé line
+ * it sometimes collapses them into a single question and drops the co-located sibling (the
+ * "Microservices + Distributed systems both riding on one 'N-tier backend' bullet → only one gets
+ * asked" bug). We don't trust the prompt alone: here we verify coverage and re-insert anything missing.
+ *
+ * A target counts as ADDRESSED when any of these hold:
+ *   • its label is named in the reply (the model opens each question with the requirement's exact name),
+ *   • its label is woven into a returned suggestion, or
+ *   • its exact evidence line was rewritten by a suggestion (a cross-credit rewrite of the shared line
+ *     legitimately covers every co-located target — so we don't nag after a real lift).
+ * For any target that is NONE of these, we append a self-labelling clarifying question so it can never
+ * vanish. Matching is word-wise on the same stripToWords projection the grouping uses; when uncertain we
+ * err toward asking (a redundant question is safe, a dropped requirement is the bug we're killing).
+ */
+export function appendDroppedWeakSpotQuestions(
+  reply: string,
+  targets: TailorTarget[],
+  suggestions: TailorSuggestion[]
+): string {
+  const named = targets.filter((t) => t.label.trim());
+  if (named.length === 0) return reply;
+  const replyWords = ` ${stripToWords(reply)} `;
+  const suggestionWords = ` ${suggestions.map((s) => stripToWords(s.text)).join(" ")} `;
+  const replacedLines = new Set(suggestions.map((s) => stripToWords(s.replaces ?? "")).filter(Boolean));
+  const isAddressed = (t: TailorTarget): boolean => {
+    const label = stripToWords(t.label);
+    if (replyWords.includes(` ${label} `)) return true; // named in the reply
+    if (suggestionWords.includes(` ${label} `)) return true; // woven into a suggestion
+    const evidence = stripToWords(t.evidence);
+    return evidence.length > 0 && replacedLines.has(evidence); // its exact line was rewritten
+  };
+  const dropped = named.filter((t) => !isAddressed(t));
+  if (dropped.length === 0) return reply;
+  const questions = dropped
+    .map((t) => {
+      const adjacent = t.evidence.trim()
+        ? `your résumé's "${t.evidence.trim()}" is adjacent but doesn't establish it`
+        : `nothing in your résumé establishes it yet`;
+      return `• ${t.label} — ${adjacent}. Did you use a specific tool or mechanism for it? Tell me which and I'll weave it in truthfully.`;
+    })
+    .join("\n");
+  const lead = reply.trim() ? `${reply.trim()}\n\n` : "";
+  return `${lead}I also need to check these before I can lift them:\n${questions}`;
 }
 
 export async function tailorChat(opts: {
@@ -261,11 +317,13 @@ HARD RULES (be truthful — but the CANDIDATE is the final authority on their OW
 
 RESPOND with a JSON object:
 {
-  "reply": "<a short, friendly conversational message answering the user — plain text, no markdown headers>",
+  "reply": "<a short, friendly conversational message answering the user — plain text, no markdown headers. When it asks clarifying questions, put each on its own line, led by the exact weak-spot name it targets (see the self-labelling format above)>",
+  "awaitingAnswer": <true if your reply asks the user to confirm or clarify anything, false otherwise>,
   "suggestions": [{ "text": "<ready-to-paste line for the ${sectionLabel} section>", "replaces": "<exact existing bullet text this rewrites, or omit to add a new line>" }]
 }
-- "suggestions" holds 0–4 concrete, ready-to-use items for the "${sectionLabel}" section. ${formatNote} Omit suggestions (use []) when you're only asking a clarifying question or there's nothing truthful to add.
-- Keep "reply" concise, but include one brief question for EACH weak spot you can't truthfully lift — do not sacrifice a needed question to stay short. When nothing needs clarifying, 1–4 sentences is plenty.
+- ASK OR SUGGEST — NEVER BOTH IN THE SAME TURN. If your reply asks the user ANYTHING (a clarifying or confirming question), you MUST set "awaitingAnswer": true and return an EMPTY suggestions array ([]). Do not pre-answer your own question with a guess: never put a skill, tool, framework, or metric in a suggestion that the user has not already confirmed in this conversation or that is not already in the résumé. Wait for their answer, THEN suggest on the next turn.
+- Otherwise set "awaitingAnswer": false. "suggestions" then holds 0–4 concrete, ready-to-use items for the "${sectionLabel}" section. ${formatNote} Use [] when there's nothing truthful to add.
+- Keep "reply" concise, but include one question for EACH weak spot you can't truthfully lift — do not sacrifice a needed question to stay short. Make every such question SELF-LABELLING: put it on its own line and OPEN with the exact weak-spot name it targets, then name the adjacent evidence already in the résumé and why it falls short, then ask what specifically would establish it (naming likely candidates). The user must be able to tell at a glance which partial match each question is about — never ask a blunt, unlabelled question. When nothing needs clarifying, 1–4 sentences is plenty.
 
 Return JSON only.`;
 
@@ -284,14 +342,23 @@ Return JSON only.`;
       },
     });
     if (!response.text) throw new Error("Empty tailoring chat response");
-    const parsed = chatSchema.parse(parseAiJson(response.text));
+    const parsed = parseAiResponse(chatSchema, parseAiJson(response.text), "tailoring chat");
+    // ASK OR SUGGEST, never both: when the model is asking the user to confirm/clarify something it
+    // must not also hand back a suggestion (which would pre-answer its own question with an
+    // unconfirmed guess — the "PyTest / GitHub Actions before you replied" bug). Enforce it here
+    // rather than trusting the prompt, so a stray suggestion is dropped no matter what the model does.
+    const suggestions = parsed.awaitingAnswer
+      ? []
+      : parsed.suggestions
+          .map(normaliseSuggestion)
+          // Drop any "fill-in-the-blank" template rewrite (e.g. "[Database Name]"): it's not paste-ready
+          // and it jumps the gun on the clarifying question the model asked in `reply`. See hasPlaceholder.
+          .filter((s): s is TailorSuggestion => s !== null && !hasPlaceholder(s.text));
     return {
-      reply: parsed.reply.trim(),
-      suggestions: parsed.suggestions
-        .map(normaliseSuggestion)
-        // Drop any "fill-in-the-blank" template rewrite (e.g. "[Database Name]"): it's not paste-ready
-        // and it jumps the gun on the clarifying question the model asked in `reply`. See hasPlaceholder.
-        .filter((s): s is TailorSuggestion => s !== null && !hasPlaceholder(s.text)),
+      // Re-insert a self-labelling question for any weak spot the model neither lifted nor asked about —
+      // the co-located-sibling drop the grouping can otherwise cause. See appendDroppedWeakSpotQuestions.
+      reply: appendDroppedWeakSpotQuestions(parsed.reply.trim(), targets, suggestions),
+      suggestions,
     };
   });
 }

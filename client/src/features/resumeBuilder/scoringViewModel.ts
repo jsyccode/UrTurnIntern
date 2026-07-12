@@ -5,6 +5,7 @@
 // and the weak matches that AI tailoring can improve.
 
 import type { MatchAnalysis, RequirementRow } from '@/features/resumeBuilder/types'
+import type { ResumeJson } from '@/features/resumes/types'
 
 export type FitState = 'met' | 'weak' | 'missing'
 export type FitStatus = 'low' | 'partial' | 'good' | 'strong'
@@ -66,23 +67,55 @@ export interface SectionTailoring {
   items: ReqItem[]
 }
 
-function categoryToSection(category: ReqCategory): ResumeSectionKey {
+// A lightweight read of which résumé sections actually hold content the candidate can extend.
+// Only INCLUDED entries count, matching what the scorer and preview actually show.
+export interface ResumeShape {
+  hasProjects: boolean
+  hasExperience: boolean
+}
+
+function resumeShape(resume: ResumeJson | null | undefined): ResumeShape {
+  return {
+    hasProjects: (resume?.personalProjects ?? []).some((p) => p.isIncluded),
+    hasExperience: (resume?.professionalExperience ?? []).some((x) => x.isIncluded),
+  }
+}
+
+// Route a WORKPLACE-flavoured gap (a broad production competency or a role duty) to where it reads
+// most naturally: Professional Experience if the résumé has any, else a Project, else the Skills list.
+// We never point at a section the résumé doesn't actually have.
+function experienceFirst(shape: ResumeShape): ResumeSectionKey {
+  if (shape.hasExperience) return 'professionalExperience'
+  if (shape.hasProjects) return 'personalProjects'
+  return 'skillsInterests'
+}
+
+// Stage 2 (the fallback) — reached ONLY when the judge could not place a gap ("none", the usual case
+// for a MISSING requirement, which has no evidence to anchor on). The section is chosen by the
+// requirement's NATURE, not a single blanket order:
+//   • qualification            → Education.
+//   • domain / responsibility  → a workplace competency (scalable/distributed systems, payments,
+//                                compliance, on-call…) reads as WORK → Professional Experience first,
+//                                then a project, then Skills (see experienceFirst).
+//   • technical                → a concrete, named tool can simply be LISTED for full credit
+//                                ("Met is Met"), so the always-available Skills list is its home.
+//   • soft_skill / other       → likewise best expressed in Skills.
+function fallbackSection(category: ReqCategory, shape: ResumeShape): ResumeSectionKey {
   switch (category) {
     case 'qualification':
       return 'education'
     case 'domain':
     case 'responsibility':
-      return 'professionalExperience'
-    case 'technical':
-      return 'skillsInterests'
+      return experienceFirst(shape)
     default:
+      // technical, soft_skill, other → the Skills list.
       return 'skillsInterests'
   }
 }
 
-// Prefer where the LLM said the evidence is (or should go); fall back to the requirement's
-// nature when it could not place it ("none").
-function sectionFor(row: RequirementRow): ResumeSectionKey {
+// Stage 1: prefer where the LLM grounded the evidence (or said a fix should go). Stage 2
+// (fallbackSection, résumé-aware) only runs when the judge returned "none".
+function sectionFor(row: RequirementRow, shape: ResumeShape): ResumeSectionKey {
   switch (row.evidenceSection) {
     case 'summary':
       return 'summary'
@@ -95,7 +128,7 @@ function sectionFor(row: RequirementRow): ResumeSectionKey {
     case 'skills':
       return 'skillsInterests'
     default:
-      return categoryToSection(row.category)
+      return fallbackSection(row.category, shape)
   }
 }
 
@@ -135,6 +168,10 @@ export interface ScoringViewModel {
   breakdown: BreakdownGroup[]
   /** All tailorable gaps (weak + missing) grouped by résumé section, in section order. */
   tailoringBySection: SectionTailoring[]
+  /** JD eligibility rules (GPA, citizenship, commitment…) — self-confirm items, never scored. */
+  eligibilityChecks: { family: string; label: string; evidence: string }[]
+  /** Requirements the judge couldn't grade this run (left out of the score). 0 in the normal case. */
+  ungradedCount: number
 }
 
 // ── Score-breakdown categories (a mutually-exclusive partition of requirements) ──
@@ -210,7 +247,7 @@ function stateOf(row: RequirementRow): FitState {
   return 'met'
 }
 
-function toItem(row: RequirementRow, totalWeight: number): ReqItem {
+function toItem(row: RequirementRow, shape: ResumeShape): ReqItem {
   const state = stateOf(row)
   return {
     reqKey: row.key,
@@ -220,10 +257,13 @@ function toItem(row: RequirementRow, totalWeight: number): ReqItem {
     evidence: row.evidenceQuote ?? '',
     origin: row.origin,
     category: row.category,
-    section: sectionFor(row),
+    section: sectionFor(row, shape),
     userVerdict: row.userVerdict,
     canTailor: state !== 'met',
-    points: totalWeight > 0 ? Math.round((100 * row.weight * row.credit) / totalWeight) : 0,
+    // Earned marks = mark × credit, kept EXACT (no rounding). With credit ∈ {0, 0.5, 1} this is always
+    // a whole or half mark, so it displays cleanly and rows reconcile exactly to each category subtotal
+    // and to the server's headline (which rounds only the final total). Matches the server's earnedOf.
+    points: row.mark * row.credit,
     mark: row.mark,
   }
 }
@@ -242,12 +282,16 @@ function buildSummary(status: FitStatus, mustHavesMet: number, mustHavesTotal: n
   return `${lead} You meet ${mustHavesMet} of ${mustHavesTotal} must-have requirements.${weakBit}`
 }
 
-export function buildScoringViewModel(analysis: MatchAnalysis | null): ScoringViewModel | null {
+export function buildScoringViewModel(
+  analysis: MatchAnalysis | null,
+  resume?: ResumeJson | null
+): ScoringViewModel | null {
   if (!analysis) return null
 
+  // Résumé shape drives the Stage-2 (fallback) section routing — computed once, passed to every row.
+  const shape = resumeShape(resume)
   const rows = analysis.requirementRows ?? []
-  const totalWeight = rows.reduce((s, r) => s + r.weight, 0)
-  const items = rows.map((r) => toItem(r, totalWeight))
+  const items = rows.map((r) => toItem(r, shape))
   const overallScore = clampPct(analysis.overallMatchScore ?? 0)
   const { status, label } = BAND_VIEW[analysis.band ?? 'low']
 
@@ -278,14 +322,13 @@ export function buildScoringViewModel(analysis: MatchAnalysis | null): ScoringVi
       }),
   })).filter((g) => g.items.length > 0)
 
-  // ── Score breakdown: a weight-reconciling, mutually-exclusive decomposition ──
-  // Partition every requirement into exactly one competency category, then for each:
-  //   coverage  = Σ(weight·credit) / Σ(weight)        — how complete the category is (0–1)
-  //   weightPct = Σ(weight) / Σ(all weight)            — the category's share of the score
-  //   points    = coverage · weightPct                 — its contribution to the overall
-  // Because the categories partition the requirements, Σ points == the overall score and the
-  // weight shares sum to 100 — so the breakdown literally adds up to the headline, with no
-  // requirement counted twice. (Uses the same weight·credit the server's overall score uses.)
+  // ── Score breakdown: a mutually-exclusive, exactly-reconciling decomposition ──
+  // Partition every requirement into exactly one competency category, then build each category's
+  // totals by SUMMING the per-row integers the UI shows: maxPoints = Σ mark, points = Σ earned
+  // (earned = round(mark·credit)). Because the server apportions marks so Σ mark === 100 across all
+  // requirements and each requirement lives in exactly one category, the rows add up to their category
+  // total, the categories' maxPoints sum to 100, and Σ points == the overall score — so the breakdown
+  // literally adds up to the headline, with nothing counted twice.
   const itemByKey = new Map(items.map((i) => [i.reqKey, i]))
   const rowsByBucket = new Map<BucketId, typeof rows>()
   for (const r of rows) {
@@ -296,22 +339,21 @@ export function buildScoringViewModel(analysis: MatchAnalysis | null): ScoringVi
   }
   const breakdown: BreakdownGroup[] = BUCKET_ORDER.filter((id) => (rowsByBucket.get(id)?.length ?? 0) > 0).map(
     (id) => {
-      const bucketRows = rowsByBucket.get(id)!
-      const bucketWeight = bucketRows.reduce((s, r) => s + r.weight, 0)
-      const earned = bucketRows.reduce((s, r) => s + r.weight * r.credit, 0)
-      const coverage = bucketWeight > 0 ? Math.round((100 * earned) / bucketWeight) : 0
-      const weightPct = totalWeight > 0 ? Math.round((100 * bucketWeight) / totalWeight) : 0
-      const points = totalWeight > 0 ? Math.round((100 * earned) / totalWeight) : 0
+      const bucketItems = rowsByBucket.get(id)!.map((r) => itemByKey.get(r.key)!)
+      const maxPoints = bucketItems.reduce((s, it) => s + it.mark, 0)
+      const points = bucketItems.reduce((s, it) => s + it.points, 0)
+      const coverage = maxPoints > 0 ? Math.round((100 * points) / maxPoints) : 0
       return {
         id,
         label: BUCKET_META[id].label,
         coverage,
-        weightPct,
+        // With Σ mark === 100, a category's total marks ARE its share of the overall score.
+        weightPct: maxPoints,
         points,
-        maxPoints: weightPct,
+        maxPoints,
         explanation: BUCKET_META[id].explanation,
         // Met first (highest score at the top), then Partial, then Missing — see byStateThenScore.
-        items: bucketRows.map((r) => itemByKey.get(r.key)!).sort(byStateThenScore),
+        items: bucketItems.sort(byStateThenScore),
       }
     }
   )
@@ -329,5 +371,7 @@ export function buildScoringViewModel(analysis: MatchAnalysis | null): ScoringVi
     strongMatches,
     breakdown,
     tailoringBySection,
+    eligibilityChecks: analysis.eligibilityChecks ?? [],
+    ungradedCount: analysis.ungradedCount ?? 0,
   }
 }

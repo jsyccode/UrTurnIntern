@@ -8,7 +8,7 @@ import type {
   ResumeJson,
 } from "../resumes/resumeTypes.js";
 import { resumeJsonSchema } from "../resumes/resumeSchema.js";
-import { parseAiJson } from "./aiJsonService.js";
+import { parseAiJson, parseAiResponse } from "./aiJsonService.js";
 import { withAiRetry } from "./aiRetryService.js";
 import { generateContentGoverned } from "./aiGateway.js";
 import { thinkingLevel } from "./thinkingLevel.js";
@@ -113,7 +113,7 @@ function normalizeResumeJson(raw: unknown): ResumeJson {
     },
   };
 
-  return resumeJsonSchema.parse(normalized);
+  return parseAiResponse(resumeJsonSchema, normalized, "résumé");
 }
 
 const SYSTEM_PROMPT = [

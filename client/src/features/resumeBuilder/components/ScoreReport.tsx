@@ -21,14 +21,14 @@ const STATE_PILL: Record<FitState, string> = {
   weak: 'bg-amber-50 text-amber-700 border-amber-200',
   missing: 'bg-red-50 text-red-700 border-red-200',
 }
-const STATE_LABEL: Record<FitState, string> = { met: 'Met', weak: 'Partial', missing: 'Missing' }
+const STATE_LABEL: Record<FitState, string> = { met: 'Met', weak: 'Partial', missing: 'Preferred' }
 
-// A missing must-have (a required requirement the résumé doesn't meet) is the most critical gap,
-// so it carries a distinct, stronger sign — a solid red "✕ Must-have" pill — to set it apart from
-// the lighter "Missing" badge used for non-required (preferred / nice-to-have) gaps.
+// A missing must-have (a required requirement the résumé doesn't meet) is the most critical gap, so it
+// carries a distinct, stronger sign — a solid red "Critical" pill — to set it apart from the lighter
+// "Preferred" badge used for non-required (nice-to-have) gaps.
 function reqPill(item: Pick<ReqItem, 'state' | 'origin'>): { className: string; label: string } {
   if (item.state === 'missing' && item.origin === 'required') {
-    return { className: 'bg-red-600 text-white border-red-600', label: '✕ Must-have' }
+    return { className: 'bg-red-600 text-white border-red-600', label: 'Critical' }
   }
   return { className: STATE_PILL[item.state], label: STATE_LABEL[item.state] }
 }
@@ -37,12 +37,79 @@ const SCORE_TONE = (pct: number) =>
   pct >= 66 ? 'text-emerald-600' : pct >= 33 ? 'text-amber-600' : 'text-red-600'
 const BAR_TONE = (pct: number) =>
   pct >= 66 ? 'bg-emerald-500' : pct >= 33 ? 'bg-amber-500' : 'bg-red-500'
+// The status label as a soft pill, mirroring the chip styling used across the board and analytics pages.
+const STATUS_CHIP = (pct: number) =>
+  pct >= 66
+    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    : pct >= 33
+      ? 'bg-amber-50 text-amber-700 border-amber-200'
+      : 'bg-red-50 text-red-700 border-red-200'
 
-function Bar({ pct }: { pct: number }) {
+function Bar({ pct, tall }: { pct: number; tall?: boolean }) {
   return (
-    <div className="h-2 w-full rounded-full bg-gray-100 overflow-hidden">
-      <div className={`h-full rounded-full ${BAR_TONE(pct)}`} style={{ width: `${pct}%` }} />
+    <div className={`${tall ? 'h-2.5' : 'h-2'} w-full rounded-full bg-gray-100 overflow-hidden`}>
+      <div
+        className={`h-full rounded-full ${BAR_TONE(pct)} transition-all duration-500`}
+        style={{ width: `${pct}%` }}
+      />
     </div>
+  )
+}
+
+// Explain why the band reads the way it does — most importantly, why a high percentage can still show
+// "Moderate". The server caps a would-be Strong match (score ≥ 75) down to Moderate while any must-have
+// is unmet (see bandFor in llmMatchService), so a strong-looking score with a missing deal-breaker is
+// the case worth spelling out for the user.
+function bandExplanation(vm: ScoringViewModel): string | null {
+  const missing = vm.mustHavesTotal - vm.mustHavesMet
+  if (vm.status === 'good' && vm.overallScore >= 75 && missing > 0) {
+    const n = missing === 1 ? 'a must-have requirement' : `${missing} must-have requirements`
+    return `Your ${vm.overallScore}% would be a Strong match, but ${n} ${missing === 1 ? 'is' : 'are'} still unmet. Must-haves are deal-breakers for most recruiters, so the match is held at Moderate until you meet ${missing === 1 ? 'it' : 'them'}.`
+  }
+  if (missing > 0) {
+    return `${missing} must-have requirement${missing === 1 ? '' : 's'} still unmet — must-haves weigh most and are deal-breakers for most recruiters.`
+  }
+  return 'You meet every must-have. This band reflects your overall coverage of the job’s requirements.'
+}
+
+// The status pill ("Strong / Moderate / …") with a hover/focus tooltip explaining the band — so a high
+// score that still shows "Moderate" (because a must-have is missing) is self-explanatory.
+function StatusBadge({ vm }: { vm: ScoringViewModel }) {
+  const note = bandExplanation(vm)
+  return (
+    <span className="group relative inline-flex">
+      <span
+        tabIndex={0}
+        role="button"
+        aria-label={`${vm.statusLabel}. ${note ?? ''}`}
+        className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border cursor-help outline-none focus-visible:ring-2 focus-visible:ring-teal-300 ${STATUS_CHIP(vm.overallScore)}`}
+      >
+        {vm.statusLabel}
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          className="h-3.5 w-3.5 shrink-0"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="11" x2="12" y2="16" />
+          <circle cx="12" cy="7.5" r="1.3" fill="currentColor" stroke="none" />
+        </svg>
+      </span>
+      {note && (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-64 rounded-lg bg-gray-900 px-3 py-2 text-[11px] font-normal leading-snug text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+        >
+          {note}
+          <span aria-hidden className="absolute -top-1 right-5 h-2 w-2 rotate-45 bg-gray-900" />
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -50,17 +117,31 @@ export function ScoreReport({ vm, onVerdict, onFlagSection, selectedReqKey }: Pr
   return (
     <div className="p-4 space-y-4">
       {/* 1 ── Match score */}
-      <section className="rounded-2xl border border-gray-200 bg-white p-5">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Match score</p>
-        <div className="mt-1 flex items-end gap-3">
-          <span className={`text-4xl font-bold ${SCORE_TONE(vm.overallScore)}`}>{vm.overallScore}%</span>
-          <span className="mb-1 text-sm font-medium text-gray-600">{vm.statusLabel}</span>
+      <section className="rounded-2xl border border-gray-300 bg-white p-5 shadow-sm">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Match score</p>
+          <StatusBadge vm={vm} />
+        </div>
+        <div className="mt-1 flex items-baseline gap-0.5">
+          <span className={`text-5xl font-bold tracking-tight tabular-nums ${SCORE_TONE(vm.overallScore)}`}>
+            {vm.overallScore}
+          </span>
+          <span className={`text-2xl font-semibold ${SCORE_TONE(vm.overallScore)}`}>%</span>
         </div>
         <div className="mt-3">
-          <Bar pct={vm.overallScore} />
+          <Bar pct={vm.overallScore} tall />
         </div>
         <p className="mt-3 text-xs leading-relaxed text-gray-600">{vm.summary}</p>
+        {vm.ungradedCount > 0 && (
+          <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            {vm.ungradedCount} requirement{vm.ungradedCount === 1 ? '' : 's'} couldn’t be graded this time and{' '}
+            {vm.ungradedCount === 1 ? 'is' : 'are'} left out of the score. Tap Re-analyse to try again.
+          </p>
+        )}
       </section>
+
+      {/* 1b ── Eligibility checklist (yes/no rules from the JD — never scored) */}
+      {vm.eligibilityChecks.length > 0 && <EligibilityChecklist checks={vm.eligibilityChecks} />}
 
       {/* 2 ── Score breakdown */}
       <Dropdown title="Score breakdown" defaultOpen>
@@ -144,6 +225,63 @@ export function ScoreReport({ vm, onVerdict, onFlagSection, selectedReqKey }: Pr
   )
 }
 
+// ── Eligibility checklist ─────────────────────────────────────────────────────
+// The JD's hard yes/no rules (GPA cutoff, citizenship, internship-period commitment…). These are
+// deliberately NOT scored against the résumé — no résumé "proves" them — so they're surfaced here
+// for the user to self-confirm before applying. The ✓/✕ state is session-local: it's a personal
+// go/no-go aid, not data the scorer uses.
+function EligibilityChecklist({ checks }: { checks: { family: string; label: string; evidence: string }[] }) {
+  const [answers, setAnswers] = useState<Record<string, 'yes' | 'no'>>({})
+  const noCount = Object.values(answers).filter((a) => a === 'no').length
+  return (
+    <Dropdown title="Eligibility checklist" count={checks.length} tone={noCount > 0 ? 'bad' : undefined} defaultOpen>
+      <p className="mb-2 text-[11px] leading-snug text-gray-500">
+        Hard yes/no rules from the posting. They are not part of your match score — a résumé can't prove
+        them — but recruiters filter on them, so confirm each one before you apply.
+      </p>
+      <div className="space-y-2">
+        {checks.map((c) => {
+          const a = answers[c.label]
+          return (
+            <div
+              key={c.label}
+              className={`rounded-xl border p-3 ${a === 'no' ? 'border-red-200 bg-red-50/60' : a === 'yes' ? 'border-emerald-200 bg-emerald-50/50' : 'border-gray-200 bg-white'}`}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-gray-800">{c.label}</p>
+                  {c.evidence && <p className="mt-0.5 text-[11px] italic text-gray-500">“{c.evidence}”</p>}
+                </div>
+                <div className="flex gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setAnswers((s) => ({ ...s, [c.label]: 'yes' }))}
+                    className={`text-[11px] px-2 py-1 rounded-lg border ${a === 'yes' ? 'bg-emerald-600 text-white border-emerald-600' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}
+                  >
+                    ✓ I meet this
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAnswers((s) => ({ ...s, [c.label]: 'no' }))}
+                    className={`text-[11px] px-2 py-1 rounded-lg border ${a === 'no' ? 'bg-red-600 text-white border-red-600' : 'border-gray-200 text-gray-600 hover:bg-gray-50'}`}
+                  >
+                    ✕ I don't
+                  </button>
+                </div>
+              </div>
+              {a === 'no' && (
+                <p className="mt-1.5 text-[11px] text-red-600">
+                  This is usually a hard filter — applying anyway may waste an application.
+                </p>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </Dropdown>
+  )
+}
+
 function Dropdown({
   title,
   count,
@@ -160,7 +298,7 @@ function Dropdown({
   const [open, setOpen] = useState(Boolean(defaultOpen))
   const dot = tone === 'bad' ? 'bg-red-500' : tone === 'warn' ? 'bg-amber-500' : ''
   return (
-    <section className="rounded-2xl border border-gray-200 bg-white">
+    <section className="rounded-2xl border border-gray-300 bg-white shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -187,14 +325,28 @@ function BreakdownRow({
   onFlagSection: (section: ResumeSectionKey, reqKey: string) => void
   selectedReqKey?: string
 }) {
+  // Every category stays collapsed by default; the header carries a status chip summarising its gaps
+  // so the user can see what needs work without expanding.
+  const missingCount = group.items.filter((i) => i.state === 'missing').length
+  const partialCount = group.items.filter((i) => i.state === 'weak').length
+  const hasGaps = missingCount + partialCount > 0
   const [open, setOpen] = useState(false)
+
+  const statusChip = missingCount > 0
+    ? { className: 'bg-red-50 text-red-700 border-red-200', label: `${missingCount} missing` }
+    : partialCount > 0
+      ? { className: 'bg-amber-50 text-amber-700 border-amber-200', label: `${partialCount} to improve` }
+      : { className: 'bg-emerald-50 text-emerald-700 border-emerald-200', label: '✓ All met' }
+
   return (
-    <div className="rounded-xl border border-gray-200">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="w-full px-3 py-2.5 text-left hover:bg-gray-50 rounded-xl">
+    <div className="rounded-xl border border-gray-200 bg-white">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="w-full px-3 py-2.5 text-left hover:bg-gray-50/70 rounded-xl">
         <div className="flex items-center justify-between gap-3">
           <span className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-medium text-gray-700 truncate">{group.label}</span>
-            <span className="text-[10px] tabular-nums text-gray-400 shrink-0">{group.weightPct}% of score</span>
+            <span className={`text-xs truncate ${hasGaps ? 'font-semibold text-gray-800' : 'font-medium text-gray-500'}`}>{group.label}</span>
+            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border shrink-0 ${statusChip.className}`}>
+              {statusChip.label}
+            </span>
           </span>
           <span className="flex items-center gap-2 shrink-0">
             <span className="text-xs tabular-nums font-medium text-gray-700">
@@ -206,7 +358,7 @@ function BreakdownRow({
         <div className="mt-1.5">
           <Bar pct={group.coverage} />
         </div>
-        <p className="mt-1 text-[10px] text-gray-400">{group.coverage}% covered</p>
+        <p className="mt-1 text-[10px] text-gray-400">{group.coverage}% covered · {group.weightPct}% of score</p>
       </button>
       {open && (
         <div className="border-t border-gray-100 p-3 space-y-1">
@@ -214,14 +366,21 @@ function BreakdownRow({
           <p className="mb-1 text-[10px] text-gray-400">Tap a requirement to find it in your résumé.</p>
           {group.items.map((item) => {
             const pill = reqPill(item)
+            // Met rows stay subtle; missing/partial rows carry a soft warning tint so gaps stand out.
+            const rowTone =
+              item.reqKey === selectedReqKey
+                ? 'bg-teal-50 ring-1 ring-teal-200'
+                : item.state === 'missing'
+                  ? 'bg-red-50/70 hover:bg-red-50'
+                  : item.state === 'weak'
+                    ? 'bg-amber-50/70 hover:bg-amber-50'
+                    : 'hover:bg-gray-50'
             return (
             <button
               key={item.reqKey}
               type="button"
               onClick={() => onFlagSection(item.section, item.reqKey)}
-              className={`w-full flex items-center justify-between gap-2 rounded-lg px-1.5 py-1 -mx-1.5 text-left transition-colors ${
-                item.reqKey === selectedReqKey ? 'bg-emerald-50 ring-1 ring-emerald-200' : 'hover:bg-gray-50'
-              }`}
+              className={`w-full flex items-center justify-between gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors ${rowTone}`}
             >
               <span className="flex items-center gap-2 min-w-0">
                 <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${pill.className}`}>
@@ -252,14 +411,21 @@ function ReqRow({
   onFlagSection: (section: ResumeSectionKey, reqKey: string) => void
   selected?: boolean
 }) {
-  // A missing must-have is a deal-breaker, so its row is shaded a stronger red tone to set it apart
-  // from the plain-white nice-to-have rows sitting alongside it in the same list.
-  const isMustHave = item.state === 'missing' && item.origin === 'required'
-  const restTone = isMustHave ? 'border-red-200 bg-red-50/60' : 'border-gray-200 bg-white'
+  // Every missing row is red, but the two grades differ in intensity: a Critical (missing must-have)
+  // gets a deeper red fill + border, while a Preferred (missing nice-to-have) gets a lighter red — so
+  // the deal-breaker stands out without either reading as an amber "partial". Weak rows stay amber.
+  const isCritical = item.state === 'missing' && item.origin === 'required'
+  const restTone = isCritical
+    ? 'border-red-300 bg-red-100/70'
+    : item.state === 'missing'
+      ? 'border-red-200 bg-red-50/50'
+      : item.state === 'weak'
+        ? 'border-amber-200 bg-amber-50/50'
+        : 'border-gray-200 bg-white'
   return (
     <div
       className={`rounded-lg border p-2.5 transition-colors ${
-        selected ? 'border-emerald-400 ring-1 ring-emerald-200 bg-emerald-50/40' : restTone
+        selected ? 'border-teal-400 ring-1 ring-teal-200 bg-teal-50/40' : restTone
       }`}
     >
       <button type="button" onClick={() => onFlagSection(item.section, item.reqKey)} className="w-full text-left">
@@ -270,7 +436,7 @@ function ReqRow({
           <span className="text-sm font-medium text-gray-800">{item.label}</span>
         </div>
         {item.reason && <p className="mt-1 text-[11px] leading-snug text-gray-500">{item.reason}</p>}
-        <p className="mt-1 text-[11px] font-medium text-emerald-600">→ Tailor in {SECTION_LABELS[item.section]}</p>
+        <p className="mt-1 text-[11px] font-medium text-teal-600">→ Tailor in {SECTION_LABELS[item.section]}</p>
       </button>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">

@@ -61,7 +61,7 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
       <div className="flex items-center gap-3">
         {mode === 'view' && (
           <button onClick={onOpenInBuilder} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">
-            Open in AI Builder
+            Open in Resume fit Analysis
           </button>
         )}
         <button onClick={onBack} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">
@@ -100,7 +100,7 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
           <div className="flex justify-end mb-3">
             <Button onClick={startEditing}>Edit</Button>
           </div>
-          <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+          <div className="bg-white border border-gray-300 rounded-xl shadow-sm overflow-hidden">
             <ResumePreview resumeJson={resume.resumeJson} />
           </div>
         </div>
@@ -146,7 +146,7 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
               </div>
               <div className="lg:sticky lg:top-6 self-start w-full">
                 <p className="text-xs font-medium text-gray-500 mb-1">Live preview</p>
-                <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="bg-white border border-gray-300 rounded-xl shadow-sm overflow-hidden">
                   <ResumePreview resumeJson={draft} />
                 </div>
               </div>

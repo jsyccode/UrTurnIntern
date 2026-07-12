@@ -1,8 +1,8 @@
 import { env } from "../../config/env.js";
 import type { AtomicRequirement, JobContext, JobSignal } from "../jobContexts/jobContextTypes.js";
 import { jobContextSchema } from "../jobContexts/jobContextSchema.js";
-import { parseAiJson } from "./aiJsonService.js";
-import { withAiRetry } from "./aiRetryService.js";
+import { parseAiJson, parseAiResponse } from "./aiJsonService.js";
+import { AiServiceError, withAiRetry } from "./aiRetryService.js";
 import { generateContentGoverned } from "./aiGateway.js";
 import { thinkingLevel } from "./thinkingLevel.js";
 
@@ -87,11 +87,13 @@ Work through these steps IN ORDER before writing any JSON (reason privately, the
 
 STEP 1 — Read the ENTIRE description first. Locate the MINIMUM / REQUIRED / "what you'll need" / "basic qualifications" section specifically: every language, skill, qualification, and core competency stated there is a MUST-HAVE.
 STEP 2 — Extract requirements as ATOMIC items: exactly ONE per distinct skill, tool, qualification, or competency. Split every compound into separate items — "data structures, algorithms, and object-oriented programming" is THREE requirements; "React and TypeScript" is two.
+   EXCEPTION — SPECIALIZATION phrases are ONE requirement, never split: "AREA, particularly/especially/such as/e.g./including INSTANCE(s)" names ONE area with an emphasised example, not two independent asks. Emit a SINGLE item whose label keeps the example — "operating systems, particularly Linux" → ONE requirement "Operating systems (particularly Linux)"; "messaging systems such as Kafka or RabbitMQ" → ONE requirement "Messaging systems (e.g. Kafka, RabbitMQ)". Splitting these double-charges the candidate for one line. (Contrast with STEP 3: a bare choice BETWEEN specific items — "React or Angular or Vue" — is alternatives, because no umbrella AREA is being asked for.)
 STEP 3 — Collapse INTERCHANGEABLE alternatives into a shared group. When the JD offers a choice ("React or Angular or Vue", "AWS or GCP or Azure"), emit one item per option and give them the SAME "alternativeGroup" slug (e.g. "frontend-framework", "cloud-provider"); the scorer counts the group satisfied if the candidate has ANY one. Standalone requirements leave "alternativeGroup" unset.
 STEP 4 — Handle DEGREES as alternatives, never as separate must-haves (a candidate holds only ONE degree):
    • Degree FIELDS ("Computer Science, Computer Engineering, Software Engineering, Information Systems, or a related field") → one item per field with the SAME "alternativeGroup":"degree-field" and set "fieldOfStudy". If it says "or related/equivalent field", ALSO add one item labelled "Degree in a related field" in that group.
    • Degree LEVELS ("Bachelor's or Master's", "Bachelor's or equivalent") → one item per level with the SAME "alternativeGroup":"degree-level".
-STEP 5 — Classify tier/importance/category for every requirement, then derive roleSummary, roleCategory, seniority, the skill/keyword signal lists, resumeSignalsWanted, tailoringStrategy, and analyticsClassification from the WHOLE posting.
+STEP 5 — Tag ELIGIBILITY rules. For EVERY requirement ask: is this a hard yes/no condition the candidate SELF-CONFIRMS rather than a skill/qualification a résumé can DEMONSTRATE? Work authorization / visa / sponsorship, citizenship or residency ("Singapore Citizens or PRs only"), security clearance, GPA/CAP cutoffs, enrollment status ("currently enrolled", "penultimate year"), graduation window, availability or time commitment ("full-time internship commitment", "at least 3 working days a week", "able to commit to the 6-month period", start date), and location/on-site/relocation rules are ALL eligibility → set "isEligibility": true (still assign tier/importance/category as normal). A skill, tool, competency, degree, or field of study is NEVER eligibility — a degree requirement ("Bachelor's in CS or related") must have "isEligibility" unset even though enrollment RULES are eligibility. Judge by MEANING, not wording: any phrasing of "how much time can you give / are you allowed to work here / do you meet this cutoff" is eligibility.
+STEP 6 — Classify tier/importance/category for every requirement, then derive roleSummary, roleCategory, seniority, the skill/keyword signal lists, and analyticsClassification from the WHOLE posting.
 
 RULES:
 - COMPLETENESS (most important): never drop a skill listed under a MINIMUM/REQUIRED section — each MUST appear as a tier:"must" requirement, split into its own atomic item. A missing must-have corrupts the score and bypasses the knockout gate.
@@ -101,7 +103,8 @@ RULES:
 - Do NOT emit a requirement for pure experience-DURATION phrases ("3+ years of experience") — these are not skills.
 - Skip a generic responsibility ONLY when an emitted skill requirement already covers it.
 - "confidence" (0–1) reflects how clearly the JD states the requirement.
-- OMIT any optional field you cannot fill ("fieldOfStudy", "alternativeGroup") — never output null or an empty placeholder for them.
+- OMIT any optional field you cannot fill ("fieldOfStudy", "alternativeGroup", "isEligibility") — never output null or an empty placeholder for them.
+- Mirror "isEligibility" onto the matching entries in "requiredSkills"/"preferredSkills" too.
 
 CATEGORIZE each requirement by asking these in order and STOPPING at the first that matches (this same rubric applies to the "category" field on every signal list too):
 1. A formal credential — a degree, field of study, certification, license, or minimum education level? → "qualification"
@@ -119,29 +122,27 @@ SET "importance":
 
 CONSISTENCY between the two views: every atomic "requirements" item with tier:"must" must also appear in "requiredSkills", and each tier:"preferred" item in "preferredSkills". The atomic list and the signal lists must agree — never list a must-have in one but not the other.
 
-WORKED EXAMPLE — the JD line "Bachelor's in Computer Science, Software Engineering, or related field; proficiency in Python or Java; experience with data structures and algorithms" produces these requirements:
+WORKED EXAMPLE — the JD line "Bachelor's in Computer Science, Software Engineering, or related field; proficiency in Python or Java; experience with data structures and algorithms; knowledge of operating systems, particularly Linux" produces these requirements:
    • "Degree in Computer Science" — must, qualification, alternativeGroup:"degree-field", fieldOfStudy:"Computer Science"
    • "Degree in Software Engineering" — must, qualification, alternativeGroup:"degree-field", fieldOfStudy:"Software Engineering"
    • "Degree in a related field" — must, qualification, alternativeGroup:"degree-field"
    • "Python" — must, technical, alternativeGroup:"primary-language"
    • "Java" — must, technical, alternativeGroup:"primary-language"
    • "Data structures" — must, technical   • "Algorithms" — must, technical
+   • "Operating systems (particularly Linux)" — must, technical — ONE item (specialization, not a split; NOT a separate "Linux" requirement)
 
 For "analyticsClassification":
 - "roleCategory": a human-friendly role family for dashboard grouping, such as "Software Engineering", "Investment / Finance", "Client Advisory", "Consulting", "Data / Analytics", "Product", "Marketing", "Operations", "Design / UX", "Research", "Risk / Compliance", or "Other".
 - "industry": the employer or job industry, such as "Banking & Finance", "Technology", "Consulting", "Healthcare", "Retail", "Government", "Education", "Media", "Real Estate", "Energy", or "Other".
 - Weigh the company, role title, responsibilities, required skills, and business context TOGETHER; do not latch onto a single keyword when the text points elsewhere.
 
-For "resumeSignalsWanted" and "tailoringStrategy" (these tell the candidate how to tailor their résumé for THIS job):
-- "resumeSignalsWanted": the concrete things a strong résumé for this role should DEMONSTRATE — one entry per signal, each with a short "reason" (why this job values it) and the JD "evidence" it derives from. Prioritise the must-have requirements; make each signal specific and actionable (e.g. "hands-on REST API project", not "coding").
-- "tailoringStrategy": "summaryFocus" / "projectFocus" / "experienceFocus" are the themes to foreground in each résumé section for this role; "skillsToEmphasise" lists the specific must-have / high-value skills to surface; "skillsToAvoidOveremphasising" lists skills this JD does not value, so the candidate doesn't waste space on them.
-
 SELF-CHECK before you output (reason through this, then emit ONLY the JSON):
 1. Did EVERY skill/qualification in the MINIMUM/REQUIRED section become a tier:"must" atomic requirement? If any is missing, add it now.
-2. Is every compound requirement split into atomic items, and every "X or Y or Z" set sharing ONE alternativeGroup?
+2. Is every compound requirement split into atomic items, every "X or Y or Z" set sharing ONE alternativeGroup — and every SPECIALIZATION ("particularly/such as/e.g./including") kept as ONE item, not split into area + instance?
 3. Is every "evidenceQuote" a verbatim substring of the job description above? Fix any that is not.
 4. Are all optional fields you couldn't fill OMITTED (not null, not "")?
 5. Did you assign each "category" by the CATEGORIZE decision order (named tool → technical, broad area → domain, trait → soft_skill, role duty → responsibility) and each "importance" by its rubric — and does every tier:"must" requirement also appear in "requiredSkills"?
+6. Did every self-confirm rule (work auth, citizenship/residency, GPA/CAP cutoff, enrollment, availability/commitment/start date, location) get "isEligibility": true — and did NO skill, tool, degree, or field of study get it?
 
 Return JSON with exactly these keys:
 {
@@ -154,19 +155,16 @@ Return JSON with exactly these keys:
       "evidenceQuote": string,
       "fieldOfStudy": string|undefined,
       "alternativeGroup": string|undefined,
+      "isEligibility": true|undefined,
       "confidence": number
     }
   ],
   "roleSummary": string,
   "roleCategory": "frontend"|"backend"|"fullstack"|"data"|"ai_ml"|"product"|"operations"|"other"|"unknown",
   "seniority": "internship"|"graduate"|"junior"|"unknown",
-  "responsibilities": [{ "label": string, "category": "technical"|"domain"|"soft_skill"|"responsibility"|"qualification"|"other", "importance": "high"|"medium"|"low", "evidence": string }],
-  "requiredSkills": [ /* same shape as responsibilities */ ],
-  "preferredSkills": [ /* same shape */ ],
+  "requiredSkills": [{ "label": string, "category": "technical"|"domain"|"soft_skill"|"responsibility"|"qualification"|"other", "importance": "high"|"medium"|"low", "evidence": string, "isEligibility": true|undefined }],
+  "preferredSkills": [ /* same shape as requiredSkills */ ],
   "technicalKeywords": [ /* same shape */ ],
-  "softSkillKeywords": [ /* same shape */ ],
-  "resumeSignalsWanted": [{ "signal": string, "reason": string, "priority": "high"|"medium"|"low", "evidence": string }],
-  "tailoringStrategy": { "summaryFocus": string[], "projectFocus": string[], "experienceFocus": string[], "skillsToEmphasise": string[], "skillsToAvoidOveremphasising": string[] },
   "analyticsClassification": {
     "roleCategory": string,
     "industry": string,
@@ -178,30 +176,53 @@ Return JSON with exactly these keys:
 }
 Both "confidence" values are numbers from 0 to 1.`;
 
-  const parsed = await withAiRetry(async () => {
-    const response = await generateContentGoverned({
-      model: env.GEMINI_PARSE_MODEL,
-      contents: userPrompt,
-      config: {
-        systemInstruction: systemPrompt,
-        temperature: 0,
-        responseMimeType: "application/json",
-        // Requests-per-day is the binding free-tier limit, not tokens — so we CAN spend reasoning
-        // generously in this ONE call. Higher levels let the model split compounds, group alternatives,
-        // and self-check before emitting, catching dropped-must-have failures that corrupt scores; the
-        // coverage guard (backfillMissingMustHaves) is the safety net when a lower level drops a whole
-        // category. Depth is env-tunable (GEMINI_PARSE_THINKING_LEVEL) since it's the main latency lever.
-        thinkingConfig: { thinkingLevel: thinkingLevel(env.GEMINI_PARSE_THINKING_LEVEL) },
-      },
+  const callParseModel = (model: string) =>
+    withAiRetry(async () => {
+      const response = await generateContentGoverned({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction: systemPrompt,
+          temperature: 0,
+          responseMimeType: "application/json",
+          // Requests-per-day is the binding free-tier limit, not tokens — so we CAN spend reasoning
+          // generously in this ONE call. Higher levels let the model split compounds, group alternatives,
+          // and self-check before emitting, catching dropped-must-have failures that corrupt scores; the
+          // coverage guard (backfillMissingMustHaves) is the safety net when a lower level drops a whole
+          // category. Depth is env-tunable (GEMINI_PARSE_THINKING_LEVEL) since it's the main latency lever.
+          thinkingConfig: { thinkingLevel: thinkingLevel(env.GEMINI_PARSE_THINKING_LEVEL) },
+        },
+      });
+
+      const content = response.text;
+      if (!content) throw new Error("Empty AI response");
+      return parseAiJson(content);
     });
 
-    const content = response.text;
-    if (!content) throw new Error("Empty AI response");
-    return parseAiJson(content);
-  });
+  // Model fallback: JD parsing rides one dedicated model, and a Google-side outage of just that
+  // model (observed live: 3.5-flash 503ing for minutes while flash-lite answered in <1s) would
+  // otherwise take the whole "Analyse job description" feature down. When the primary model still
+  // fails AFTER withAiRetry's backoff ladder, try the same request once on the general model before
+  // surfacing an error. Quota errors are NOT falled back the same way — a per-minute wait or a
+  // per-day exhaustion of the parse bucket is an honest state the user should see, not mask.
+  let parsed: unknown;
+  try {
+    parsed = await callParseModel(env.GEMINI_PARSE_MODEL);
+  } catch (err) {
+    // Only a quota hit is terminal here (an honest state the user should see, not mask by burning a
+    // second model's quota); a transient overload/timeout/upstream error still earns the fallback model.
+    const isQuota =
+      err instanceof AiServiceError && (err.code === "ai_daily_quota" || err.code === "ai_minute_quota");
+    if (isQuota || env.GEMINI_PARSE_MODEL === env.GEMINI_MODEL) throw err;
+    console.error(
+      `[jobContextAi] parse model ${env.GEMINI_PARSE_MODEL} failed after retries (${(err as Error).message}); falling back to ${env.GEMINI_MODEL}`
+    );
+    parsed = await callParseModel(env.GEMINI_MODEL);
+  }
 
-  // Throws ZodError on shape mismatch → central handler maps to 400.
-  const context = jobContextSchema.parse(parsed);
+  // Throws AiFormatError (not a raw ZodError) on shape mismatch → central handler maps to 502
+  // "the AI returned an unexpected format", not a 400 that blames the client's request.
+  const context = parseAiResponse(jobContextSchema, parsed, "job description");
   // Recover any whole category of must-haves the extractor silently dropped.
   backfillMissingMustHaves(context, sourceText);
   return context;

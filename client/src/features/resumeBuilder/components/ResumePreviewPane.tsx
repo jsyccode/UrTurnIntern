@@ -58,7 +58,8 @@ export function ResumePreviewPane({ resumeJson, originalJson, dirty, saving, onS
 
   return (
     <div className="p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+      {/* Sticky toolbar — stays pinned to the top of the pane as the résumé preview scrolls. */}
+      <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 px-4 pt-4 pb-2 bg-white border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Live Preview</p>
         <div className="flex flex-wrap gap-1.5">
           <button

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import { useResume } from '@/features/resumes/hooks/useResume'
 import { useResumes } from '@/features/resumes/hooks/useResumes'
 import { useApplications } from '@/features/applications/hooks/useApplications'
@@ -7,7 +7,6 @@ import { useJobContext } from '@/features/applications/hooks/useJobContext'
 import { ScoreReport } from '@/features/resumeBuilder/components/ScoreReport'
 import { ResumeSectionsPanel } from '@/features/resumeBuilder/components/ResumeSectionsPanel'
 import { TailorPanel, type RightPanelKey } from '@/features/resumeBuilder/components/TailorSidebars'
-import { useAiBudget } from '@/features/resumeBuilder/hooks/useAiBudget'
 import {
   buildScoringViewModel,
   SECTION_ORDER,
@@ -32,8 +31,9 @@ type LedgerEntry = { reqKey: string; verdict: 'accepted' | 'rejected'; snippet?:
 
 // Wire shape (a subset of RequirementRow) sent back on a post-tailoring re-score. Each prior verdict
 // carries the verbatim evidence snippet it cited, so the server can keep a solid match whose evidence
-// is still present (preserveMetVerdicts) and only re-grade one whose evidence the user edited away
-// (the per-requirement cache projection). It is a memoization hint, never a floor.
+// is still present (preserveMetVerdicts), keep a gap whose "new" evidence in fact pre-existed the
+// edit (preserveGapVerdicts, using previousResumeJson), and only re-grade what the user actually
+// changed (the per-requirement cache projection). A verdict only moves when the résumé does.
 type PriorVerdict = {
   key: string
   state: RequirementRow['state']
@@ -66,15 +66,14 @@ function toPriorVerdicts(rows: RequirementRow[] | undefined): PriorVerdict[] {
 export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resumeId }: AIResumeBuilderPageProps) {
   const { resumes } = useResumes(accessToken)
   const { applications } = useApplications(accessToken)
+  // A top-bar résumé picker lets the user switch résumés on the same page. Its selection (once made)
+  // overrides the résumé this page was opened with, so it works whether opened from the library
+  // (resumeId prop) or via the initial picker.
   const [pickedResumeId, setPickedResumeId] = useState('')
-  const effectiveResumeId = resumeId ?? (pickedResumeId || null)
+  const effectiveResumeId = pickedResumeId || resumeId || null
 
   const { resume, loading, saving, save } = useResume(effectiveResumeId, accessToken)
   const [applicationId, setApplicationId] = useState('')
-
-  // Free-tier AI budget remaining today — shown in the top bar and next to the tailor Send button,
-  // refreshed after every AI action so an exhausted bucket disables further calls.
-  const { budget: aiBudget, refresh: refreshAiBudget } = useAiBudget(accessToken)
 
   // ── Working draft ──────────────────────────────────────────────────────────
   // The middle panel is live-editable. Edits and applied AI suggestions mutate a local draft
@@ -105,7 +104,9 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
 
   const [analysis, setAnalysis] = useState<MatchAnalysis | null>(null)
   const [fitLoading, setFitLoading] = useState(false)
-  const [fitError, setFitError] = useState<string | null>(null)
+  // Carry the server's machine-readable `code` alongside the message so the panel can show the right
+  // reason AND the right call-to-action (e.g. no "Try again" when the daily quota is spent).
+  const [fitError, setFitError] = useState<{ message: string; code?: string } | null>(null)
   const [analysed, setAnalysed] = useState(false)
   const [ledger, setLedger] = useState<LedgerEntry[]>([])
   const [mobileTab, setMobileTab] = useState<MobileTab>('report')
@@ -190,9 +191,13 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
   // dropped by a re-score (the bug where applying a suggestion silently reverted "I have this").
   //  • ledger === undefined  → first/target load: omit it so the server reloads persisted decisions.
   //  • ledger provided        → send it (and persist it server-side).
-  //  • priorVerdicts provided → reconcile against them (post-tailoring re-score).
+  //  • priorVerdicts provided → reconcile against them (post-tailoring re-score). The résumé those
+  //    verdicts were judged against (lastScoredResumeRef) rides along so the server can tell an
+  //    upgrade earned by the edit from judge re-roll noise (preserveGapVerdicts).
   // A sequence guard discards responses from a superseded call.
   const reqSeq = useRef(0)
+  // The résumé exactly as it was sent with the last analysis that produced the current verdicts.
+  const lastScoredResumeRef = useRef<ResumeJson | null>(null)
   const runAnalysis = useCallback(
     async (opts?: { ledger?: LedgerEntry[]; priorVerdicts?: PriorVerdict[]; force?: boolean }) => {
       if (!effectiveResumeId || !applicationId || !jobReady) return
@@ -201,28 +206,37 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
       setFitError(null)
       // Score the current draft so unsaved edits are reflected without persisting them.
       const scoredResume = draftRef.current
+      const previousResume = lastScoredResumeRef.current
       try {
         const body: Record<string, unknown> = { applicationId }
         if (scoredResume) body.resumeJson = scoredResume
         if (opts?.ledger !== undefined) body.userLedger = opts.ledger
-        if (opts?.priorVerdicts !== undefined) body.priorVerdicts = opts.priorVerdicts
+        if (opts?.priorVerdicts !== undefined) {
+          body.priorVerdicts = opts.priorVerdicts
+          if (previousResume) body.previousResumeJson = previousResume
+        }
         if (opts?.force) body.forceRescore = true
         const data = await api<{ analysis: MatchAnalysis }>(
           `/api/resumes/${effectiveResumeId}/match-analysis`,
           { method: 'POST', accessToken, body }
         )
         if (seq !== reqSeq.current) return // a newer request superseded this one
+        lastScoredResumeRef.current = scoredResume ?? draftRef.current
         setAnalysis(data.analysis)
         setAnalysed(true)
         setLedger(deriveLedger(data.analysis))
       } catch (err) {
-        if (seq === reqSeq.current) setFitError(err instanceof Error ? err.message : 'Failed to analyze fit')
+        if (seq === reqSeq.current) {
+          setFitError({
+            message: err instanceof Error ? err.message : 'Failed to analyze fit',
+            code: err instanceof ApiError ? err.code : undefined,
+          })
+        }
       } finally {
         if (seq === reqSeq.current) setFitLoading(false)
-        void refreshAiBudget() // a scoring call may have spent (or exhausted) the daily budget
       }
     },
-    [effectiveResumeId, applicationId, jobReady, accessToken, refreshAiBudget]
+    [effectiveResumeId, applicationId, jobReady, accessToken]
   )
 
   // Re-scoring is quota-bound (one Gemini judge call per run), so coalesce rapid content
@@ -309,27 +323,21 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
       targetRequirements?: TailorTarget[]
     ) => {
       if (!effectiveResumeId) throw new Error('No resume selected')
-      try {
-        return await api<{ reply: string; suggestions: TailorSuggestion[] }>(
-          `/api/resumes/${effectiveResumeId}/tailor-chat`,
-          {
-            method: 'POST',
-            accessToken,
-            body: {
-              section,
-              messages,
-              ...(applicationId ? { applicationId } : {}),
-              ...(targetRequirements && targetRequirements.length ? { targetRequirements } : {}),
-            },
-          }
-        )
-      } finally {
-        // Refresh whether it succeeded (one call spent) or hit the daily wall (bucket now marked
-        // exhausted) — either way the "N left today" indicator and Send state should update.
-        void refreshAiBudget()
-      }
+      return api<{ reply: string; suggestions: TailorSuggestion[] }>(
+        `/api/resumes/${effectiveResumeId}/tailor-chat`,
+        {
+          method: 'POST',
+          accessToken,
+          body: {
+            section,
+            messages,
+            ...(applicationId ? { applicationId } : {}),
+            ...(targetRequirements && targetRequirements.length ? { targetRequirements } : {}),
+          },
+        }
+      )
     },
-    [effectiveResumeId, accessToken, applicationId, refreshAiBudget]
+    [effectiveResumeId, accessToken, applicationId]
   )
 
   // Apply an AI suggestion into the draft, persist it, then re-score. When `replaces` is set
@@ -348,50 +356,51 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
     [scheduleRescore]
   )
 
-  const vm: ScoringViewModel | null = useMemo(() => buildScoringViewModel(analysis), [analysis])
+  const vm: ScoringViewModel | null = useMemo(() => buildScoringViewModel(analysis, draft), [analysis, draft])
 
-  // Flag (highlight + scroll to) the résumé section a partial match came from.
+  // Flag (highlight + scroll to) the résumé section a partial match came from, and point the AI
+  // assistant at that same section so all three panes stay in sync — the left row highlights, the
+  // centre section highlights/scrolls, and the right pane (when open) is scoped to the target.
   const flagSection = useCallback((section: ResumeSectionKey, reqKey: string) => {
     setFlaggedSection(section)
     setSelectedReqKey(reqKey)
+    setChatSection(section)
     setMobileTab('resume')
     window.setTimeout(() => {
       sectionRefs.current[section]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }, 60)
   }, [])
 
+  // Back to the applications/kanban board — pinned to the very top-left as a clean arrow icon.
+  const backButton = (
+    <button
+      onClick={onBack}
+      title="Back to applications"
+      aria-label="Back to applications"
+      className="shrink-0 -ml-1 flex items-center justify-center w-8 h-8 rounded-lg text-gray-600 hover:bg-gray-100"
+    >
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <line x1="19" y1="12" x2="5" y2="12" />
+        <polyline points="12 19 5 12 12 5" />
+      </svg>
+    </button>
+  )
+
   const topbarRight = (
     <div className="flex items-center gap-3">
       <button onClick={onOpenResumes} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">Resumes</button>
-      <button onClick={onBack} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">Back to Applications</button>
     </div>
   )
-
-  // No resume chosen yet → show a picker.
-  if (!effectiveResumeId) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
-          <span className="text-sm font-semibold">AI Resume Builder</span>
-          {topbarRight}
-        </div>
-        <div className="p-8 max-w-md mx-auto">
-          <label className="block text-xs font-medium text-gray-500 mb-1">Choose a resume to open</label>
-          <select
-            value={pickedResumeId}
-            onChange={(e) => setPickedResumeId(e.target.value)}
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm"
-          >
-            <option value="">Select a resume…</option>
-            {resumes.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
-          </select>
-          {resumes.length === 0 && (
-            <p className="mt-2 text-xs text-gray-500">No resumes yet — create one in the Resumes library first.</p>
-          )}
-        </div>
-      </div>
-    )
-  }
 
   const canReanalyse = Boolean(applicationId && jobReady && !fitLoading)
 
@@ -399,35 +408,30 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
     <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-gray-50 flex flex-col">
       {/* Top bar */}
       <div className="bg-white border-b border-gray-100 px-5 py-2 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 min-w-0">
-          <span className="text-sm font-semibold truncate">{resume?.title ?? 'Resume'}</span>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1 min-w-0">
+          {backButton}
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-600 shrink-0">Résumé</span>
+            <select
+              value={effectiveResumeId ?? ''}
+              onChange={(e) => setPickedResumeId(e.target.value)}
+              className="border border-gray-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-800 shadow-sm max-w-56 cursor-pointer hover:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-300 focus:border-teal-400 transition-colors"
+            >
+              <option value="">Choose a résumé…</option>
+              {resumes.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+            </select>
+          </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-400">Target</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-600 shrink-0">Target job</span>
             <select
               value={applicationId}
               onChange={(e) => setApplicationId(e.target.value)}
-              className="border border-gray-200 rounded-lg px-2 py-1 text-xs max-w-56"
+              className="border border-gray-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-800 shadow-sm max-w-56 cursor-pointer hover:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-300 focus:border-teal-400 transition-colors"
             >
-              <option value="">Select application…</option>
+              <option value="">Choose the job…</option>
               {applications.map((a) => <option key={a.id} value={a.id}>{a.company} — {a.role}</option>)}
             </select>
-            {applicationId && (
-              <span
-                className={`text-xs px-2 py-0.5 rounded-full border ${
-                  jobReady
-                    ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                    : 'bg-gray-50 border-gray-200 text-gray-500'
-                }`}
-              >
-                {jobReady ? '● Job Context: Ready' : 'Job Context: None'}
-              </span>
-            )}
           </div>
-          {vm && (
-            <span className="text-xs px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 font-medium">
-              {vm.statusLabel} · {vm.overallScore}%
-            </span>
-          )}
           {analysed && <span className="text-[11px] text-gray-400">Last analysed: just now</span>}
         </div>
         <div className="flex items-center gap-3">
@@ -444,7 +448,14 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
         </div>
       </div>
 
-      {loading || !resume || !draft || !originalJson ? (
+      {!effectiveResumeId ? (
+        <div className="flex-1 flex items-center justify-center p-8">
+          <EmptyState
+            title="Choose a résumé to analyse"
+            body="Pick a résumé above, then choose a target job to score its fit against the job description."
+          />
+        </div>
+      ) : loading || !resume || !draft || !originalJson ? (
         <div className="p-8 text-sm text-gray-500">Loading resume…</div>
       ) : (
         <>
@@ -484,7 +495,7 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
             <section
               ref={middleScrollRef}
               onScroll={onMiddleScroll}
-              className={`flex-1 min-w-0 lg:overflow-y-auto bg-gray-50 lg:border-r border-gray-100 ${mobileTab === 'resume' ? 'block' : 'hidden'} lg:block`}
+              className={`flex-1 lg:grow-[1.4] min-w-0 lg:overflow-y-auto bg-gray-50 lg:border-r border-gray-100 ${mobileTab === 'resume' ? 'block' : 'hidden'} lg:block`}
             >
               <ResumeSectionsPanel
                 resumeJson={draft}
@@ -496,7 +507,6 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
                 onFlagSection={flagSection}
                 onTailorSection={onTailorSection}
                 activeChatSection={rightPanel === 'chat' || mobileTab === 'chat' ? chatSection : null}
-                onEditInResumePage={onOpenResumes}
               />
             </section>
 
@@ -507,11 +517,11 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
               mobileVisible={mobileTab === 'chat' ? 'chat' : mobileTab === 'preview' ? 'preview' : null}
               chatSection={chatSection}
               onChatSectionChange={setChatSection}
+              selectedReqKey={selectedReqKey}
               vm={vm}
               resumeJson={draft}
               onChatSend={onChatSend}
               onApplySuggestion={onApplySuggestion}
-              tailoringRemaining={aiBudget?.tailoring.remaining}
               originalJson={originalJson}
               dirty={dirty}
               saving={saving}
@@ -540,7 +550,7 @@ function ReportPane({
   applicationId: string
   jobReady: boolean
   fitLoading: boolean
-  fitError: string | null
+  fitError: { message: string; code?: string } | null
   onRetry: () => void
   onVerdict: (reqKey: string, verdict: 'accepted' | 'rejected') => void
   onFlagSection: (section: ResumeSectionKey, reqKey: string) => void
@@ -566,16 +576,24 @@ function ReportPane({
     )
   }
   if (fitError) {
+    // A spent DAILY quota won't recover until midnight Pacific, so "Try again" is a dead end — replace
+    // it with an honest note. Every other reason (minute quota, overload, timeout, upstream, bad
+    // response, network) is transient, so retrying is the right next step.
+    const isDailyQuota = fitError.code === 'ai_daily_quota'
     return (
       <div className="p-6">
         <p className="text-sm font-medium text-gray-800">Could not score this resume right now.</p>
-        {/* Surface the SPECIFIC server reason (daily/minute quota, timeout, or "temporarily busy") —
-            without it every failure looks identical and a quota hit is indistinguishable from a stall. */}
-        <p className="mt-1 text-xs text-gray-600">{fitError}</p>
+        {/* Surface the SPECIFIC server reason (which failure: daily/minute quota, overload, timeout,
+            bad response, or network) so a quota hit is never indistinguishable from a transient stall. */}
+        <p className="mt-1 text-xs text-gray-600">{fitError.message}</p>
         <p className="mt-1 text-xs text-gray-500">Your resume has not been changed.</p>
-        <button onClick={onRetry} className="mt-3 text-xs font-medium px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">
-          Try again
-        </button>
+        {isDailyQuota ? (
+          <p className="mt-3 text-xs text-gray-500">The free daily limit resets at midnight Pacific.</p>
+        ) : (
+          <button onClick={onRetry} className="mt-3 text-xs font-medium px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">
+            Try again
+          </button>
+        )}
       </div>
     )
   }

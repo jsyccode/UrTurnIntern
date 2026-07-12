@@ -26,7 +26,6 @@ interface Props {
   onTailorSection: (section: ResumeSectionKey) => void
   /** The section currently being tailored in the drawer — drives each button's active state. */
   activeChatSection?: ResumeSectionKey | null
-  onEditInResumePage?: () => void
 }
 
 const STATE_PILL: Record<ReqItem['state'], string> = {
@@ -34,14 +33,14 @@ const STATE_PILL: Record<ReqItem['state'], string> = {
   weak: 'bg-amber-50 text-amber-700 border-amber-200',
   missing: 'bg-red-50 text-red-700 border-red-200',
 }
-const STATE_LABEL: Record<ReqItem['state'], string> = { met: 'Met', weak: 'Partial', missing: 'Missing' }
+const STATE_LABEL: Record<ReqItem['state'], string> = { met: 'Met', weak: 'Partial', missing: 'Preferred' }
 
 // A missing must-have (required requirement the résumé doesn't meet) is the most critical gap, so it
-// carries a distinct, stronger sign — a solid red "✕ Must-have" pill — matching the score panel and
-// setting it apart from the lighter "Missing" badge used for nice-to-have (preferred / technical) gaps.
+// carries a distinct, stronger sign — a solid red "Critical" pill — matching the score panel and
+// setting it apart from the lighter "Preferred" badge used for nice-to-have (technical) gaps.
 function gapPill(item: Pick<ReqItem, 'state' | 'origin'>): { className: string; label: string } {
   if (item.state === 'missing' && item.origin === 'required') {
-    return { className: 'bg-red-600 text-white border-red-600', label: '✕ Must-have' }
+    return { className: 'bg-red-600 text-white border-red-600', label: 'Critical' }
   }
   return { className: STATE_PILL[item.state], label: STATE_LABEL[item.state] }
 }
@@ -56,7 +55,6 @@ export function ResumeSectionsPanel({
   onFlagSection,
   onTailorSection,
   activeChatSection,
-  onEditInResumePage,
 }: Props) {
   const gapsBySection = new Map((vm?.tailoringBySection ?? []).map((g) => [g.section, g.items]))
 
@@ -68,34 +66,31 @@ export function ResumeSectionsPanel({
   }, [vm, selectedReqKey])
 
   return (
-    <div className="p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-bold text-gray-900">Your résumé</h2>
-          <p className="text-xs text-gray-500">Click any line to edit it — changes save automatically.</p>
-        </div>
-        {onEditInResumePage && (
-          <button type="button" onClick={onEditInResumePage} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 shrink-0">
-            Full editor
-          </button>
-        )}
+    <div className="p-4 space-y-5">
+      <div>
+        <h2 className="text-sm font-bold text-gray-900">Your résumé</h2>
+        <p className="text-xs text-gray-500">Click any line to edit it — changes save automatically.</p>
       </div>
 
       {SECTION_ORDER.map((key) => {
         const gaps = gapsBySection.get(key) ?? []
         const highlight = selectedItem?.section === key ? selectedItem.evidence : undefined
         const isTailoring = activeChatSection === key
+        // The centre pane is the main workspace: every section is a white card lifted off the page
+        // with a subtle shadow. Neutral by default; teal border + stronger lift only when the section
+        // is being tailored or was flagged from another pane, so "which section am I editing" is clear.
+        const isActive = flaggedSection === key || isTailoring
         return (
           <section
             key={key}
             ref={(el) => registerSectionRef(key, el)}
-            className={`scroll-mt-4 rounded-xl border bg-white transition-colors ${
-              flaggedSection === key ? 'border-emerald-300' : 'border-gray-200'
+            className={`scroll-mt-4 rounded-xl border bg-white transition-all ${
+              isActive ? 'border-teal-400 ring-1 ring-teal-200 shadow-lg' : 'border-gray-300 shadow-md'
             }`}
           >
             <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-2.5 border-b border-gray-100 bg-white/95 backdrop-blur rounded-t-xl">
               <div className="flex items-center gap-2">
-                <h3 className="text-[11px] font-bold uppercase tracking-wide text-gray-500">{SECTION_LABELS[key]}</h3>
+                <h3 className="text-[12px] font-bold uppercase tracking-wide text-gray-500">{SECTION_LABELS[key]}</h3>
                 {gaps.length > 0 && (
                   <span className="text-[11px] text-amber-600 font-medium">{gaps.length} to tailor</span>
                 )}
@@ -145,18 +140,23 @@ export function ResumeSectionsPanel({
 }
 
 function GapCard({ item, highlighted, onSelect }: { item: ReqItem; highlighted?: boolean; onSelect: () => void }) {
-  // Must-have gaps get a stronger red tone so the middle panel mirrors the score panel's shading.
-  const isMustHave = item.state === 'missing' && item.origin === 'required'
-  const restTone = isMustHave
-    ? 'border-red-200 bg-red-50/60 hover:bg-red-50'
-    : 'border-gray-200 bg-gray-50/50 hover:bg-gray-50'
+  // Every missing gap is red, but graded by intensity: a Critical (missing must-have) gets a deeper
+  // red fill + stronger left-accent, while a Preferred (missing nice-to-have) gets a lighter red — the
+  // deal-breaker stands out without either reading as an amber "partial". Only weak matches get amber.
+  const isCritical = item.state === 'missing' && item.origin === 'required'
+  const isMissing = item.state === 'missing'
+  const restTone = isCritical
+    ? 'border-red-300 border-l-4 border-l-red-600 bg-red-100/70 hover:bg-red-100'
+    : isMissing
+      ? 'border-red-200 border-l-4 border-l-red-400 bg-red-50/50 hover:bg-red-50'
+      : 'border-amber-200 border-l-4 border-l-amber-400 bg-amber-50/60 hover:bg-amber-50'
   const pill = gapPill(item)
   return (
     <button
       type="button"
       onClick={onSelect}
       className={`w-full text-left rounded-lg border p-2.5 transition-colors ${
-        highlighted ? 'border-emerald-400 ring-1 ring-emerald-200 bg-emerald-50/40' : restTone
+        highlighted ? 'border-teal-400 ring-1 ring-teal-200 bg-teal-50/40' : restTone
       }`}
     >
       <div className="flex items-center gap-2">
@@ -321,21 +321,39 @@ function InlineCommaList({
   className?: string
 }) {
   const [editing, setEditing] = useState(false)
+  const taRef = useRef<HTMLTextAreaElement>(null)
+  // Grow the field to fit its content so a long, comma-separated list wraps across as many lines as
+  // it needs — matching how it reads when displayed — instead of collapsing onto one scrolling line.
+  const autoSize = () => {
+    const el = taRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }
+  useLayoutEffect(() => {
+    if (editing) autoSize()
+  }, [editing])
 
   if (editing) {
     // Uncontrolled while editing so the caret never jumps when the parsed array re-joins
-    // (parent still gets the parsed list live for the preview).
+    // (parent still gets the parsed list live for the preview). A wrapping textarea (not an input)
+    // keeps the whole list visible while editing.
     return (
-      <input
+      <textarea
+        ref={taRef}
         autoFocus
+        rows={1}
         defaultValue={value.join(', ')}
         placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value.split(',').map((s) => s.trim()).filter(Boolean))}
+        onChange={(e) => {
+          autoSize()
+          onChange(e.target.value.split(',').map((s) => s.trim()).filter(Boolean))
+        }}
         onBlur={() => setEditing(false)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur()
         }}
-        className={`w-full bg-gray-100 rounded-sm outline-none ring-1 ring-gray-300 px-1 -mx-1 ${className ?? ''}`}
+        className={`block w-full resize-none whitespace-pre-wrap bg-gray-100 rounded-sm outline-none ring-1 ring-gray-300 px-1 -mx-1 ${className ?? ''}`}
       />
     )
   }
@@ -370,7 +388,7 @@ function BulletList({
   const remove = (id: string) => onChange(bullets.filter((b) => b.id !== id))
   const add = () => onChange([...bullets, createEmptyResumeBullet('')])
   return (
-    <ul className="mt-1 list-disc pl-5 space-y-0.5 text-[13px] text-gray-700 marker:text-gray-400">
+    <ul className="mt-1.5 list-disc pl-5 space-y-1.5 text-[13.5px] leading-[1.55] text-gray-700 marker:text-gray-400">
       {bullets.map((b) => (
         <li key={b.id} className="group/bullet">
           <span className="flex items-start gap-1">
@@ -439,9 +457,9 @@ function SectionEditor({
     const update = (id: string, patch: Partial<(typeof resumeJson.education)[number]>) =>
       onResumeChange({ ...resumeJson, education: resumeJson.education.map((e) => (e.id === id ? { ...e, ...patch } : e)) })
     return (
-      <div className="space-y-3">
-        {resumeJson.education.map((e) => (
-          <div key={e.id}>
+      <div className="space-y-5">
+        {resumeJson.education.map((e, i) => (
+          <div key={e.id} className={i > 0 ? 'pt-4 border-t border-gray-100' : ''}>
             <InlineText value={e.institution} onChange={(v) => update(e.id, { institution: v })} query={highlight} placeholder="Institution" className="text-[13px] font-semibold text-gray-900" />
             <p className="text-[12px] text-gray-600 italic">
               <InlineText value={e.qualification} onChange={(v) => update(e.id, { qualification: v })} query={highlight} placeholder="Qualification" singleLine />
@@ -463,9 +481,9 @@ function SectionEditor({
         personalProjects: resumeJson.personalProjects.map((p) => (p.id === id ? { ...p, ...patch } : p)),
       })
     return (
-      <div className="space-y-3">
-        {resumeJson.personalProjects.map((p) => (
-          <div key={p.id} className={p.isIncluded ? '' : 'opacity-50'}>
+      <div className="space-y-5">
+        {resumeJson.personalProjects.map((p, i) => (
+          <div key={p.id} className={`${i > 0 ? 'pt-4 border-t border-gray-100' : ''} ${p.isIncluded ? '' : 'opacity-50'}`}>
             <div className="flex items-center justify-between gap-2">
               <InlineText value={p.name} onChange={(v) => update(p.id, { name: v })} query={highlight} placeholder="Project name" className="text-[13px] font-semibold text-gray-900 flex-1" />
               <IncludeToggle checked={p.isIncluded} onChange={(v) => update(p.id, { isIncluded: v })} />
@@ -488,9 +506,9 @@ function SectionEditor({
         professionalExperience: resumeJson.professionalExperience.map((x) => (x.id === id ? { ...x, ...patch } : x)),
       })
     return (
-      <div className="space-y-3">
-        {resumeJson.professionalExperience.map((x) => (
-          <div key={x.id} className={x.isIncluded ? '' : 'opacity-50'}>
+      <div className="space-y-5">
+        {resumeJson.professionalExperience.map((x, i) => (
+          <div key={x.id} className={`${i > 0 ? 'pt-4 border-t border-gray-100' : ''} ${x.isIncluded ? '' : 'opacity-50'}`}>
             <div className="flex items-center justify-between gap-2">
               <span className="text-[13px] font-semibold text-gray-900 flex-1">
                 <InlineText value={x.organisation} onChange={(v) => update(x.id, { organisation: v })} query={highlight} placeholder="Organisation" singleLine />

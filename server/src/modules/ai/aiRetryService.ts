@@ -15,21 +15,62 @@ const MAX_TIMEOUT_RETRIES = 1; // one quick retry for a request timeout / networ
 const TIMEOUT_RETRY_DELAY_MS = 1000;
 
 /**
- * Thrown when a request cannot proceed against the free-tier quota. `kind` lets callers/UI branch:
- *  - "daily"  → today's per-model request cap is spent (or the model has no free allowance).
- *  - "minute" → the per-minute burst limit was hit and a short retry still failed.
+ * The single, closed set of reasons an AI call can fail. Every AI error the user might see maps to
+ * exactly ONE of these, so the message, the HTTP status, and the client's behaviour are all derived
+ * from one discriminant instead of ad-hoc message-string matching:
+ *  - "ai_daily_quota"  → today's per-model free-tier request cap is spent (won't recover until reset).
+ *  - "ai_minute_quota" → the per-minute burst limit was hit and a short retry still failed.
+ *  - "ai_overloaded"   → the model is overloaded / "high demand" (503) — recovers on its own shortly.
+ *  - "ai_timeout"      → the request timed out or the network stalled; the call never returned.
+ *  - "ai_upstream"     → a generic upstream 5xx (500/502) from Google.
+ *  - "ai_bad_response" → the model answered, but the output was unreadable / wrong-shaped.
+ *  - "ai_unknown"      → anything we couldn't classify (client-side fallback only).
  */
-export class AiQuotaError extends Error {
-  readonly kind: "daily" | "minute";
+export type AiErrorCode =
+  | "ai_daily_quota"
+  | "ai_minute_quota"
+  | "ai_overloaded"
+  | "ai_timeout"
+  | "ai_upstream"
+  | "ai_bad_response"
+  | "ai_unknown";
+
+// Plain, user-facing sentence for each code. These are the strings that reach the score panel, so
+// each says what broke AND whether trying again will help — no stack traces, no jargon.
+export const AI_ERROR_MESSAGES: Record<AiErrorCode, string> = {
+  ai_daily_quota: "You've reached today's free AI limit. It resets at midnight Pacific — please try again tomorrow.",
+  ai_minute_quota: "The AI is busy right now (per-minute limit). Wait a few seconds and try again.",
+  ai_overloaded: "The AI service is overloaded right now. Please try again in a moment.",
+  ai_timeout: "The AI took too long to respond. Please try again in a moment.",
+  ai_upstream: "The AI service hit an error. Please try again in a moment.",
+  ai_bad_response: "The AI returned an unreadable response. Please try again.",
+  ai_unknown: "Something went wrong talking to the AI. Please try again.",
+};
+
+// HTTP status each code maps to at the API boundary. Quota is an expected 429 (carrying its
+// machine-readable code); the rest mirror the upstream failure class so the response is honest.
+export const AI_ERROR_HTTP_STATUS: Record<AiErrorCode, number> = {
+  ai_daily_quota: 429,
+  ai_minute_quota: 429,
+  ai_overloaded: 503,
+  ai_timeout: 504,
+  ai_upstream: 502,
+  ai_bad_response: 502,
+  ai_unknown: 500,
+};
+
+/**
+ * Every classified AI failure. `code` is the discriminant the error handler and the client branch on;
+ * `retryAfterMs` (per-minute limit only) carries the API-suggested wait. Once an operation throws this
+ * it is TERMINAL — withAiRetry never re-retries an already-classified error.
+ */
+export class AiServiceError extends Error {
+  readonly code: AiErrorCode;
   readonly retryAfterMs: number | undefined;
-  constructor(kind: "daily" | "minute", retryAfterMs?: number) {
-    super(
-      kind === "daily"
-        ? "You've reached today's free AI limit. It resets at midnight Pacific — please try again tomorrow."
-        : "The AI is busy right now (per-minute limit). Wait a few seconds and try again."
-    );
-    this.name = "AiQuotaError";
-    this.kind = kind;
+  constructor(code: AiErrorCode, retryAfterMs?: number) {
+    super(AI_ERROR_MESSAGES[code]);
+    this.name = "AiServiceError";
+    this.code = code;
     this.retryAfterMs = retryAfterMs;
   }
 }
@@ -44,7 +85,7 @@ export function isRateLimitError(error: unknown): boolean {
   // With the SDK's internal retry disabled (attempts:1), a 429 surfaces as a bare
   // "Retryable HTTP Error: Too Many Requests" whose numeric status + quota body are STRIPPED — so it
   // matches neither `.status === 429` nor "rate limit"/"quota". Match the canonical 429 phrasings too,
-  // or the whole rate-limit path (classify → wait → retry → AiQuotaError) is bypassed and a recoverable
+  // or the whole rate-limit path (classify → wait → retry → AiServiceError) is bypassed and a recoverable
   // per-minute burst leaks out as a generic 500 (the "Too Many Requests" 500 the user hit).
   return (
     msg.includes("rate limit") ||
@@ -113,8 +154,8 @@ export async function withAiRetry<T>(operation: () => Promise<T>): Promise<T> {
     try {
       return await operation();
     } catch (err) {
-      // A preflight/marked quota error (from the gateway) is terminal — never retry it.
-      if (err instanceof AiQuotaError) throw err;
+      // An already-classified AI error (from the gateway, or a nested retry) is terminal — never retry it.
+      if (err instanceof AiServiceError) throw err;
 
       // A request timeout / network stall: the call never returned a usable response (not a quota or
       // model error). Retry once quickly to clear a blip, then fail with a clear, honest message
@@ -122,7 +163,7 @@ export async function withAiRetry<T>(operation: () => Promise<T>): Promise<T> {
       if (isTimeoutOrNetworkError(err)) {
         if (timeoutRetries >= MAX_TIMEOUT_RETRIES) {
           console.error("[aiRetry] AI request timed out / network error after retry:", rawMessage(err).slice(0, 300));
-          throw new Error("The AI took too long to respond. Please try again in a moment.");
+          throw new AiServiceError("ai_timeout");
         }
         timeoutRetries += 1;
         await sleep(TIMEOUT_RETRY_DELAY_MS);
@@ -133,12 +174,12 @@ export async function withAiRetry<T>(operation: () => Promise<T>): Promise<T> {
         const cls = classifyRateLimit(err);
         if (cls.kind === "perDay") {
           console.error("[aiRetry] daily free-tier quota exhausted:", rawMessage(err).slice(0, 300));
-          throw new AiQuotaError("daily");
+          throw new AiServiceError("ai_daily_quota");
         }
         // per-minute (or unclassified) — wait the API-provided delay, then retry once.
         if (minuteRetries >= MAX_MINUTE_RETRIES) {
           console.error("[aiRetry] per-minute quota still limited after retry:", rawMessage(err).slice(0, 300));
-          throw new AiQuotaError("minute", cls.retryDelayMs);
+          throw new AiServiceError("ai_minute_quota", cls.retryDelayMs);
         }
         minuteRetries += 1;
         await sleep(Math.min(cls.retryDelayMs ?? 10000, MINUTE_RETRY_CAP_MS));
@@ -153,8 +194,9 @@ export async function withAiRetry<T>(operation: () => Promise<T>): Promise<T> {
       }
 
       if (isRetryableAiError(err)) {
-        console.error("[aiRetry] transient Gemini error after retries:", err);
-        throw new Error("AI service is temporarily busy. Please try again in a minute.");
+        const code = classifyRetryableCode(err);
+        console.error(`[aiRetry] transient Gemini error after retries (${code}):`, err);
+        throw new AiServiceError(code);
       }
       throw err;
     }
@@ -209,6 +251,22 @@ function isRetryableAiError(error: unknown) {
     // timeout → isTimeoutOrNetworkError); this keeps every OTHER variant (500/502/…) from leaking as a 500.
     message.includes("retryable http error")
   );
+}
+
+// Split the exhausted-retry bucket into the SPECIFIC reason the user should see. Called only after the
+// backoff ladder is spent, on an error isRetryableAiError already accepted — so this never has to
+// re-decide "retryable?", only "which kind?". Order matters: a malformed-JSON slip ("valid json") is a
+// bad response even if it rode in on a 5xx; a 503/overloaded is a self-healing overload; everything
+// else (500/502, or a bare "Retryable HTTP Error" with the status stripped) is a generic upstream 5xx.
+function classifyRetryableCode(error: unknown): AiErrorCode {
+  const e = error as { status?: number; code?: number; error?: { code?: number } };
+  const status = e.status ?? e.code ?? e.error?.code;
+  const msg = rawMessage(error).toLowerCase();
+  if (msg.includes("valid json")) return "ai_bad_response";
+  if (status === 503 || msg.includes("unavailable") || msg.includes("overloaded") || msg.includes("high demand")) {
+    return "ai_overloaded";
+  }
+  return "ai_upstream";
 }
 
 // Collapse the various places an error message can hide into one string for matching/parsing.

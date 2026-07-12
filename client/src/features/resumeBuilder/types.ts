@@ -51,6 +51,15 @@ export type TailorChatMessage = {
   suggestions?: TailorSuggestion[]
 }
 
+// An eligibility/knockout clause from the JD (work authorization, GPA cutoff, citizenship,
+// internship-period commitment…). NOT scored against the résumé — the candidate self-confirms it.
+// Mirrors the server's EligibilityCheck in matchService.ts — keep both in sync.
+export type EligibilityCheck = {
+  family: string
+  label: string
+  evidence: string
+}
+
 export type MatchAnalysis = {
   overallMatchScore: number
   strongMatches: string[]
@@ -58,4 +67,7 @@ export type MatchAnalysis = {
   recommendedActions: string[]
   band?: 'strong' | 'moderate' | 'emerging' | 'low'
   requirementRows?: RequirementRow[]
+  eligibilityChecks?: EligibilityCheck[]
+  /** Requirements the judge couldn't grade this run — left out of the score, not scored "missing". */
+  ungradedCount?: number
 }

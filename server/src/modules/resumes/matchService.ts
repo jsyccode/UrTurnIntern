@@ -61,6 +61,9 @@ export type MatchAnalysis = {
   // Knockouts pulled out of the score (see extractEligibilityChecks). The client shows these as
   // self-confirm checks rather than letting them deflate the skill-match percentage.
   eligibilityChecks?: EligibilityCheck[];
+  // How many requirements the judge couldn't grade this run (omitted from the score, not scored
+  // "missing"). Surfaced so the client can show a "tap Re-analyse" notice. Absent/0 in the normal case.
+  ungradedCount?: number;
 };
 
 /** Compiled JD requirement — what the LLM judge is asked to score the résumé against. */
@@ -73,6 +76,10 @@ export type Requirement = {
   category: JobSignal["category"];
   evidence: string;
   alternativeGroup?: string; // members sharing this id are interchangeable ("X or Y or Z")
+  // The label bundles a DURATION with a real skill ("1 year of hands-on Python"). The judge grades
+  // the SKILL; the scorer then caps the credit at partial because a résumé can demonstrate the skill
+  // but cannot verify a length of experience (see capDurationBoundedVerdicts in llmMatchService).
+  durationBounded?: boolean;
 };
 
 // ─── Compile JD requirements ─────────────────────────────────────────────────
@@ -88,8 +95,8 @@ export type Requirement = {
 //    concrete hard skill ("Python") far above a generic soft skill ("communication").
 const LIST_BASE: Record<string, number> = {
   required: 1.0,
-  technical: 0.7, // keyword fallback tier (between must-have and nice-to-have)
-  preferred: 0.4, // nice-to-have → required:preferred = 2.5× at equal importance
+  technical: 0.6, // keyword fallback tier (between must-have and nice-to-have)
+  preferred: 0.25, // nice-to-have → required:preferred = 4× at equal importance (must-haves dominate)
 };
 
 const IMPORTANCE_MUL: Record<string, number> = {
@@ -186,6 +193,43 @@ export function evidenceQuoteIsSupported(evidence: string, sourceText?: string):
 // level variants ("Bachelor's or Master's"). Eligibility clauses (GPA, work-auth, enrollment) are
 // already pulled out of the scored set before this runs, so the survivors with category
 // "qualification" are degree/education requirements — safe to coalesce.
+// What classifyEligibility gets to read, per category. For a QUALIFICATION the classification runs
+// on the label ALONE: the JD quote for a degree requirement often carries an eligibility lead-in
+// ("CURRENTLY PURSUING A Bachelor's in CS…"), and classifying on label+quote let one word of quote
+// drift silently delete every degree requirement from the scored set (measured live). A genuine
+// eligibility credential still self-identifies by its label ("Minimum GPA 3.0", "Singapore Citizen
+// or Permanent Resident") — the parser's category tag for those is unstable run-to-run, so this is
+// what keeps them in the checklist WITHOUT making all qualifications immune. Every other category
+// keeps the fuller label+evidence read.
+function eligibilityText(input: { label: string; evidence: string; category: JobSignal["category"] }): string {
+  return input.category === "qualification" ? input.label : `${input.label} ${input.evidence}`;
+}
+
+// A label that IS a degree requirement — never routable to the checklist, whatever the parser tags.
+const DEGREE_LABEL_RE = /\b(degree|bachelor'?s?|master'?s?|phd|doctorate|diploma|bsc|msc|beng|meng|field of study)\b/i;
+
+// The single eligibility router: a requirement goes to the CHECKLIST (instead of being scored) when
+// the PARSER's semantic isEligibility tag says so (primary — it reads meaning: "Full-time internship
+// commitment" and "able to commit to the period" are the same rule however they're worded) OR a
+// regex family matches (deterministic backstop for old parses and model misses). The AI tag's blast
+// radius is bounded so trusting it can never delete real substance from the score:
+//   • technical/domain requirements ignore the tag — a skill is always scored;
+//   • a qualification whose label is a DEGREE ignores the tag — degrees are always scored;
+//   • everything else honours it, under the "Other eligibility" family when no regex names one.
+export function classifyRequirementEligibility(input: {
+  label: string;
+  evidence: string;
+  category: JobSignal["category"];
+  isEligibility?: boolean;
+}): EligibilityFamily | null {
+  const regexFamily = classifyEligibility(eligibilityText(input));
+  if (regexFamily !== null) return regexFamily;
+  if (input.isEligibility !== true) return null;
+  if (input.category === "technical" || input.category === "domain") return null;
+  if (input.category === "qualification" && DEGREE_LABEL_RE.test(input.label)) return null;
+  return "Other eligibility";
+}
+
 const DEGREE_GROUP = "degree";
 
 export function coalesceDegreeAlternatives(reqs: Requirement[]): Requirement[] {
@@ -204,16 +248,21 @@ export function compileRequirements(jobContext: JobContext, sourceText?: string)
     evidence: string;
     origin: "required" | "preferred" | "technical";
     alternativeGroup?: string;
+    isEligibility?: boolean;
   }): void {
     if (!isScoredCategory(input.category)) return;
-    // Eligibility/knockouts (work-auth, GPA, enrollment, on-site …) are not skills — they're pulled
-    // out of the scored set and surfaced separately via extractEligibilityChecks. Scoring them as
-    // must-haves the résumé "lacks" deflated genuinely strong candidates (measured: a strong résumé
-    // capped at 74 by "Work authorization" + "on-site" missing).
-    if (classifyEligibility(`${input.label} ${input.evidence}`) !== null) return;
+    // Eligibility/knockouts (work-auth, GPA, enrollment, availability, on-site …) are not skills —
+    // they're pulled out of the scored set and surfaced as the self-confirm checklist via
+    // extractEligibilityChecks. Scoring them as must-haves the résumé "lacks" deflated genuinely
+    // strong candidates (measured: capped at 74 by "Work authorization" + "on-site" missing).
+    if (classifyRequirementEligibility(input) !== null) return;
     if (!evidenceQuoteIsSupported(input.evidence, sourceText)) return;
-    // Experience-duration phrases ("3+ years") are not skills — not scored.
+    // PURE experience-duration phrases ("3+ years") are not skills — not scored. A label that
+    // bundles a duration WITH a real skill ("1 year of hands-on Python") IS scored, but flagged
+    // durationBounded: the judge grades the skill and the scorer caps credit at partial, because a
+    // résumé can demonstrate the skill but cannot verify a length of experience.
     if (isExperienceDuration(input.label)) return;
+    const durationBounded = EXPERIENCE_DURATION_RE.test(input.label);
 
     const key = canonical(input.label);
     if (key.length === 0) return;
@@ -234,6 +283,7 @@ export function compileRequirements(jobContext: JobContext, sourceText?: string)
         category: input.category,
         evidence: input.evidence,
         ...(input.alternativeGroup !== undefined && { alternativeGroup: input.alternativeGroup }),
+        ...(durationBounded && { durationBounded: true }),
       });
     }
   }
@@ -253,9 +303,14 @@ export function compileRequirements(jobContext: JobContext, sourceText?: string)
         evidence: req.evidenceQuote,
         origin: req.tier === "must" ? "required" : "preferred",
         alternativeGroup: req.alternativeGroup,
+        isEligibility: req.isEligibility,
       });
     }
-    return coalesceDegreeAlternatives(Array.from(byKey.values()));
+    const compiled = coalesceDegreeAlternatives(Array.from(byKey.values()));
+    // If every atomic requirement was filtered out (all eligibility/duration/unsupported), don't
+    // report "no requirements" — fall through to the signal-list path below, which may still hold
+    // scorable skills the atomic extractor missed.
+    if (compiled.length > 0) return compiled;
   }
 
   function process(signals: JobSignal[], origin: "required" | "preferred" | "technical"): void {
@@ -266,6 +321,7 @@ export function compileRequirements(jobContext: JobContext, sourceText?: string)
         importance: sig.importance,
         evidence: sig.evidence,
         origin,
+        isEligibility: sig.isEligibility,
       });
     }
   }
@@ -287,10 +343,12 @@ export function extractEligibilityChecks(jobContext: JobContext, sourceText?: st
   const seen = new Set<string>();
   const out: EligibilityCheck[] = [];
 
-  function add(label: string, evidence: string): void {
+  function add(label: string, evidence: string, category: JobSignal["category"], isEligibility?: boolean): void {
     if (label.trim().length === 0) return;
     if (!evidenceQuoteIsSupported(evidence, sourceText)) return;
-    const family = classifyEligibility(`${label} ${evidence}`);
+    // Same router as the scoring-side drop (classifyRequirementEligibility): a requirement lands in
+    // EXACTLY one of {scored set, checklist}, and a degree requirement is always the former.
+    const family = classifyRequirementEligibility({ label, evidence, category, isEligibility });
     if (family === null) return;
     const key = canonical(label);
     if (key.length === 0 || seen.has(key)) return;
@@ -300,9 +358,9 @@ export function extractEligibilityChecks(jobContext: JobContext, sourceText?: st
 
   const atomic = jobContext.requirements ?? [];
   if (atomic.length > 0) {
-    for (const req of atomic) add(req.label, req.evidenceQuote);
+    for (const req of atomic) add(req.label, req.evidenceQuote, req.category, req.isEligibility);
   } else {
-    for (const sig of [...jobContext.requiredSkills, ...jobContext.preferredSkills]) add(sig.label, sig.evidence);
+    for (const sig of [...jobContext.requiredSkills, ...jobContext.preferredSkills]) add(sig.label, sig.evidence, sig.category, sig.isEligibility);
   }
   return out;
 }

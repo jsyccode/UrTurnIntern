@@ -152,7 +152,7 @@ HTTP POST { pastedJobDescription, sourceUrl? }
  │              → parseAiJson(res.text))
  │     // ▸ parsed: unknown (raw model JSON)
  │     context = jobContextSchema.parse(parsed)          // jobContextSchema.ts:56 — throws ZodError→400
- │     // ▸ context: JobContext  { requirements[], requiredSkills[], preferredSkills[], tailoringStrategy, … }
+ │     // ▸ context: JobContext  { requirements[], requiredSkills[], preferredSkills[], technicalKeywords[], … }
  │     backfillMissingMustHaves(context, sourceText)     // MUTATES context in place (coverage guard)
  │     return context
  ▼

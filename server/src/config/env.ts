@@ -44,14 +44,9 @@ const envSchema = z.object({
   // it regressed at LOW thinking before, so it's paired with MEDIUM above (free quality — only latency).
   // Point back at gemini-3.5-flash (and drop thinking) only if flash-lite@MEDIUM verdicts prove worse.
   GEMINI_JUDGE_MODEL: z.string().min(1).default("gemini-3.1-flash-lite"),
-  // ── Free-tier request governor (see modules/ai/aiGateway.ts) ─────────────────────────────────
-  // Soft daily caps per model bucket — courtesy guards so the UI can show "N actions left" and we
-  // fail fast instead of burning a doomed call. Real enforcement is still the API's 429; if the
-  // true limit is lower, the first per-day 429 marks the bucket exhausted and corrects the count.
-  // Numbers shift — verify at https://ai.google.dev/gemini-api/docs/rate-limits.
-  GEMINI_DAILY_CAP: z.coerce.number().int().positive().default(1000), // GEMINI_MODEL (3.1-flash-lite)
-  GEMINI_PARSE_DAILY_CAP: z.coerce.number().int().positive().default(200), // GEMINI_PARSE_MODEL (3.5-flash)
   // Minimum spacing between AI calls (serialized) to stay under the per-minute request limit.
+  // Daily-quota enforcement is the API's own 429, classified by aiRetryService (per-day fails fast
+  // with a clear message; per-minute waits and retries).
   GEMINI_MIN_SPACING_MS: z.coerce.number().int().nonnegative().default(6000),
   // Explicit per-request HTTP timeout (ms) for every Gemini call. Without this the SDK falls back to
   // undici's silent 300s default, so a stalled call hangs a full 5 min before failing. 90s gives the

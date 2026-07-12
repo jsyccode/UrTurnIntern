@@ -22,7 +22,7 @@ interface Props {
 }
 
 const inputClass =
-  'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400'
+  'w-full border border-gray-300 bg-white rounded-lg px-3 py-2 text-sm shadow-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100'
 const labelClass = 'block text-xs font-medium text-gray-500 mb-1'
 
 function Field({
@@ -138,7 +138,7 @@ function BulletsEditor({
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="border border-gray-100 rounded-xl p-4">
+    <div className="bg-white border border-gray-300 rounded-xl p-4 shadow-sm">
       <h3 className="text-sm font-semibold mb-3">{title}</h3>
       {children}
     </div>
@@ -147,7 +147,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function EntryCard({ children, onRemove }: { children: React.ReactNode; onRemove: () => void }) {
   return (
-    <div className="border border-gray-200 rounded-lg p-3 mb-3 relative">
+    <div className="border border-gray-300 bg-gray-50/60 rounded-lg p-3 mb-3 relative">
       <button
         type="button"
         onClick={onRemove}

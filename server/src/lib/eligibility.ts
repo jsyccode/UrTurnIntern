@@ -17,16 +17,30 @@ export type EligibilityFamily =
   | "GPA cutoff"
   | "Graduation window"
   | "Enrollment status"
-  | "Onsite / location";
+  | "Onsite / location"
+  | "Availability / commitment"
+  | "Other eligibility";
 
+// The deterministic BACKSTOP behind the parser's semantic `isEligibility` tag (the primary signal —
+// see matchService.isEligibilityRequirement). Each family lists the phrasings real JDs use; still
+// keep every pattern anchored to eligibility-specific wording so a skill that merely shares a word
+// ("high-availability systems", "communication skills") can never match.
 export const ELIGIBILITY_FAMILIES: ReadonlyArray<{ name: EligibilityFamily; re: RegExp }> = [
-  { name: "Work authorization", re: /\b(work authoriz|authoriz\w*\s+to work|right to work|employment eligib|legally (?:authoriz|entitled) to work)\b/i },
-  { name: "Visa / sponsorship", re: /\b(sponsorship|require[s]?\s+a\s+visa|visa status|h-?1b|opt\b|cpt\b|will not sponsor|unable to (?:provide|offer)\s+(?:visa\s+)?sponsor)\b/i },
-  { name: "Citizenship / clearance", re: /\b(u\.?s\.?\s+citizen|citizenship\s+(?:required|status)|permanent resident|security clearance|clearance required)\b/i },
-  { name: "GPA cutoff", re: /\b(minimum\s+(?:cumulative\s+)?gpa|gpa\s+of\s+\d|grade point average|cgpa\s+of)\b/i },
+  { name: "Work authorization", re: /\b(work authori[sz]|authori[sz]\w*\s+to work|right to work|employment eligib|legally (?:authori[sz]|entitled) to work|eligib\w* to work|work permit|valid work pass)\b/i },
+  { name: "Visa / sponsorship", re: /\b(sponsorship|require[s]?\s+a\s+visa|visa status|work visa|h-?1b|opt\b|cpt\b|will not sponsor|unable to (?:provide|offer)\s+(?:visa\s+)?sponsor|employment pass|s[- ]pass)\b/i },
+  { name: "Citizenship / clearance", re: /\b(u\.?s\.?\s+citizen|singapore(?:an)? citizen|citizens? (?:only|of)|citizenship\s+(?:required|status)|permanent resident|pr holders?|security clearance|clearance required|local (?:citizens?|candidates? only))\b/i },
+  { name: "GPA cutoff", re: /\b(minimum\s+(?:cumulative\s+)?(?:gpa|cap)|gpa\s+(?:of|above|at least)\s*\d|cap\s+(?:of|above|at least)\s*\d|grade point average|cgpa\s+(?:of|above|at least)?\s*\d|second[- ]upper|honou?rs (?:degree )?classification)\b/i },
   { name: "Graduation window", re: /\b(expected graduation|graduat\w*\s+(?:by|in|between)|class of 20\d\d|anticipated graduation|graduating in)\b/i },
-  { name: "Enrollment status", re: /\b(currently enrolled|pursuing a\b|returning to (?:school|university|campus)|rising (?:sophomore|junior|senior)|full-?time student|enrolled in (?:a|an)\b)\b/i },
-  { name: "Onsite / location", re: /\b(on-?site|in-?person|must relocat|must be (?:located|based)|relocation required|hybrid (?:role|schedule|work))\b/i },
+  { name: "Enrollment status", re: /\b(currently enrolled|must be enrolled|currently (?:pursuing|studying)|pursuing a\b|returning to (?:school|university|campus)|rising (?:sophomore|junior|senior)|full-?time student|enrolled in (?:a|an)\b|penultimate year|matriculated)\b/i },
+  { name: "Onsite / location", re: /\b(on-?site|in-?person|must relocat|must be (?:located|based)|based in \w+|relocation required|hybrid (?:role|schedule|work)|work(?:ing)? from (?:the )?office|report(?:ing)? to (?:the )?office)\b/i },
+  // Every phrasing of "how much time can you give": "able to commit", "full-time internship
+  // commitment", "at least 3 working days a week", "available to start", "internship duration",
+  // "commitment of 3 days". The bare word "availability"/"commitment" alone never matches — it must
+  // be bound to a time/period/schedule phrase, so "high availability" / "commitment to quality"
+  // stay out.
+  // NB: "able to work" alone would swallow soft skills ("able to work in a team"), so it is bound
+  // to a schedule word (full/part/a number/on-site/from).
+  { name: "Availability / commitment", re: /\b(able to (?:commit|start|intern)|able to work (?:full|part|\d|at least|on-?site|from)|commit(?:ment)?s? to (?:a |the |your )?(?:full |entire |required )?(?:\d+[- ]?(?:month|week)|internship|placement|period)|commit (?:full|part)[- ]?time|(?:full|part)[- ]?time (?:internship |work )?commitment|commitment of \d|internship (?:period|duration)|(?:\d+|two|three|four|five) (?:working |full )?days (?:a|per) week|available (?:from|between|to (?:work|start|commit)|for the (?:full|entire))|full-?time availability|immediate availability|start(?:ing)? date)\b/i },
 ];
 
 /**

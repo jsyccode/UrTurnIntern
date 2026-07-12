@@ -101,11 +101,11 @@ export function TailorPanel({
   mobileVisible,
   chatSection,
   onChatSectionChange,
+  selectedReqKey,
   vm,
   resumeJson,
   onChatSend,
   onApplySuggestion,
-  tailoringRemaining,
   originalJson,
   dirty,
   saving,
@@ -119,11 +119,12 @@ export function TailorPanel({
   mobileVisible: RightPanelKey
   chatSection: ResumeSectionKey | null
   onChatSectionChange: (section: ResumeSectionKey) => void
+  /** The requirement the user last selected — surfaced as the chat's "Currently fixing" target. */
+  selectedReqKey?: string
   vm: ScoringViewModel | null
   resumeJson: ResumeJson
   onChatSend: ChatSendFn
   onApplySuggestion: ApplySuggestionFn
-  tailoringRemaining?: number
   originalJson: ResumeJson
   dirty: boolean
   saving: boolean
@@ -136,11 +137,11 @@ export function TailorPanel({
     <TailorChat
       section={chatSection ?? SECTION_ORDER[0]}
       onSectionChange={onChatSectionChange}
+      selectedReqKey={selectedReqKey}
       vm={vm}
       resumeJson={resumeJson}
       onChatSend={onChatSend}
       onApplySuggestion={onApplySuggestion}
-      tailoringRemaining={tailoringRemaining}
     />
   )
   const previewEl = (
@@ -272,27 +273,34 @@ function SidePanel({
 function TailorChat({
   section,
   onSectionChange,
+  selectedReqKey,
   vm,
   resumeJson,
   onChatSend,
   onApplySuggestion,
-  tailoringRemaining,
 }: {
   section: ResumeSectionKey
   onSectionChange: (section: ResumeSectionKey) => void
+  selectedReqKey?: string
   vm: ScoringViewModel | null
   resumeJson: ResumeJson
   onChatSend: ChatSendFn
   onApplySuggestion: ApplySuggestionFn
-  tailoringRemaining?: number
 }) {
   const gapsBySection = new Map((vm?.tailoringBySection ?? []).map((g) => [g.section, g.items]))
+
+  // The requirement the user selected from the score/résumé panes, when it belongs to the section
+  // currently being tailored — shown as a "Currently fixing" target so the assistant reads as guided.
+  const fixingTarget =
+    (vm
+      ? [...vm.weakMatches, ...vm.missingMustHaves, ...vm.missingNiceToHaves, ...vm.strongMatches]
+      : []
+    ).find((i) => i.reqKey === selectedReqKey && i.section === section)
 
   const [threads, setThreads] = useState<Record<string, TailorChatMessage[]>>({})
   const [inputs, setInputs] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<ResumeSectionKey | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [targets, setTargets] = useState<Record<string, string>>({})
   const [appliedKeys, setAppliedKeys] = useState<Record<string, boolean>>({})
   // The prefill text we last auto-generated per section — used to tell an UNTOUCHED prefill (safe to
   // refresh when the gaps change) from one the user has edited (must be preserved).
@@ -322,8 +330,6 @@ function TailorChat({
   const error = errors[section]
   const applyTargets = applyTargetsFor(section, resumeJson)
   const needsTarget = ENTRY_SECTIONS.includes(section)
-  const targetValue = targets[section] ?? applyTargets[0]?.id ?? ''
-  const outOfBudget = tailoringRemaining === 0
 
   const taRef = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => {
@@ -361,7 +367,8 @@ function TailorChat({
   const applySuggestion = async (sug: TailorSuggestion, key: string) => {
     // A contextual rewrite (replaces set) lands on its own line; only a NEW bullet needs a target.
     const needTgt = needsTarget && !sug.replaces
-    const targetId = needTgt ? targets[section] ?? applyTargets[0]?.id ?? null : null
+    // New bullets go to the section's first entry (the "add new bullets to" picker was removed).
+    const targetId = needTgt ? applyTargets[0]?.id ?? null : null
     if (needTgt && !targetId) {
       setErrors((s) => ({ ...s, [section]: 'Add an entry to this section first, then apply.' }))
       return
@@ -396,6 +403,13 @@ function TailorChat({
         </select>
       </div>
 
+      {fixingTarget && (
+        <div className="px-3 py-2 border-b border-teal-100 bg-teal-50 shrink-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-teal-600">Currently fixing</p>
+          <p className="text-[12px] font-medium text-gray-800">{fixingTarget.label}</p>
+        </div>
+      )}
+
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
         {messages.length === 0 && !isBusy && (
           <p className="text-xs leading-relaxed text-gray-500">
@@ -406,15 +420,18 @@ function TailorChat({
         {messages.map((m, i) =>
           m.role === 'user' ? (
             <div key={i} className="flex justify-end">
-              <p className="max-w-[85%] rounded-lg bg-teal-600 px-3 py-1.5 text-xs text-white whitespace-pre-wrap">
+              <p className="max-w-[85%] rounded-lg bg-teal-600 px-3 py-2 text-[13px] leading-relaxed text-white whitespace-pre-wrap">
                 {m.content}
               </p>
             </div>
           ) : (
             <div key={i} className="space-y-2">
-              <p className="max-w-[90%] rounded-lg bg-white border border-gray-200 px-3 py-1.5 text-xs text-gray-700 whitespace-pre-wrap">
-                {m.content}
-              </p>
+              <div className="max-w-[90%] rounded-lg rounded-tl-sm bg-white border border-teal-200 shadow-sm px-3 py-2.5">
+                <p className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-teal-600">
+                  <span aria-hidden>✨</span> AI
+                </p>
+                <p className="text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap">{m.content}</p>
+              </div>
               {(m.suggestions ?? []).map((sug, j) => {
                 const key = `${section}-${i}-${j}`
                 const applied = appliedKeys[key]
@@ -423,11 +440,11 @@ function TailorChat({
                     {sug.replaces ? (
                       <div className="mb-1.5 space-y-1">
                         <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Rewrites your line</p>
-                        <p className="text-[11px] text-gray-400 line-through whitespace-pre-wrap">{sug.replaces}</p>
-                        <p className="text-xs text-gray-800 whitespace-pre-wrap">{sug.text}</p>
+                        <p className="text-xs text-gray-400 line-through whitespace-pre-wrap">{sug.replaces}</p>
+                        <p className="text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap">{sug.text}</p>
                       </div>
                     ) : (
-                      <p className="text-xs whitespace-pre-wrap text-gray-800">{sug.text}</p>
+                      <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-gray-800">{sug.text}</p>
                     )}
                     <div className="mt-1.5 flex items-center gap-2">
                       <button
@@ -485,22 +502,6 @@ function TailorChat({
       </div>
 
       <div className="border-t border-teal-100 p-3 space-y-2 shrink-0 bg-teal-50/40">
-        {needsTarget && applyTargets.length > 0 && (
-          <label className="flex items-center gap-2 text-[11px] text-gray-500">
-            Add new bullets to:
-            <select
-              value={targetValue}
-              onChange={(e) => setTargets((s) => ({ ...s, [section]: e.target.value }))}
-              className="flex-1 border border-gray-200 rounded-lg px-2 py-1 text-[11px] bg-white"
-            >
-              {applyTargets.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
         <div className="flex items-end gap-2">
           <textarea
             ref={taRef}
@@ -514,28 +515,18 @@ function TailorChat({
             }}
             rows={3}
             placeholder="Tell the AI how to tailor this section…"
-            className="flex-1 resize-none min-h-[64px] max-h-44 overflow-y-auto border border-gray-200 rounded-lg px-3 py-2 text-xs leading-relaxed bg-white focus:outline-none focus:ring-1 focus:ring-teal-300"
+            className="flex-1 resize-none min-h-[64px] max-h-44 overflow-y-auto border border-gray-200 rounded-lg px-3 py-2 text-[13px] leading-relaxed bg-white focus:outline-none focus:ring-1 focus:ring-teal-300"
           />
           <button
             type="button"
             onClick={() => void sendChat()}
-            disabled={isBusy || !input.trim() || outOfBudget}
-            title={outOfBudget ? 'Daily free AI limit reached — resets midnight Pacific' : undefined}
+            disabled={isBusy || !input.trim()}
             className="text-xs px-4 py-2.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-40 shrink-0 self-stretch"
           >
             Send
           </button>
         </div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[10px] text-gray-400">Enter to send · Shift + Enter for a new line</p>
-          {tailoringRemaining !== undefined && (
-            <p className={`text-[10px] ${outOfBudget ? 'text-red-500' : 'text-gray-400'}`}>
-              {outOfBudget
-                ? 'Daily free AI limit reached — resets midnight Pacific'
-                : `${tailoringRemaining} AI action${tailoringRemaining === 1 ? '' : 's'} left today`}
-            </p>
-          )}
-        </div>
+        <p className="text-[10px] text-gray-400">Enter to send · Shift + Enter for a new line</p>
       </div>
     </div>
   )

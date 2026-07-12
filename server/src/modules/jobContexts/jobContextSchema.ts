@@ -6,6 +6,7 @@ import { z } from "zod";
 // treated as absent. (Measured: a frontend JD with no degree field nulled `fieldOfStudy` and crashed
 // the entire analysis.)
 const optionalString = z.preprocess((v) => (v === null ? undefined : v), z.string().optional());
+const optionalBoolean = z.preprocess((v) => (v === null ? undefined : v), z.boolean().optional());
 
 // C3: atomic requirement schema — additive, optional on existing records.
 export const atomicRequirementSchema = z.object({
@@ -18,6 +19,10 @@ export const atomicRequirementSchema = z.object({
   // Shared id for "X or Y or Z" alternatives — members are interchangeable, so satisfying
   // any one satisfies the group (the scorer collapses the group to its best-matched member).
   alternativeGroup: optionalString,
+  // The parser's semantic read: a yes/no rule the candidate self-confirms (work auth, GPA,
+  // citizenship, availability/commitment, location…) rather than a skill a résumé can demonstrate.
+  // Primary routing signal for the eligibility checklist; the regex families are the backstop.
+  isEligibility: optionalBoolean,
   confidence: z.number().min(0).max(1),
 });
 
@@ -28,21 +33,7 @@ export const jobSignalSchema = z.object({
   ]),
   importance: z.enum(["high", "medium", "low"]),
   evidence: z.string(),
-});
-
-export const resumeSignalSchema = z.object({
-  signal: z.string(),
-  reason: z.string(),
-  priority: z.enum(["high", "medium", "low"]),
-  evidence: z.string(),
-});
-
-export const tailoringStrategySchema = z.object({
-  summaryFocus: z.array(z.string()),
-  projectFocus: z.array(z.string()),
-  experienceFocus: z.array(z.string()),
-  skillsToEmphasise: z.array(z.string()),
-  skillsToAvoidOveremphasising: z.array(z.string()),
+  isEligibility: optionalBoolean,
 });
 
 export const analyticsClassificationSchema = z.object({
@@ -62,13 +53,9 @@ export const jobContextSchema = z.object({
     "ai_ml", "product", "operations", "other", "unknown",
   ]),
   seniority: z.enum(["internship", "graduate", "junior", "unknown"]),
-  responsibilities: z.array(jobSignalSchema),
   requiredSkills: z.array(jobSignalSchema),
   preferredSkills: z.array(jobSignalSchema),
   technicalKeywords: z.array(jobSignalSchema),
-  softSkillKeywords: z.array(jobSignalSchema),
-  resumeSignalsWanted: z.array(resumeSignalSchema),
-  tailoringStrategy: tailoringStrategySchema,
   analyticsClassification: analyticsClassificationSchema.default({
     roleCategory: "Other",
     industry: "Unknown industry",

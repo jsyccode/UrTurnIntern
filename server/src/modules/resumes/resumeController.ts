@@ -16,8 +16,6 @@ import { parseResumeWithAi } from "../ai/resumeParseAiService.js";
 import {
   ledgerSchema,
   ledgerToMap,
-  getMatchLedger,
-  saveMatchLedger,
 } from "./matchLedgerService.js";
 import type { UserLedger } from "./matchService.js";
 
@@ -123,10 +121,10 @@ export async function parseResumeHandler(
 }
 
 // The client's CURRENT requirement verdicts (with the verbatim evidence snippet each one cited),
-// sent on a re-score that follows a tailoring edit. The scorer uses them ONLY as a memoization hint
-// for the per-requirement cache (see requirementCacheKeys in llmMatchService): a solid full-credit
-// match is pinned to its evidence section so an untouched-section edit doesn't re-grade it. No
-// verdict is floored/frozen. Omitted on the first analysis and on an explicit "Re-analyse".
+// sent on a re-score that follows a tailoring edit. The scorer uses them as the stability baseline:
+// the per-requirement cache projection (requirementCacheKeys) plus the two noise guards
+// (preserveMetVerdicts / preserveGapVerdicts in llmMatchService), so a verdict only moves when the
+// résumé text relevant to it changed. Omitted on the first analysis and on an explicit "Re-analyse".
 const priorVerdictSchema = z.object({
   key: z.string().min(1),
   state: z.enum(["explicit", "demonstrated", "partial", "unverified", "missing"]),
@@ -146,6 +144,10 @@ const matchAnalysisSchema = z.object({
   // When provided, score this resume JSON directly instead of the last-saved DB version.
   // Allows scoring unsaved edits without persisting them.
   resumeJson: resumeJsonSchema.optional(),
+  // The résumé as it was at the LAST analysis — the text priorVerdicts were judged against. Sent
+  // alongside priorVerdicts so the scorer can tell an upgrade earned by the edit (new evidence text)
+  // from judge re-roll noise (evidence that already existed) — see preserveGapVerdicts.
+  previousResumeJson: resumeJsonSchema.optional(),
   // The manual "Re-analyse" action: re-judge every requirement from scratch, bypassing the per-req
   // verdict cache (which would otherwise return identical verdicts for an unchanged résumé).
   forceRescore: z.boolean().optional(),
@@ -162,6 +164,7 @@ export async function matchAnalysisHandler(
       userLedger: bodyLedger,
       priorVerdicts,
       resumeJson: clientResumeJson,
+      previousResumeJson,
       forceRescore,
     } = matchAnalysisSchema.parse(req.body);
     const resumeId = getIdParam(req);
@@ -175,33 +178,26 @@ export async function matchAnalysisHandler(
       return;
     }
 
-    // Resolve the truth ledger: a ledger in the body is the new source of truth (persist it);
-    // otherwise reload the user's previously-saved decisions. Persistence failures are
-    // non-fatal — the analysis still runs with the in-memory ledger.
-    let ledgerEntries = bodyLedger ?? [];
-    try {
-      if (bodyLedger !== undefined) {
-        await saveMatchLedger(req.user.id, resumeId, applicationId, bodyLedger);
-      } else {
-        ledgerEntries = await getMatchLedger(req.user.id, resumeId, applicationId);
-      }
-    } catch {
-      // Ledger persistence is best-effort; fall back to whatever we have in memory.
-    }
+    // The truth ledger is SESSION-ONLY, deliberately not persisted: "I have this" overrides the
+    // verdict while the user works, but the résumé itself still needs the evidence — a fresh page
+    // load should show the honest résumé-based verdicts again, not remembered overrides.
+    const ledgerEntries = bodyLedger ?? [];
     const userLedger: UserLedger | undefined =
       ledgerEntries.length > 0 ? ledgerToMap(ledgerEntries) : undefined;
 
     // ── LLM-judged match (primary scorer) ───────────────────────────────────
-    // Each requirement is graded met/partial/missing in small independent batches and MEMOIZED per
-    // requirement, so the score is stable and a no-change re-score makes zero LLM calls. priorVerdicts
-    // are a cache hint only (no freeze). See llmMatchService.ts.
+    // Each requirement is graded met/partial/missing and MEMOIZED per requirement, so the score is
+    // stable and a no-change re-score makes zero LLM calls. priorVerdicts (+ previousResumeJson) are
+    // the stability baseline: a verdict only moves when the résumé text relevant to it changed — the
+    // guards in llmMatchService.ts suppress judge re-roll noise in both directions.
     const analysis = await llmJudgeMatch(
       scoringResumeJson,
       jobContext.contextJson,
       userLedger,
       jobContext.sourceText,
       priorVerdicts,
-      forceRescore
+      forceRescore,
+      previousResumeJson
     );
 
     res.json({ analysis });
