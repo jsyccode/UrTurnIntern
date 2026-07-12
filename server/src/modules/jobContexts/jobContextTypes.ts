@@ -1,26 +1,28 @@
 // Job Context model: AI-extracted, structured representation of a job posting.
 // Plain TS only (Zod lives in jobContextSchema.ts), matching the applications module split.
 
+/**
+ * C3: Atomic, de-duplicated requirement emitted by the richer JD extractor.
+ * Optional on JobContext — old records without it fall back to signal-list scoring.
+ */
+export type AtomicRequirement = {
+  label: string;
+  tier: "must" | "preferred";
+  importance: "high" | "medium" | "low";
+  category: "technical" | "domain" | "soft_skill" | "responsibility" | "qualification" | "other";
+  evidenceQuote: string;  // verbatim substring from the JD (fabrications detected & dropped)
+  fieldOfStudy?: string;  // qualification reqs only (e.g. "Computer Science")
+  alternativeGroup?: string; // shared id for "X or Y or Z" interchangeable alternatives
+  isEligibility?: boolean; // parser's semantic tag: self-confirm rule, not a résumé-provable skill
+  confidence: number;     // 0–1
+};
+
 export type JobSignal = {
   label: string
   category: 'technical' | 'domain' | 'soft_skill' | 'responsibility' | 'qualification' | 'other'
   importance: 'high' | 'medium' | 'low'
   evidence: string
-}
-
-export type ResumeSignal = {
-  signal: string
-  reason: string
-  priority: 'high' | 'medium' | 'low'
-  evidence: string
-}
-
-export type TailoringStrategy = {
-  summaryFocus: string[]
-  projectFocus: string[]
-  experienceFocus: string[]
-  skillsToEmphasise: string[]
-  skillsToAvoidOveremphasising: string[]
+  isEligibility?: boolean
 }
 
 export type AnalyticsClassification = {
@@ -31,18 +33,16 @@ export type AnalyticsClassification = {
 }
 
 export type JobContext = {
+  // C3: atomic requirements list (optional — absent on older records).
+  requirements?: AtomicRequirement[]
   roleSummary: string
   roleCategory:
     | 'frontend' | 'backend' | 'fullstack' | 'data'
     | 'ai_ml' | 'product' | 'operations' | 'other' | 'unknown'
   seniority: 'internship' | 'graduate' | 'junior' | 'unknown'
-  responsibilities: JobSignal[]
   requiredSkills: JobSignal[]
   preferredSkills: JobSignal[]
   technicalKeywords: JobSignal[]
-  softSkillKeywords: JobSignal[]
-  resumeSignalsWanted: ResumeSignal[]
-  tailoringStrategy: TailoringStrategy
   analyticsClassification: AnalyticsClassification
   confidence: number
   warnings: string[]
@@ -99,19 +99,9 @@ export function createEmptyJobContext(): JobContext {
     roleSummary: '',
     roleCategory: 'unknown',
     seniority: 'unknown',
-    responsibilities: [],
     requiredSkills: [],
     preferredSkills: [],
     technicalKeywords: [],
-    softSkillKeywords: [],
-    resumeSignalsWanted: [],
-    tailoringStrategy: {
-      summaryFocus: [],
-      projectFocus: [],
-      experienceFocus: [],
-      skillsToEmphasise: [],
-      skillsToAvoidOveremphasising: [],
-    },
     analyticsClassification: {
       roleCategory: 'Other',
       industry: 'Unknown industry',

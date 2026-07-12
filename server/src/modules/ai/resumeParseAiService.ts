@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { GoogleGenAI } from "@google/genai";
 import { env } from "../../config/env.js";
 import type {
   EducationEntry,
@@ -9,17 +8,10 @@ import type {
   ResumeJson,
 } from "../resumes/resumeTypes.js";
 import { resumeJsonSchema } from "../resumes/resumeSchema.js";
-import { parseAiJson } from "./aiJsonService.js";
+import { parseAiJson, parseAiResponse } from "./aiJsonService.js";
 import { withAiRetry } from "./aiRetryService.js";
-
-// Lazily construct the client so the server boots even without a key configured
-// (mirrors jobContextAiService.getClient).
-function getClient(): GoogleGenAI {
-  if (!env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is not configured on the server");
-  }
-  return new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-}
+import { generateContentGoverned } from "./aiGateway.js";
+import { thinkingLevel } from "./thinkingLevel.js";
 
 // --- defensive coercion helpers (the model output is untrusted) ----------------
 function str(v: unknown): string {
@@ -121,30 +113,38 @@ function normalizeResumeJson(raw: unknown): ResumeJson {
     },
   };
 
-  return resumeJsonSchema.parse(normalized);
+  return parseAiResponse(resumeJsonSchema, normalized, "résumé");
 }
 
 const SYSTEM_PROMPT = [
-  "You are a resume parser for a structured resume builder.",
-  "Extract the resume into the exact JSON shape requested.",
-  "Use ONLY information present in the resume; do not invent facts.",
-  "Split each role/project's description into separate bullet objects.",
-  "When a bullet mentions tools or languages, copy them into `technologies`.",
-  "When a bullet contains numbers/quantified outcomes, copy them into `metrics`.",
+  "You are a precise resume parser for a structured resume builder.",
+  "Extract the resume into the exact JSON shape requested, losing NOTHING the resume states.",
+  "Use ONLY information present in the resume; never invent, infer, or embellish facts.",
+  "Capture EVERY bullet: split each role/project/education description into one bullet object per distinct point, preserving their original order and wording — do not merge, summarise, drop, or reword them.",
+  "When a bullet names tools, languages, frameworks, or platforms, copy each verbatim into `technologies`.",
+  "When a bullet contains numbers or quantified outcomes (%, $, counts, latency, users), copy them into `metrics`.",
+  "Preserve dates exactly as written (e.g. 'Jan 2024', '2022–2023', 'Present'); do not reformat or guess missing ones.",
+  "Assign each skill to the correct bucket: programming languages/frameworks → technicalSkills, software/platforms/tools → tools, everything personal → interests.",
   "Do not include id fields — they are assigned by the server.",
-  "Respond with a single JSON object only — no prose, no markdown.",
+  "Reason through the whole document before answering, then respond with a single JSON object only — no prose, no markdown, no code fences.",
 ].join(" ");
 
 const SHAPE_PROMPT = `Return JSON with exactly these keys:
 {
   "contact": { "fullName": string, "phone": string, "email": string, "linkedin": string, "github": string, "portfolio": string },
   "summary": { "text": string },
-  "education": [{ "institution": string, "qualification": string, "startDate": string, "endDate": string, "grade": string, "bullets": [{ "text": string, "tags": string[], "technologies": string[], "metrics": string[] }] }],
-  "personalProjects": [{ "name": string, "technologies": string[], "startDate": string, "endDate": string, "bullets": [{ "text": string, "tags": string[], "technologies": string[], "metrics": string[] }] }],
-  "professionalExperience": [{ "organisation": string, "role": string, "location": string, "startDate": string, "endDate": string, "bullets": [{ "text": string, "tags": string[], "technologies": string[], "metrics": string[] }] }],
+  "education": [{ "institution": string, "qualification": string, "startDate": string, "endDate": string, "grade": string, "bullets": [{ "text": string, "tags": string[], "technologies": string[], "metrics": string[], "impact": string }] }],
+  "personalProjects": [{ "name": string, "technologies": string[], "startDate": string, "endDate": string, "bullets": [{ "text": string, "tags": string[], "technologies": string[], "metrics": string[], "impact": string }] }],
+  "professionalExperience": [{ "organisation": string, "role": string, "location": string, "startDate": string, "endDate": string, "bullets": [{ "text": string, "tags": string[], "technologies": string[], "metrics": string[], "impact": string }] }],
   "skillsInterests": { "technicalSkills": string[], "tools": string[], "interests": string[] }
 }
-Omit any field you cannot find rather than guessing.`;
+Omit any field you cannot find rather than guessing.
+
+FIELD GUIDANCE:
+- "tags": 1–4 lowercase keywords naming the skills each bullet demonstrates (e.g. ["react","api design"]); use [] when unclear — never invent a tag the bullet doesn't support.
+- "technologies": copy every tool/language/framework/platform NAMED in the bullet, verbatim.
+- "metrics": the raw quantified figures in the bullet (percentages, counts, $, latency, users). "impact": the OUTCOME those figures achieved, restated in one short phrase (e.g. "cut page-load time in half"); omit "impact" when the bullet states no outcome.
+- Route each entry correctly: work you were employed or paid to do → professionalExperience; academic, personal, hackathon, coursework, or side projects → personalProjects.`;
 
 // Parse a resume from an uploaded file (PDF, sent to Gemini natively) or pasted text.
 export async function parseResumeWithAi(input: {
@@ -152,8 +152,6 @@ export async function parseResumeWithAi(input: {
   mimeType?: string;
   text?: string;
 }): Promise<ResumeJson> {
-  const ai = getClient();
-
   const contents: unknown[] = [{ text: `${SHAPE_PROMPT}` }];
   if (input.buffer && input.mimeType === "application/pdf") {
     contents.push({
@@ -166,7 +164,7 @@ export async function parseResumeWithAi(input: {
   }
 
   const parsed = await withAiRetry(async () => {
-    const response = await ai.models.generateContent({
+    const response = await generateContentGoverned({
       model: env.GEMINI_MODEL,
       // The SDK accepts an array of parts; cast keeps us off its verbose Part typings.
       contents: contents as never,
@@ -174,6 +172,10 @@ export async function parseResumeWithAi(input: {
         systemInstruction: SYSTEM_PROMPT,
         temperature: 0,
         responseMimeType: "application/json",
+        // Tokens are free on our tier (requests/day is the limit), so reasoning depth trades quality
+        // (bullet splitting, complete technologies/metrics capture) for latency, not cost. Env-tunable
+        // via GEMINI_RESUME_PARSE_THINKING_LEVEL (default LOW); raise to "medium"/"high" for a richer parse.
+        thinkingConfig: { thinkingLevel: thinkingLevel(env.GEMINI_RESUME_PARSE_THINKING_LEVEL) },
       },
     });
 

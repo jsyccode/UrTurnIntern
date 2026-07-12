@@ -11,9 +11,9 @@ interface ResumeCardProps {
 
 export function ResumeCard({ resume, onDelete, onOpen, onOpenInBuilder }: ResumeCardProps) {
   return (
-    <div className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition">
+    <div className="bg-white border border-gray-300 rounded-xl p-4 shadow-sm transition hover:shadow-md hover:border-blue-400">
       <button type="button" onClick={onOpen} className="block w-full text-left">
-        <h3 className="font-semibold text-base mb-1 hover:text-blue-600">{resume.title}</h3>
+        <h3 className="font-semibold text-base mb-1 text-gray-900 hover:text-blue-700">{resume.title}</h3>
         <p className="text-sm text-gray-600 mb-4">
           {resume.resumeJson.contact.fullName || 'No name set'}
         </p>
@@ -26,7 +26,7 @@ export function ResumeCard({ resume, onDelete, onOpen, onOpenInBuilder }: Resume
         )}
         {onOpenInBuilder && (
           <Button variant="outline" size="sm" onClick={onOpenInBuilder}>
-            Open in AI Builder
+            Open in Resume fit Analysis
           </Button>
         )}
         <Button variant="destructive" size="sm" onClick={onDelete}>

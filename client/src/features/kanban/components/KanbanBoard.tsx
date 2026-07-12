@@ -809,7 +809,7 @@ export function KanbanBoard({
             onClick={() => onOpenAIBuilder?.()}
             className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
           >
-            AI Builder
+            Resume fit Analysis
           </button>
           <button
             onClick={() => {
