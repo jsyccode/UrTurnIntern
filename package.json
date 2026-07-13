@@ -13,7 +13,8 @@
     "supabase:stop": "supabase stop",
     "supabase:status": "supabase status",
     "supabase:reset": "supabase db reset",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "prepare": "husky"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.106.1",
@@ -25,7 +26,8 @@
   "devDependencies": {
     "@types/node": "^25.9.1",
     "concurrently": "^9.1.0",
-    "dotenv-cli": "^7.4.2"
+    "dotenv-cli": "^7.4.2",
+    "husky": "^9.1.7"
   },
   "repository": {
     "type": "git",
@@ -39,4 +41,3 @@
   },
   "homepage": "https://github.com/jsyccode/InternshipTracker#readme"
 }
-
