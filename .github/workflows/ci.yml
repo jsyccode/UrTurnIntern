@@ -1,9 +1,19 @@
 name: CI
 
+# Only re-run when something CI actually checks changed — skips the ~2min Supabase boot for
+# doc-only or unrelated changes.
 on:
   pull_request:
+    paths: &ci-paths
+      - 'client/**'
+      - 'server/**'
+      - 'supabase/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ci.yml'
   push:
     branches: [main]
+    paths: *ci-paths
 
 jobs:
   build:
@@ -14,6 +24,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+            server/package-lock.json
       - name: Install all deps
         run: npm run install:all
       - name: Lint client
