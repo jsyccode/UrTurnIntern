@@ -7,7 +7,7 @@ changed_files=$(git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD)
 # 1. Reinstall dependencies only if a package.json or lockfile actually changed.
 if echo "$changed_files" | grep -qE '(^|/)package(-lock)?\.json$'; then
   echo "Dependencies changed - running npm run install:all"
-  npm run install:all
+  npm run install:all || echo "Dependency install failed - please run 'npm run install:all' manually"
 fi
 
 # 2. Apply new migrations only if the migrations folder changed. Non-destructive: applies pending
