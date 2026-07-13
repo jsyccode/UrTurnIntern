@@ -1311,14 +1311,19 @@ function OverdueMovePrompt({
   onCancel: () => void
   onConfirm: (applications: Application[]) => Promise<void>
 }) {
+  // `applications` is a new array reference on every parent render, so we track the actual set of
+  // ids (not the reference) to know when the overdue list itself changed vs. an unrelated re-render.
+  const applicationIdsKey = applications.map((app) => app.id).join(',')
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(applications.map((app) => app.id)))
+  const [syncedIdsKey, setSyncedIdsKey] = useState(applicationIdsKey)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const selectedApplications = applications.filter((app) => selectedIds.has(app.id))
 
-  useEffect(() => {
+  if (applicationIdsKey !== syncedIdsKey) {
+    setSyncedIdsKey(applicationIdsKey)
     setSelectedIds(new Set(applications.map((app) => app.id)))
-  }, [applications])
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
