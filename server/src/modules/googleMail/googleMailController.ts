@@ -1,0 +1,165 @@
+import type { Request, Response, NextFunction } from "express";
+import { z } from "zod";
+import { env } from "../../config/env.js";
+import { decryptSecret } from "../../lib/tokenCrypto.js";
+import type { AuthenticatedRequest } from "../auth/authRequest.js";
+import { consumeState, createState } from "../googleCalendar/oauthState.js";
+import {
+  buildMailAuthUrl,
+  exchangeMailCodeForTokens,
+  getGmailProfile,
+  isGoogleMailConfigured,
+  revokeMailToken,
+} from "./googleMailOAuthService.js";
+import {
+  deleteMailConnection,
+  getMailConnection,
+  getMailConnectionHealth,
+  saveMailConnection,
+} from "./googleMailConnectionService.js";
+import {
+  listEmailNotifications,
+  markEmailNotificationRead,
+  scanGoogleMail,
+} from "./googleMailNotificationService.js";
+
+const markReadSchema = z.object({
+  id: z.string().uuid(),
+});
+
+export async function connectMailHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    if (!isGoogleMailConfigured()) {
+      res.status(503).json({ error: "Google Mail is not configured on the server" });
+      return;
+    }
+    const state = createState(req.user.id);
+    res.json({ url: buildMailAuthUrl(state) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function callbackMailHandler(req: Request, res: Response) {
+  const appUrl = env.CLIENT_APP_URL;
+  try {
+    const code = typeof req.query.code === "string" ? req.query.code : null;
+    const state = typeof req.query.state === "string" ? req.query.state : null;
+    const oauthError = typeof req.query.error === "string" ? req.query.error : null;
+
+    if (oauthError) {
+      res.redirect(`${appUrl}/?gmail=denied`);
+      return;
+    }
+    if (!code || !state) {
+      res.redirect(`${appUrl}/?gmail=error`);
+      return;
+    }
+
+    const userId = consumeState(state);
+    if (!userId) {
+      res.redirect(`${appUrl}/?gmail=expired`);
+      return;
+    }
+
+    const tokens = await exchangeMailCodeForTokens(code);
+    if (!tokens.refresh_token) {
+      res.redirect(`${appUrl}/?gmail=norefresh`);
+      return;
+    }
+
+    const profile = await getGmailProfile(tokens.access_token);
+    await saveMailConnection({
+      userId,
+      refreshToken: tokens.refresh_token,
+      emailAddress: profile.emailAddress,
+      historyId: profile.historyId ?? null,
+    });
+
+    res.redirect(`${appUrl}/?gmail=connected`);
+  } catch {
+    res.redirect(`${appUrl}/?gmail=error`);
+  }
+}
+
+export async function statusMailHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const health = await getMailConnectionHealth(req.user.id);
+    const connection = await getMailConnection(req.user.id);
+    res.json({
+      configured: isGoogleMailConfigured(),
+      connected: health !== "none",
+      expired: health === "expired",
+      emailAddress: connection?.email_address ?? null,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function disconnectMailHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const connection = await getMailConnection(req.user.id);
+    if (connection) {
+      try {
+        await revokeMailToken(decryptSecret(connection.refresh_token_encrypted));
+      } catch {
+        // Ignore revoke failures; dropping our encrypted copy is the important part.
+      }
+      await deleteMailConnection(req.user.id);
+    }
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function scanMailHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const result = await scanGoogleMail(req.user.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function listMailNotificationsHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    res.json(await listEmailNotifications(req.user.id));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function markMailNotificationReadHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const { id } = markReadSchema.parse(req.params);
+    res.json(await markEmailNotificationRead(req.user.id, id));
+  } catch (err) {
+    next(err);
+  }
+}
