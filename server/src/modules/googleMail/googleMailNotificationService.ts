@@ -17,6 +17,7 @@ import type {
 
 const SEARCH_QUERY = [
   "newer_than:180d",
+  "-in:trash",
   "(",
   "internship OR intern OR graduate OR application OR recruiter OR interview OR assessment OR",
   '"online assessment" OR OA OR coding OR hackerrank OR codility OR shl OR offer OR congratulations OR',

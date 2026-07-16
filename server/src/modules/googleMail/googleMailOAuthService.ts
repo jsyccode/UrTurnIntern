@@ -167,6 +167,10 @@ export async function searchGmailMessages(params: {
   const url = new URL(`${GMAIL_API}/users/me/messages`);
   url.searchParams.set("q", params.query);
   url.searchParams.set("maxResults", String(params.maxResults));
+  // Gmail excludes SPAM and TRASH from list results by default; opt in so
+  // legitimate company replies caught by the spam filter still get scanned.
+  // Trash is excluded again via "-in:trash" in the search query.
+  url.searchParams.set("includeSpamTrash", "true");
 
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${params.accessToken}` },
