@@ -5,20 +5,22 @@ import { parseAiJson, parseAiResponse } from "./aiJsonService.js";
 import { AiServiceError, withAiRetry } from "./aiRetryService.js";
 import { generateContentGoverned } from "./aiGateway.js";
 import { thinkingLevel } from "./thinkingLevel.js";
+import { canonical } from "../../lib/skillNormalize.js";
 
-// ─── Must-have coverage guard ─────────────────────────────────────────────────
-// The atomic-requirements extractor is occasionally unreliable: it can silently drop a whole
-// category of MINIMUM / REQUIRED qualifications (e.g. omitting "data structures", "algorithms",
-// and the core programming-language requirement) and leave the scored set with only nice-to-haves.
-// That both inflates the score and bypasses the must-have knockout gate.
+// ─── Checklist coverage guard ─────────────────────────────────────────────────
+// The atomic-requirements extractor is occasionally unreliable: it can silently drop individual
+// checklist items (e.g. keeping "MySQL" and "Java" but dropping "Python", "Algorithms",
+// "Computer networks" from the same technical category) while still leaving that category
+// non-empty. That's invisible to the user: the JD tab (requiredSkills/preferredSkills) still shows
+// every item, but the scorer only ever reads the atomic list — so a dropped item is scored
+// against nothing, and a whole breakdown category can even read as a false "All met".
 //
-// We treat the (more stable) requiredSkills signal list as the must-have skeleton: for each scored
-// category the JD marks as required, ensure ≥1 tier:"must" atomic requirement exists in that
-// category. If an entire category's must-haves were dropped, backfill them from the required
-// signals so they get scored. Acting only on whole-category gaps avoids double-counting items the
-// extractor already split into alternatives (e.g. "Java or C++ or Python").
-const COVERAGE_CATEGORIES: ReadonlyArray<JobSignal["category"]> = ["technical", "domain", "qualification"];
-
+// We treat requiredSkills/preferredSkills (the signal lists behind the JD tab's chips) as the
+// source of truth and diff them against the atomic list PER REQUIREMENT (by canonical label), not
+// per-category: whatever the JD parse shows you must be scored — nothing surfaced in the tab may
+// silently sit out of scoring. compileRequirements() already de-dupes by the same canonical key,
+// so a backfilled item that turns out to match an atomic one worded slightly differently just
+// collapses into it (taking the higher-weight tier) rather than double-counting.
 export function backfillMissingMustHaves(ctx: JobContext, sourceText: string): void {
   const requirements = ctx.requirements ?? [];
   // When the extractor produced NO atomic requirements, compileRequirements already falls back to
@@ -26,35 +28,77 @@ export function backfillMissingMustHaves(ctx: JobContext, sourceText: string): v
   // partial atomic list and suppress that fallback — so only act when atomic requirements exist.
   if (requirements.length === 0) return;
 
-  const added: AtomicRequirement[] = [];
-  for (const category of COVERAGE_CATEGORIES) {
-    const requiredSignals = ctx.requiredSkills.filter((s) => s.category === category);
-    if (requiredSignals.length === 0) continue; // JD has no required skill of this kind
-    if (requirements.some((r) => r.tier === "must" && r.category === category)) continue; // already covered
+  const mustKeys = new Set(requirements.filter((r) => r.tier === "must").map((r) => canonical(r.label)));
+  const anyKeys = new Set(requirements.map((r) => canonical(r.label)));
 
-    // A whole category of must-haves was dropped — rebuild it from the required signals.
-    for (const sig of requiredSignals) {
-      // Keep a verbatim quote when the signal's evidence is literally in the JD (so the downstream
-      // hallucination guard passes); otherwise use "" (the guard treats an empty quote as a no-op).
-      const verbatim = sig.evidence.trim().length > 0 && sourceText.toLowerCase().includes(sig.evidence.toLowerCase());
-      added.push({
-        label: sig.label,
-        tier: "must",
-        importance: sig.importance,
-        category: sig.category,
-        evidenceQuote: verbatim ? sig.evidence : "",
-        confidence: 0.5,
-      });
-    }
+  function toAtomic(sig: JobSignal, tier: "must" | "preferred"): AtomicRequirement {
+    // Keep a verbatim quote when the signal's evidence is literally in the JD (so the downstream
+    // hallucination guard passes); otherwise use "" (the guard treats an empty quote as a no-op).
+    const verbatim = sig.evidence.trim().length > 0 && sourceText.toLowerCase().includes(sig.evidence.toLowerCase());
+    return {
+      label: sig.label,
+      tier,
+      importance: sig.importance,
+      category: sig.category,
+      evidenceQuote: verbatim ? sig.evidence : "",
+      confidence: 0.5,
+    };
+  }
+
+  const added: AtomicRequirement[] = [];
+
+  // The JD called these must-haves, so they must be scored as must-haves: backfill any not
+  // present at "must" tier — even one the extractor only kept as "preferred" gets promoted (the
+  // higher weight wins in compileRequirements' dedup, so this can only raise the credit earned,
+  // never double-count it).
+  for (const sig of ctx.requiredSkills) {
+    const key = canonical(sig.label);
+    if (key.length === 0 || mustKeys.has(key)) continue;
+    added.push(toAtomic(sig, "must"));
+    mustKeys.add(key);
+    anyKeys.add(key);
+  }
+
+  // Preferred checklist items just need to be scored at all — if the atomic list already has the
+  // same skill, at either tier, it's covered; only a genuinely missing one needs backfilling.
+  for (const sig of ctx.preferredSkills) {
+    const key = canonical(sig.label);
+    if (key.length === 0 || anyKeys.has(key)) continue;
+    added.push(toAtomic(sig, "preferred"));
+    anyKeys.add(key);
   }
 
   if (added.length > 0) {
     ctx.requirements = [...requirements, ...added];
     ctx.warnings = [
       ...ctx.warnings,
-      `Backfilled ${added.length} required ${added.length === 1 ? "skill" : "skills"} the requirement extractor omitted (must-have coverage guard).`,
+      `Backfilled ${added.length} ${added.length === 1 ? "requirement" : "requirements"} the extractor omitted from the scored list (checklist coverage guard).`,
     ];
   }
+}
+
+// ─── Derive the checklist FROM the atomic list ────────────────────────────────
+// requiredSkills/preferredSkills are what render as chips in the JD tab. Instead of trusting the
+// AI's own separately-written versions of them (which can disagree with the atomic list — see the
+// guard above), we rebuild them here as a plain filter/map over the atomic list itself. That makes
+// the chips provably the SAME data the scorer reads, not a second opinion that can drift from it.
+// Called only when the atomic list is non-empty (see the call site in extractJobContextWithAi).
+export function deriveSignalListsFromRequirements(
+  requirements: AtomicRequirement[]
+): { requiredSkills: JobSignal[]; preferredSkills: JobSignal[] } {
+  function toSignal(r: AtomicRequirement): JobSignal {
+    return {
+      label: r.label,
+      category: r.category,
+      importance: r.importance,
+      evidence: r.evidenceQuote,
+      ...(r.isEligibility !== undefined && { isEligibility: r.isEligibility }),
+    };
+  }
+  return {
+    requiredSkills: requirements.filter((r) => r.tier === "must").map(toSignal),
+    preferredSkills: requirements.filter((r) => r.tier === "preferred").map(toSignal),
+  };
 }
 
 export async function extractJobContextWithAi(params: {
@@ -223,7 +267,16 @@ Both "confidence" values are numbers from 0 to 1.`;
   // Throws AiFormatError (not a raw ZodError) on shape mismatch → central handler maps to 502
   // "the AI returned an unexpected format", not a 400 that blames the client's request.
   const context = parseAiResponse(jobContextSchema, parsed, "job description");
-  // Recover any whole category of must-haves the extractor silently dropped.
+  // Patch any requirement the checklist had that the atomic extractor dropped (see the guard above).
   backfillMissingMustHaves(context, sourceText);
+  // The atomic list is now complete — rebuild the chip lists FROM it so what the user sees can never
+  // again disagree with what gets scored. Skipped when the atomic list is empty: there's nothing to
+  // derive from, so the AI's own requiredSkills/preferredSkills stand, keeping compileRequirements'
+  // signal-list fallback scoring path (matchService.ts) working exactly as it does today.
+  if (context.requirements && context.requirements.length > 0) {
+    const { requiredSkills, preferredSkills } = deriveSignalListsFromRequirements(context.requirements);
+    context.requiredSkills = requiredSkills;
+    context.preferredSkills = preferredSkills;
+  }
   return context;
 }
