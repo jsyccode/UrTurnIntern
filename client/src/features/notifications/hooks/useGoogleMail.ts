@@ -34,7 +34,7 @@ export function useGoogleMail(accessToken: string) {
   }, [refreshNotifications, refreshStatus])
 
   useEffect(() => {
-    void refresh()
+    void Promise.resolve().then(refresh)
   }, [refresh])
 
   async function connect() {
