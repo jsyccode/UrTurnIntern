@@ -251,7 +251,7 @@ export function createEmptyResume(contactName: string): ResumeJson {
  */
 export function createEmptyResumeBullet(
   bulletText: string,
-  bulletId: string = `bullet-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+  bulletId: string = crypto.randomUUID?.() || `bullet-${Date.now()}`
 ): ResumeBullet {
   return {
     id: bulletId,

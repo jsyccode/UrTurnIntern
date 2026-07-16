@@ -2,6 +2,8 @@ import cors from "cors";
 import express from "express";
 import { ZodError } from "zod";
 import { env } from "./config/env.js";
+import { AiServiceError, AI_ERROR_HTTP_STATUS } from "./modules/ai/aiRetryService.js";
+import { AiFormatError } from "./modules/ai/aiJsonService.js";
 import { healthRouter } from "./modules/health/healthRoutes.js";
 import { applicationsRouter } from "./modules/applications/applicationRoutes.js";
 import { resumesRouter } from "./modules/resumes/resumeRoutes.js";
@@ -36,8 +38,27 @@ app.use(
     res: express.Response,
     _next: express.NextFunction
   ) => {
+    // A ZodError here is a genuine REQUEST-body validation failure — AI-output validation throws
+    // AiFormatError instead (see parseAiResponse), so this branch no longer mislabels a model
+    // formatting slip as the client's fault.
     if (error instanceof ZodError) {
+      console.error("ZodError:", JSON.stringify(error.flatten(), null, 2));
       res.status(400).json({ error: "Invalid request body", issues: error.flatten() });
+      return;
+    }
+    // The AI parsed but returned an unexpected shape — a transient model fumble, not a client error.
+    // Report it as the same machine-readable "bad response" class the retry layer uses, so the client
+    // shows one consistent reason (502 = bad upstream response) instead of a shape-specific message.
+    if (error instanceof AiFormatError) {
+      console.error("AiFormatError:", error.message, error.detail ?? "");
+      res.status(AI_ERROR_HTTP_STATUS.ai_bad_response).json({ error: error.message, code: "ai_bad_response" });
+      return;
+    }
+    // Any classified AI failure (quota, overload, timeout, upstream, bad response). `code` is
+    // machine-readable so the client can pick the right message AND call-to-action — e.g. hide the
+    // useless "Try again" button on a daily-quota hit, which won't recover until the quota resets.
+    if (error instanceof AiServiceError) {
+      res.status(AI_ERROR_HTTP_STATUS[error.code]).json({ error: error.message, code: error.code });
       return;
     }
     console.error(error);

@@ -12,6 +12,7 @@ import {
   createEmptyResumeBullet,
 } from '@/features/resumes/types'
 import { Button } from '@/components/ui/button'
+import { useState } from 'react'
 
 // Controlled structured editor for a ResumeJson. The parent owns the draft state
 // and the Save/Cancel actions; this component only emits the next value.
@@ -21,7 +22,7 @@ interface Props {
 }
 
 const inputClass =
-  'w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400'
+  'w-full border border-gray-300 bg-white rounded-lg px-3 py-2 text-sm shadow-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100'
 const labelClass = 'block text-xs font-medium text-gray-500 mb-1'
 
 function Field({
@@ -54,21 +55,39 @@ function CommaList({
   onChange: (v: string[]) => void
   placeholder?: string
 }) {
+  // Keep the raw text the user is typing in local state so spaces and trailing
+  // commas survive while editing. We only parse into the array (trim + drop
+  // empties) for storage. Re-sync from `values` when it changes externally.
+  const [text, setText] = useState(values.join(', '))
+  const [prevValues, setPrevValues] = useState(values)
+
+  if (values !== prevValues) {
+    setPrevValues(values)
+    const parsed = text
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (parsed.join(' ') !== values.join(' ')) {
+      setText(values.join(', '))
+    }
+  }
+
   return (
     <div>
       <label className={labelClass}>{label}</label>
       <input
         className={inputClass}
-        value={values.join(', ')}
+        value={text}
         placeholder={placeholder ?? 'Comma-separated'}
-        onChange={(e) =>
+        onChange={(e) => {
+          setText(e.target.value)
           onChange(
             e.target.value
               .split(',')
               .map((s) => s.trim())
               .filter(Boolean)
           )
-        }
+        }}
       />
     </div>
   )
@@ -119,7 +138,7 @@ function BulletsEditor({
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="border border-gray-100 rounded-xl p-4">
+    <div className="bg-white border border-gray-300 rounded-xl p-4 shadow-sm">
       <h3 className="text-sm font-semibold mb-3">{title}</h3>
       {children}
     </div>
@@ -128,7 +147,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function EntryCard({ children, onRemove }: { children: React.ReactNode; onRemove: () => void }) {
   return (
-    <div className="border border-gray-200 rounded-lg p-3 mb-3 relative">
+    <div className="border border-gray-300 bg-gray-50/60 rounded-lg p-3 mb-3 relative">
       <button
         type="button"
         onClick={onRemove}

@@ -1,5 +1,16 @@
 # AI Resume Builder Rectified Implementation Handoff
 
+> ⚠️ **HISTORICAL — SUPERSEDED. Do not treat the code snippets below as the current design.**
+> This was a point-in-time *implementation plan* captured before the JD pipeline gained its
+> atomic-`requirements` extractor and `analyticsClassification`, so its `JobContext` shape is
+> outdated. In particular, the `resumeSignalsWanted`, `tailoringStrategy`, `responsibilities`, and
+> `softSkillKeywords` fields shown here were later **removed** as unused (nothing reads them);
+> `technicalKeywords` was kept (tailoring + scoring fallback still use it). For the live design see
+> [docs/jd-scoring-tailoring-architecture.md](InternshipTracker/docs/jd-scoring-tailoring-architecture.md)
+> and [docs/jd-scoring-tailoring-code-interaction.md](InternshipTracker/docs/jd-scoring-tailoring-code-interaction.md);
+> for the current field set, the source of truth is
+> [server/src/modules/jobContexts/jobContextSchema.ts](InternshipTracker/server/src/modules/jobContexts/jobContextSchema.ts).
+
 ## 0. Purpose of This Rectified Handoff
 
 This document is a **repo-aware** rewrite of `AI_RESUME_BUILDER_HANDOFF.md`. The original handoff's code was written against an imagined version of the project; large parts would not compile or would corrupt the database if applied verbatim.
@@ -3851,7 +3862,7 @@ import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 
 - **Phase 4 (tailoring)** is unaffected — these changes touch applications/documents/job-context UI, not the tailoring backend.
 - **Phase 5 (versioning)** `source_document_id` on `resumes` is still a nullable `uuid` with **no FK**; it could now optionally reference `public.documents(id)`, but that wiring was **not** added here.
-- The `confidence`, `responsibilities`, `technicalKeywords`, `softSkillKeywords`, `resumeSignalsWanted`, and `tailoringStrategy` fields the AI returns are still stored-but-not-displayed in the Job Context tab (display choice, not a bug).
+- The `confidence` field the AI returns is stored-but-not-displayed in the Job Context tab (display choice, not a bug). *(Historical note: `responsibilities`, `softSkillKeywords`, `resumeSignalsWanted`, and `tailoringStrategy` were also stored-but-unused and have since been removed entirely; `technicalKeywords` remains because tailoring and scoring-fallback consume it.)*
 
 ---
 
