@@ -104,7 +104,7 @@ export function ApplicationJobContextTab({
             </div>
           </div>
           <div>
-            <p className="text-xs text-gray-500 mb-1">Required skills</p>
+            <p className="text-xs text-gray-500 mb-1">Critical requirements</p>
             <div className="flex flex-wrap gap-1.5">
               {jobContext.contextJson.requiredSkills.map((s, i) => (
                 <span key={i} className="bg-red-100 text-red-800 px-2 py-0.5 rounded text-xs">{s.label}</span>
@@ -112,7 +112,7 @@ export function ApplicationJobContextTab({
             </div>
           </div>
           <div>
-            <p className="text-xs text-gray-500 mb-1">Preferred skills</p>
+            <p className="text-xs text-gray-500 mb-1">Preferred requirements</p>
             <div className="flex flex-wrap gap-1.5">
               {jobContext.contextJson.preferredSkills.map((s, i) => (
                 <span key={i} className="bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded text-xs">{s.label}</span>
