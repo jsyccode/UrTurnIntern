@@ -2,6 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { Bell, ExternalLink, Inbox, MailCheck, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useToast } from '@/components/toastContext'
 import { STATUS_LABELS } from '@/features/applications/types'
+import { useApplications } from '@/features/applications/hooks/useApplications'
+import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
+import { useGoogleCalendar } from '@/features/calendar/hooks/useGoogleCalendar'
+import { checkInterviewConflicts } from '@/features/calendar/conflicts'
+import { InterviewMovePrompt, OaMovePrompt } from '@/features/calendar/components/MoveSchedulingPrompts'
+import type { CalendarEventStatus } from '@/features/calendar/types'
 import { useGoogleMail } from '../hooks/useGoogleMail'
 import type { EmailNotification, EmailNotificationKind } from '../types'
 
@@ -43,8 +49,37 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
     markRead,
     resolveSuggestion,
   } = useGoogleMail(accessToken)
+  const { applications, update } = useApplications(accessToken)
+  const {
+    events,
+    create: createCalendarEvent,
+    update: updateCalendarEvent,
+    remove: removeCalendarEvent,
+  } = useCalendarEvents(accessToken)
+  // Scoped to this page — a separate connection-status read from wherever
+  // CalendarPanel already runs, just so "Move card" can show the same
+  // "Google connected" hint the kanban board's scheduling prompts show.
+  const { status: googleCalendarStatus } = useGoogleCalendar(accessToken)
+  const googleWillCheck = Boolean(googleCalendarStatus?.connected && !googleCalendarStatus?.expired)
   const [scanSummary, setScanSummary] = useState<string | null>(null)
   const [resolvingId, setResolvingId] = useState<string | null>(null)
+  const [pendingInterviewNotification, setPendingInterviewNotification] = useState<EmailNotification | null>(
+    null
+  )
+  const [pendingOaNotification, setPendingOaNotification] = useState<EmailNotification | null>(null)
+
+  const pendingInterviewApp = pendingInterviewNotification
+    ? applications.find((app) => app.id === pendingInterviewNotification.applicationId) ?? null
+    : null
+  const pendingOaApp = pendingOaNotification
+    ? applications.find((app) => app.id === pendingOaNotification.applicationId) ?? null
+    : null
+
+  // All interview calendar_events for an application (normally one) — mirrors
+  // KanbanBoard's `interviewEventsFor`, so cleanup of stray duplicates matches.
+  function interviewEventsFor(appId: string) {
+    return events.filter((e) => e.eventType === 'interview' && e.applicationId === appId)
+  }
 
   const unreadCount = useMemo(
     () => notifications.filter((notification) => !notification.readAt).length,
@@ -85,7 +120,14 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
     if (!notification.readAt) {
       await markRead(notification.id).catch(() => undefined)
     }
-    window.open(notification.gmailLink, '_blank', 'noopener,noreferrer')
+    // The stored gmailLink hardcodes account slot /u/0/, which only opens the
+    // right mailbox if the connected Gmail happens to be the browser's FIRST
+    // signed-in Google session. Override with `authuser=<email>` (the actual
+    // connected address) so it opens the correct account regardless of slot.
+    const link = status?.emailAddress
+      ? `https://mail.google.com/mail/u/0/?authuser=${encodeURIComponent(status.emailAddress)}#all/${notification.gmailThreadId}`
+      : notification.gmailLink
+    window.open(link, '_blank', 'noopener,noreferrer')
   }
 
   async function handleResolveSuggestion(notification: EmailNotification, action: 'accept' | 'dismiss') {
@@ -105,6 +147,94 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
       )
     } finally {
       setResolvingId(null)
+    }
+  }
+
+  // "Move card" for an 'interview'/'oa' suggestion needs scheduling info the
+  // suggestion itself doesn't carry — open the same prompt the kanban board's
+  // drag-to-column flow uses instead of accepting straight away. 'offer' and
+  // 'rejected' need no date, so they keep the direct-accept behavior.
+  function handleMoveCard(notification: EmailNotification) {
+    if (notification.suggestedStatus !== 'interview' && notification.suggestedStatus !== 'oa') {
+      void handleResolveSuggestion(notification, 'accept')
+      return
+    }
+
+    const app = applications.find((a) => a.id === notification.applicationId)
+    if (!app) {
+      // The matched application was deleted since the suggestion was made —
+      // nothing to schedule against. Fall back to the direct accept, which
+      // already tolerates the server's 410 for this case.
+      void handleResolveSuggestion(notification, 'accept')
+      return
+    }
+
+    if (notification.suggestedStatus === 'interview') {
+      setPendingInterviewNotification(notification)
+    } else {
+      setPendingOaNotification(notification)
+    }
+  }
+
+  // Mirrors KanbanBoard's `confirmInterviewMove`: write the calendar event
+  // before the application update (avoids a refetch racing a duplicate-event
+  // bug), then resolve the suggestion. No optimistic-UI rollback dance here —
+  // this page never sets an optimistic status, so a plain try/catch + toast
+  // is enough on failure.
+  async function confirmInterviewMove(startsAt: string, endsAt: string | null, status: CalendarEventStatus) {
+    const notification = pendingInterviewNotification
+    const app = pendingInterviewApp
+    if (!notification || !app) return
+
+    try {
+      const existingEvents = interviewEventsFor(app.id)
+      const eventInput = {
+        title: `Interview: ${app.company} — ${app.role}`,
+        description: existingEvents[0]?.description ?? null,
+        eventType: 'interview' as const,
+        applicationId: app.id,
+        startsAt,
+        endsAt,
+        allDay: false,
+        status,
+      }
+
+      if (existingEvents.length > 0) {
+        await updateCalendarEvent(existingEvents[0].id, eventInput)
+        for (const dup of existingEvents.slice(1)) {
+          await removeCalendarEvent(dup.id)
+        }
+      } else {
+        await createCalendarEvent(eventInput)
+      }
+
+      await update(app.id, { status: 'interview', deadline: undefined })
+      await resolveSuggestion(notification.id, 'accept')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to schedule interview', 'error')
+    } finally {
+      setPendingInterviewNotification(null)
+    }
+  }
+
+  // Mirrors KanbanBoard's `confirmOaMove`.
+  async function confirmOaMove(deadline: string) {
+    const notification = pendingOaNotification
+    const app = pendingOaApp
+    if (!notification || !app) return
+
+    try {
+      if (app.status === 'interview') {
+        for (const event of interviewEventsFor(app.id)) {
+          await removeCalendarEvent(event.id)
+        }
+      }
+      await update(app.id, { status: 'oa', deadline })
+      await resolveSuggestion(notification.id, 'accept')
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to set OA deadline', 'error')
+    } finally {
+      setPendingOaNotification(null)
     }
   }
 
@@ -216,10 +346,13 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
           ) : (
             <div className="divide-y divide-gray-100">
               {notifications.map((notification) => {
-                // Title prefers the AI tldr; the subject only repeats below when it's
-                // NOT already standing in as the title (i.e. a tldr exists and differs).
-                const title = notification.tldr || notification.subject
-                const showSubjectLine = Boolean(notification.tldr) && notification.subject !== title
+                // Title is "Company — Role" (the kind badge above already shows status);
+                // falls back to the AI tldr (then raw subject) when the classifier
+                // couldn't extract a company for this email.
+                const titleParts = [notification.company, notification.role].filter(
+                  (part): part is string => Boolean(part)
+                )
+                const title = notification.company ? titleParts.join(' — ') : notification.tldr || notification.subject
                 const suggestedStatusLabel = notification.suggestedStatus
                   ? STATUS_LABELS[notification.suggestedStatus]
                   : null
@@ -261,21 +394,16 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
                           <span className="text-xs text-gray-500">{formatDate(notification.receivedAt)}</span>
                         </div>
                         <div className="truncate text-sm font-semibold text-gray-900">{title}</div>
-                        {showSubjectLine && (
-                          <div className="mt-0.5 truncate text-xs text-gray-500">{notification.subject}</div>
+                        {notification.tldr && (
+                          <div className="mt-0.5 text-xs text-gray-500">{notification.tldr}</div>
                         )}
                         <div className="mt-1 truncate text-xs text-gray-500">
-                          {[notification.company, notification.role, notification.sender]
-                            .filter(Boolean)
-                            .join(' · ')}
+                          {[notification.subject, notification.sender].filter(Boolean).join(' · ')}
                         </div>
                         {notification.snippet && (
                           <div className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500">
                             {notification.snippet}
                           </div>
-                        )}
-                        {notification.reason && (
-                          <div className="mt-1 text-xs text-gray-400">{notification.reason}</div>
                         )}
                       </div>
                       <div className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
@@ -296,7 +424,7 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
                           <button
                             type="button"
                             disabled={isResolving}
-                            onClick={() => void handleResolveSuggestion(notification, 'accept')}
+                            onClick={() => handleMoveCard(notification)}
                             className="rounded-md bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
                           >
                             Move card
@@ -324,6 +452,30 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
           )}
         </section>
       </main>
+
+      {pendingInterviewNotification && pendingInterviewApp && (
+        <InterviewMovePrompt
+          application={pendingInterviewApp}
+          googleWillCheck={googleWillCheck}
+          onCancel={() => setPendingInterviewNotification(null)}
+          onConfirm={confirmInterviewMove}
+          onCheckConflicts={(startsAt, endsAt) =>
+            checkInterviewConflicts(accessToken, {
+              startsAt,
+              endsAt,
+              excludeEventId: interviewEventsFor(pendingInterviewApp.id)[0]?.id ?? null,
+            })
+          }
+        />
+      )}
+
+      {pendingOaNotification && pendingOaApp && (
+        <OaMovePrompt
+          application={pendingOaApp}
+          onCancel={() => setPendingOaNotification(null)}
+          onConfirm={confirmOaMove}
+        />
+      )}
     </div>
   )
 }
