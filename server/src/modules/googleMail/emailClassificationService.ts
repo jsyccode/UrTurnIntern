@@ -18,6 +18,10 @@ const classificationSchema = z.object({
   role: z.string().nullable(),
   confidence: z.number().min(0).max(1),
   reason: z.string().nullable(),
+  // One-sentence plain-English summary for the notification card. Sanitized in
+  // `sanitizeTldr` before this schema runs, so a missing/malformed value from
+  // the model becomes null here rather than failing the whole classification.
+  tldr: z.string().max(200).nullable(),
 });
 
 export type EmailClassification = z.infer<typeof classificationSchema>;
@@ -44,6 +48,7 @@ export async function classifyInternshipEmail(params: {
     "Use 'acceptance' for offers, congratulations, next-step acceptance, or being selected.",
     "Use 'interview' for interview invitations/scheduling.",
     "Use 'recruiter_reply' for meaningful recruiter/application replies that are not one of the other outcomes.",
+    "Also write a one-sentence, plain-English tldr (max ~15 words) summarizing what the email tells the applicant, e.g. \"Shopee invites you to a HackerRank assessment due 24 July.\" Use null if you cannot summarize confidently.",
     "Respond with a single JSON object only.",
   ].join(" ");
 
@@ -64,7 +69,8 @@ Return JSON exactly like:
   "company": string|null,
   "role": string|null,
   "confidence": number,
-  "reason": string|null
+  "reason": string|null,
+  "tldr": string|null
 }`;
 
   const parsed = await withAiRetry(async () => {
@@ -83,5 +89,17 @@ Return JSON exactly like:
     return parseAiJson(content);
   });
 
-  return classificationSchema.parse(parsed);
+  return classificationSchema.parse(sanitizeTldr(parsed));
+}
+
+// The model occasionally omits `tldr` or returns something other than a short
+// string. Coerce it to a safe `string | null` BEFORE schema validation so a
+// flaky tldr never fails the whole classification (which the caller depends
+// on for isInternshipRelated/kind/confidence).
+function sanitizeTldr(parsed: unknown): unknown {
+  if (typeof parsed !== "object" || parsed === null) return parsed;
+  const record = parsed as Record<string, unknown>;
+  const raw = record.tldr;
+  const tldr = typeof raw === "string" && raw.trim().length > 0 ? raw.trim().slice(0, 200) : null;
+  return { ...record, tldr };
 }

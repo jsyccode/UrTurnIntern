@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Bell, ExternalLink, Inbox, MailCheck, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useToast } from '@/components/toastContext'
+import { STATUS_LABELS } from '@/features/applications/types'
 import { useGoogleMail } from '../hooks/useGoogleMail'
 import type { EmailNotification, EmailNotificationKind } from '../types'
 
@@ -40,8 +41,10 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
     disconnect,
     scan,
     markRead,
+    resolveSuggestion,
   } = useGoogleMail(accessToken)
   const [scanSummary, setScanSummary] = useState<string | null>(null)
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
 
   const unreadCount = useMemo(
     () => notifications.filter((notification) => !notification.readAt).length,
@@ -83,6 +86,26 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
       await markRead(notification.id).catch(() => undefined)
     }
     window.open(notification.gmailLink, '_blank', 'noopener,noreferrer')
+  }
+
+  async function handleResolveSuggestion(notification: EmailNotification, action: 'accept' | 'dismiss') {
+    setResolvingId(notification.id)
+    try {
+      await resolveSuggestion(notification.id, action)
+      if (action === 'accept' && notification.suggestedStatus) {
+        showToast(
+          `Moved ${notification.company ?? 'application'} to ${STATUS_LABELS[notification.suggestedStatus]}`,
+          'success'
+        )
+      }
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : `Failed to ${action === 'accept' ? 'move' : 'dismiss'} suggestion`,
+        'error'
+      )
+    } finally {
+      setResolvingId(null)
+    }
   }
 
   return (
@@ -192,56 +215,111 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
             </div>
           ) : (
             <div className="divide-y divide-gray-100">
-              {notifications.map((notification) => (
-                <button
-                  key={notification.id}
-                  type="button"
-                  onClick={() => void handleOpen(notification)}
-                  className={`block w-full px-4 py-3 text-left hover:bg-gray-50 ${
-                    notification.readAt ? 'bg-white' : 'bg-blue-50/35'
-                  }`}
-                >
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                            KIND_STYLES[notification.kind]
-                          }`}
-                        >
-                          {KIND_LABELS[notification.kind]}
-                        </span>
-                        {!notification.readAt && (
-                          <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                            New
+              {notifications.map((notification) => {
+                // Title prefers the AI tldr; the subject only repeats below when it's
+                // NOT already standing in as the title (i.e. a tldr exists and differs).
+                const title = notification.tldr || notification.subject
+                const showSubjectLine = Boolean(notification.tldr) && notification.subject !== title
+                const suggestedStatusLabel = notification.suggestedStatus
+                  ? STATUS_LABELS[notification.suggestedStatus]
+                  : null
+                const showSuggestion =
+                  Boolean(notification.applicationId) && Boolean(suggestedStatusLabel) && !notification.suggestionResolution
+                const isResolving = resolvingId === notification.id
+
+                return (
+                  <div
+                    key={notification.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => void handleOpen(notification)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        void handleOpen(notification)
+                      }
+                    }}
+                    className={`block w-full cursor-pointer px-4 py-3 text-left hover:bg-gray-50 ${
+                      notification.readAt ? 'bg-white' : 'bg-blue-50/35'
+                    }`}
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0">
+                        <div className="mb-1 flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                              KIND_STYLES[notification.kind]
+                            }`}
+                          >
+                            {KIND_LABELS[notification.kind]}
                           </span>
-                        )}
-                        <span className="text-xs text-gray-500">{formatDate(notification.receivedAt)}</span>
-                      </div>
-                      <div className="truncate text-sm font-semibold text-gray-900">
-                        {notification.subject}
-                      </div>
-                      <div className="mt-1 truncate text-xs text-gray-500">
-                        {[notification.company, notification.role, notification.sender]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
-                      {notification.snippet && (
-                        <div className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500">
-                          {notification.snippet}
+                          {!notification.readAt && (
+                            <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                              New
+                            </span>
+                          )}
+                          <span className="text-xs text-gray-500">{formatDate(notification.receivedAt)}</span>
                         </div>
-                      )}
-                      {notification.reason && (
-                        <div className="mt-1 text-xs text-gray-400">{notification.reason}</div>
-                      )}
+                        <div className="truncate text-sm font-semibold text-gray-900">{title}</div>
+                        {showSubjectLine && (
+                          <div className="mt-0.5 truncate text-xs text-gray-500">{notification.subject}</div>
+                        )}
+                        <div className="mt-1 truncate text-xs text-gray-500">
+                          {[notification.company, notification.role, notification.sender]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                        {notification.snippet && (
+                          <div className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500">
+                            {notification.snippet}
+                          </div>
+                        )}
+                        {notification.reason && (
+                          <div className="mt-1 text-xs text-gray-400">{notification.reason}</div>
+                        )}
+                      </div>
+                      <div className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
+                        Open email
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </div>
                     </div>
-                    <div className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
-                      Open email
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </div>
+
+                    {showSuggestion && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 text-xs text-blue-900"
+                      >
+                        <span>
+                          Move {notification.company ?? 'this application'} to {suggestedStatusLabel}?
+                        </span>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={isResolving}
+                            onClick={() => void handleResolveSuggestion(notification, 'accept')}
+                            className="rounded-md bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                          >
+                            Move card
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isResolving}
+                            onClick={() => void handleResolveSuggestion(notification, 'dismiss')}
+                            className="rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-60"
+                          >
+                            Dismiss
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {notification.suggestionResolution === 'accepted' && suggestedStatusLabel && (
+                      <div className="mt-2 text-xs font-medium text-emerald-700">
+                        ✓ Card moved to {suggestedStatusLabel}
+                      </div>
+                    )}
                   </div>
-                </button>
-              ))}
+                )
+              })}
             </div>
           )}
         </section>

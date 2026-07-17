@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
 import { decryptSecret } from "../../lib/tokenCrypto.js";
 import { classifyInternshipEmail } from "./emailClassificationService.js";
+import { buildSuggestion, type MatchableApplication } from "./applicationMatcher.js";
 import {
   getGmailMessage,
   searchGmailMessages,
@@ -13,6 +14,7 @@ import type {
   EmailNotificationDto,
   EmailNotificationRow,
   EmailScanResult,
+  SuggestionResolution,
 } from "./googleMailTypes.js";
 
 const SEARCH_QUERY = [
@@ -68,6 +70,10 @@ export async function scanGoogleMail(userId: string): Promise<EmailScanResult> {
     maxResults: 30,
   });
 
+  // Fetched ONCE up front (not per-notification) so matching a batch of emails
+  // against the board doesn't re-query for every candidate.
+  const apps = await fetchMatchableApplications(userId);
+
   let scanned = 0;
   let created = 0;
   let skipped = 0;
@@ -93,6 +99,11 @@ export async function scanGoogleMail(userId: string): Promise<EmailScanResult> {
       continue;
     }
 
+    const suggestion = buildSuggestion(
+      { company: classification.company, role: classification.role, kind: classification.kind },
+      apps
+    );
+
     const { error } = await supabaseAdmin.from("email_notifications").upsert({
       user_id: userId,
       gmail_message_id: message.id,
@@ -107,6 +118,9 @@ export async function scanGoogleMail(userId: string): Promise<EmailScanResult> {
       role: classification.role,
       confidence: classification.confidence,
       reason: classification.reason,
+      tldr: classification.tldr,
+      application_id: suggestion?.applicationId ?? null,
+      suggested_status: suggestion?.suggestedStatus ?? null,
       received_at: parsed.receivedAt,
     });
     if (error) throw new Error(error.message);
@@ -114,6 +128,15 @@ export async function scanGoogleMail(userId: string): Promise<EmailScanResult> {
   }
 
   return { scanned, created, skipped };
+}
+
+async function fetchMatchableApplications(userId: string): Promise<MatchableApplication[]> {
+  const { data, error } = await supabaseAdmin
+    .from("applications")
+    .select("id, company, role, status")
+    .eq("user_id", userId);
+  if (error) throw new Error(error.message);
+  return (data as MatchableApplication[] | null) ?? [];
 }
 
 async function findExistingNotification(userId: string, messageId: string) {
@@ -211,8 +234,87 @@ function toDto(row: EmailNotificationRow): EmailNotificationDto {
     role: row.role,
     confidence: Number(row.confidence),
     reason: row.reason,
+    tldr: row.tldr,
+    applicationId: row.application_id,
+    suggestedStatus: row.suggested_status,
+    suggestionResolution: row.suggestion_resolution,
     receivedAt: row.received_at,
     readAt: row.read_at,
     createdAt: row.created_at,
   };
+}
+
+export type ResolveSuggestionAction = "accept" | "dismiss";
+
+// Discriminated result instead of thrown errors for the "expected" outcomes
+// (not found / already resolved / application deleted), so the controller can
+// map each one to the right HTTP status without a bag of custom error classes.
+export type ResolveSuggestionResult =
+  | { status: "ok"; notification: EmailNotificationDto }
+  | { status: "application_gone"; notification: EmailNotificationDto }
+  | { status: "not_found" }
+  | { status: "conflict"; reason: string };
+
+export async function resolveEmailSuggestion(
+  userId: string,
+  notificationId: string,
+  action: ResolveSuggestionAction
+): Promise<ResolveSuggestionResult> {
+  const { data: existing, error: fetchError } = await supabaseAdmin
+    .from("email_notifications")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("id", notificationId)
+    .maybeSingle();
+  if (fetchError) throw new Error(fetchError.message);
+  if (!existing) return { status: "not_found" };
+
+  const row = existing as EmailNotificationRow;
+  if (row.suggestion_resolution) {
+    return { status: "conflict", reason: "This suggestion has already been resolved." };
+  }
+  if (!row.application_id || !row.suggested_status) {
+    return { status: "conflict", reason: "This notification has no suggestion to resolve." };
+  }
+
+  if (action === "dismiss") {
+    const updated = await setSuggestionResolution(userId, notificationId, "dismissed");
+    return { status: "ok", notification: toDto(updated) };
+  }
+
+  // action === "accept": move the matched application first, then mark the
+  // suggestion accepted. If the application was deleted since the suggestion
+  // was made, there's nothing left to move — dismiss instead of pretending it worked.
+  const { data: appRow, error: appError } = await supabaseAdmin
+    .from("applications")
+    .update({ status: row.suggested_status })
+    .eq("id", row.application_id)
+    .eq("user_id", userId)
+    .select("id")
+    .maybeSingle();
+  if (appError) throw new Error(appError.message);
+
+  if (!appRow) {
+    const updated = await setSuggestionResolution(userId, notificationId, "dismissed");
+    return { status: "application_gone", notification: toDto(updated) };
+  }
+
+  const updated = await setSuggestionResolution(userId, notificationId, "accepted");
+  return { status: "ok", notification: toDto(updated) };
+}
+
+async function setSuggestionResolution(
+  userId: string,
+  notificationId: string,
+  resolution: SuggestionResolution
+): Promise<EmailNotificationRow> {
+  const { data, error } = await supabaseAdmin
+    .from("email_notifications")
+    .update({ suggestion_resolution: resolution })
+    .eq("user_id", userId)
+    .eq("id", notificationId)
+    .select("*")
+    .single();
+  if (error) throw new Error(error.message);
+  return data as EmailNotificationRow;
 }
