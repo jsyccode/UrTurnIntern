@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { signInWithGoogle } from '@/lib/googleAuth'
 import { AuthShell } from './AuthShell'
 
 // SignUpPage: registers a new user with Supabase.
@@ -21,6 +22,8 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [needsConfirm, setNeedsConfirm] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [googleError, setGoogleError] = useState<string | null>(null)
 
   // Sign-up flow:
   // 1. Basic client-side validation (password length).
@@ -58,6 +61,19 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
       setNeedsConfirm(true)
     }
     setLoading(false)
+  }
+
+  // Redirects the browser to Google's consent screen. On success the page
+  // navigates away, so there's no "logged in" state to set here — App.tsx's
+  // onAuthStateChange listener picks up the returning session.
+  async function handleGoogleSignIn() {
+    setGoogleLoading(true)
+    setGoogleError(null)
+    const { error } = await signInWithGoogle()
+    if (error) {
+      setGoogleError(error)
+      setGoogleLoading(false)
+    }
   }
 
   if (needsConfirm) {
@@ -116,6 +132,24 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
         </>
       }
     >
+      <button
+        type="button"
+        onClick={() => void handleGoogleSignIn()}
+        disabled={googleLoading}
+        style={googleButtonStyle}
+      >
+        {googleLoading ? 'Redirecting…' : 'Continue with Google'}
+      </button>
+      {googleError && (
+        <p style={{ color: '#dc2626', fontSize: 12, margin: '8px 0 0' }}>{googleError}</p>
+      )}
+
+      <div style={dividerRowStyle}>
+        <span style={dividerLineStyle} />
+        <span style={{ fontSize: 12, color: '#94a3b8' }}>or</span>
+        <span style={dividerLineStyle} />
+      </div>
+
       <form
         onSubmit={handleSubmit}
         style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
@@ -201,4 +235,30 @@ const buttonStyle: React.CSSProperties = {
   fontSize: 14,
   fontWeight: 500,
   cursor: 'pointer',
+}
+
+const googleButtonStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '10px 14px',
+  background: 'white',
+  color: '#0f172a',
+  border: '1px solid #e2e8f0',
+  borderRadius: 8,
+  fontSize: 14,
+  fontWeight: 500,
+  cursor: 'pointer',
+  boxSizing: 'border-box',
+}
+
+const dividerRowStyle: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  margin: '16px 0',
+}
+
+const dividerLineStyle: React.CSSProperties = {
+  flex: 1,
+  height: 1,
+  background: '#e2e8f0',
 }

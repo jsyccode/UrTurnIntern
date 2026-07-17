@@ -7,6 +7,7 @@ import {
   disconnectMailHandler,
   listMailNotificationsHandler,
   markMailNotificationReadHandler,
+  resolveMailSuggestionHandler,
   scanMailHandler,
   statusMailHandler,
 } from "./googleMailController.js";
@@ -34,4 +35,9 @@ googleMailRouter.patch(
   "/notifications/:id/read",
   requireAuth,
   wrap(markMailNotificationReadHandler)
+);
+googleMailRouter.post(
+  "/notifications/:id/suggestion",
+  requireAuth,
+  wrap(resolveMailSuggestionHandler)
 );

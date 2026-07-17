@@ -20,11 +20,20 @@ import {
 import {
   listEmailNotifications,
   markEmailNotificationRead,
+  resolveEmailSuggestion,
   scanGoogleMail,
 } from "./googleMailNotificationService.js";
 
 const markReadSchema = z.object({
   id: z.string().uuid(),
+});
+
+const suggestionParamsSchema = z.object({
+  id: z.string().uuid(),
+});
+
+const suggestionBodySchema = z.object({
+  action: z.enum(["accept", "dismiss"]),
 });
 
 export async function connectMailHandler(
@@ -38,7 +47,9 @@ export async function connectMailHandler(
       return;
     }
     const state = createState(req.user.id);
-    res.json({ url: buildMailAuthUrl(state) });
+    // Hint the signed-in user's email so Google's account picker pre-selects
+    // it; optional end-to-end (Supabase users can have a null email).
+    res.json({ url: buildMailAuthUrl(state, req.user.email ?? undefined) });
   } catch (err) {
     next(err);
   }
@@ -159,6 +170,37 @@ export async function markMailNotificationReadHandler(
   try {
     const { id } = markReadSchema.parse(req.params);
     res.json(await markEmailNotificationRead(req.user.id, id));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function resolveMailSuggestionHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const { id } = suggestionParamsSchema.parse(req.params);
+    const { action } = suggestionBodySchema.parse(req.body);
+    const result = await resolveEmailSuggestion(req.user.id, id, action);
+
+    if (result.status === "not_found") {
+      res.status(404).json({ error: "Notification not found" });
+      return;
+    }
+    if (result.status === "conflict") {
+      res.status(409).json({ error: result.reason });
+      return;
+    }
+    if (result.status === "application_gone") {
+      // The suggested application no longer exists; we already dismissed the
+      // suggestion server-side. 410 Gone signals "the thing you wanted acted
+      // on is gone" while still returning the updated notification DTO.
+      res.status(410).json(result.notification);
+      return;
+    }
+    res.json(result.notification);
   } catch (err) {
     next(err);
   }

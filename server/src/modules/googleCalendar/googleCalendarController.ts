@@ -8,6 +8,7 @@ import {
   deleteAppCalendar,
   exchangeCodeForTokens,
   isGoogleConfigured,
+  refreshAccessToken,
   revokeToken,
 } from "./googleOAuthService.js";
 import {
@@ -46,9 +47,41 @@ export async function connectHandler(
       return;
     }
     const state = createState(req.user.id);
-    res.json({ url: buildAuthUrl(state) });
+    // Hint the signed-in user's email so Google's account picker pre-selects
+    // it; optional end-to-end (Supabase users can have a null email).
+    res.json({ url: buildAuthUrl(state, req.user.email ?? undefined) });
   } catch (err) {
     next(err);
+  }
+}
+
+// Post-token-exchange setup for a Google Calendar connection: create the
+// dedicated calendar, persist the connection, clear any stale event links
+// left over from a previous connection, and (best-effort) reconcile existing
+// interviews against the user's Google busy blocks. Shared by the OAuth
+// callback above AND the combined "Continue with Google" bootstrap endpoint
+// (server/src/modules/google/googleBootstrapService.ts), which already has a
+// live access token from its own refresh-token exchange — pass it in to skip
+// a redundant round trip; otherwise one is minted from `refreshToken`.
+export async function establishCalendarConnection(
+  userId: string,
+  refreshToken: string,
+  accessToken?: string
+): Promise<void> {
+  const token = accessToken ?? (await refreshAccessToken(refreshToken)).access_token;
+  const calendarId = await createAppCalendar(token);
+  await saveConnection(userId, refreshToken, calendarId);
+  // Connecting always creates a fresh calendar, so any links from a previous
+  // connection point at events in the old (now orphaned) calendar. Clear them
+  // so the next sync re-pushes deadlines and interviews into this new calendar.
+  await deleteEventLinks(userId);
+  await clearInterviewEventIds(userId);
+  // Flag any pre-existing interviews that clash with the user's Google
+  // calendar (best-effort — must never block the connect flow).
+  try {
+    await reconcileOnConnect(userId);
+  } catch {
+    // ignore — reconciliation is advisory
   }
 }
 
@@ -87,20 +120,7 @@ export async function callbackHandler(req: Request, res: Response) {
       return;
     }
 
-    const calendarId = await createAppCalendar(tokens.access_token);
-    await saveConnection(userId, tokens.refresh_token, calendarId);
-    // Connecting always creates a fresh calendar, so any links from a previous
-    // connection point at events in the old (now orphaned) calendar. Clear them
-    // so the next sync re-pushes deadlines and interviews into this new calendar.
-    await deleteEventLinks(userId);
-    await clearInterviewEventIds(userId);
-    // Flag any pre-existing interviews that clash with the user's Google
-    // calendar (best-effort — must never block the connect redirect).
-    try {
-      await reconcileOnConnect(userId);
-    } catch {
-      // ignore — reconciliation is advisory
-    }
+    await establishCalendarConnection(userId, tokens.refresh_token, tokens.access_token);
     res.redirect(`${appUrl}/?google=connected`);
   } catch {
     res.redirect(`${appUrl}/?google=error`);
