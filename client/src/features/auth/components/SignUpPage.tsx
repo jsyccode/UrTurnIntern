@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { signInWithGoogle } from '@/lib/googleAuth'
-import { AuthShell } from './AuthShell'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { AuthShell, GoogleIcon } from './AuthShell'
 
 // SignUpPage: registers a new user with Supabase.
 // Key behaviors:
@@ -86,21 +89,13 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
           <button
             type="button"
             onClick={onSwitchToLogin}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#10b981',
-              fontWeight: 500,
-              cursor: 'pointer',
-              padding: 0,
-              fontSize: 13,
-            }}
+            className="font-medium text-primary hover:underline"
           >
             Back to sign in
           </button>
         }
       >
-        <p style={{ fontSize: 13, color: '#475569', margin: 0 }}>
+        <p className="text-sm text-muted-foreground">
           You can close this tab — once confirmed, come back and sign in.
         </p>
       </AuthShell>
@@ -117,148 +112,76 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
           <button
             type="button"
             onClick={onSwitchToLogin}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#10b981',
-              fontWeight: 500,
-              cursor: 'pointer',
-              padding: 0,
-              fontSize: 13,
-            }}
+            className="font-medium text-primary hover:underline"
           >
             Sign in
           </button>
         </>
       }
     >
-      <button
+      <Button
         type="button"
+        variant="outline"
         onClick={() => void handleGoogleSignIn()}
         disabled={googleLoading}
-        style={googleButtonStyle}
+        className="h-11 w-full gap-2"
       >
+        <GoogleIcon className="size-4" />
         {googleLoading ? 'Redirecting…' : 'Continue with Google'}
-      </button>
+      </Button>
       {googleError && (
-        <p style={{ color: '#dc2626', fontSize: 12, margin: '8px 0 0' }}>{googleError}</p>
+        <p className="mt-2 text-xs text-destructive">{googleError}</p>
       )}
 
-      <div style={dividerRowStyle}>
-        <span style={dividerLineStyle} />
-        <span style={{ fontSize: 12, color: '#94a3b8' }}>or</span>
-        <span style={dividerLineStyle} />
+      <div className="my-4 flex items-center gap-2.5">
+        <span className="h-px flex-1 bg-border" />
+        <span className="text-xs text-muted-foreground">or</span>
+        <span className="h-px flex-1 bg-border" />
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
-      >
-        <FieldLabel label="Full name">
-          <input
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="signup-fullname">Full name</Label>
+          <Input
+            id="signup-fullname"
             type="text"
             required
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Jane Doe"
-            style={inputStyle}
+            className="h-11"
           />
-        </FieldLabel>
-        <FieldLabel label="Email">
-          <input
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="signup-email">Email</Label>
+          <Input
+            id="signup-email"
             type="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            style={inputStyle}
+            className="h-11"
           />
-        </FieldLabel>
-        <FieldLabel label="Password">
-          <input
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="signup-password">Password</Label>
+          <Input
+            id="signup-password"
             type="password"
             required
             minLength={6}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="At least 6 characters"
-            style={inputStyle}
+            className="h-11"
           />
-        </FieldLabel>
-        {error && (
-          <p style={{ color: '#dc2626', fontSize: 12, margin: 0 }}>{error}</p>
-        )}
-        <button type="submit" disabled={loading} style={buttonStyle}>
+        </div>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+        <Button type="submit" disabled={loading} className="mt-1 h-11 w-full">
           {loading ? 'Creating account…' : 'Create account'}
-        </button>
+        </Button>
       </form>
     </AuthShell>
   )
-}
-
-function FieldLabel({
-  label,
-  children,
-}: {
-  label: string
-  children: React.ReactNode
-}) {
-  return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span style={{ fontSize: 12, color: '#475569', fontWeight: 500 }}>
-        {label}
-      </span>
-      {children}
-    </label>
-  )
-}
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '9px 11px',
-  border: '1px solid #e2e8f0',
-  borderRadius: 8,
-  fontSize: 14,
-  outline: 'none',
-  background: 'white',
-  color: '#0f172a',
-  boxSizing: 'border-box',
-}
-
-const buttonStyle: React.CSSProperties = {
-  marginTop: 8,
-  padding: '10px 14px',
-  background: '#0f172a',
-  color: 'white',
-  border: 'none',
-  borderRadius: 8,
-  fontSize: 14,
-  fontWeight: 500,
-  cursor: 'pointer',
-}
-
-const googleButtonStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '10px 14px',
-  background: 'white',
-  color: '#0f172a',
-  border: '1px solid #e2e8f0',
-  borderRadius: 8,
-  fontSize: 14,
-  fontWeight: 500,
-  cursor: 'pointer',
-  boxSizing: 'border-box',
-}
-
-const dividerRowStyle: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 10,
-  margin: '16px 0',
-}
-
-const dividerLineStyle: React.CSSProperties = {
-  flex: 1,
-  height: 1,
-  background: '#e2e8f0',
 }
