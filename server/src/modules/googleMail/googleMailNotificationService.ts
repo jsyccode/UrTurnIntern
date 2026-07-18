@@ -9,6 +9,7 @@ import {
 } from "./googleMailOAuthService.js";
 import { getMailConnection } from "./googleMailConnectionService.js";
 import { refreshMailAccessToken } from "./googleMailOAuthService.js";
+import { selectUnseenMessages } from "./scanSelection.js";
 import type {
   EmailNotificationDto,
   EmailNotificationRow,
@@ -68,66 +69,84 @@ export async function scanGoogleMail(userId: string): Promise<EmailScanResult> {
     maxResults: 30,
   });
 
+  const candidateIds = candidates.map((candidate) => candidate.id);
+  const seenIds = await getScannedMessageIds(userId, candidateIds);
+  const toProcessIds = new Set(selectUnseenMessages(candidateIds, seenIds));
+  const toProcess = candidates.filter((candidate) => toProcessIds.has(candidate.id));
+
   let scanned = 0;
   let created = 0;
   let skipped = 0;
 
-  for (const candidate of candidates) {
-    const existing = await findExistingNotification(userId, candidate.id);
-    if (existing) {
-      skipped += 1;
-      continue;
-    }
-
+  for (const candidate of toProcess) {
     const message = await getGmailMessage(tokens.access_token, candidate.id);
     scanned += 1;
     const parsed = parseGmailMessage(message);
     const classification = await classifyInternshipEmail(parsed);
 
     if (
-      !classification.isInternshipRelated ||
-      classification.kind === "other" ||
-      classification.confidence < 0.62
+      classification.isInternshipRelated &&
+      classification.kind !== "other" &&
+      classification.confidence >= 0.62
     ) {
+      const { error } = await supabaseAdmin.from("email_notifications").upsert(
+        {
+          user_id: userId,
+          gmail_message_id: message.id,
+          gmail_thread_id: message.threadId,
+          gmail_history_id: message.historyId ?? null,
+          gmail_link: buildGmailLink(message.threadId),
+          sender: parsed.sender,
+          subject: parsed.subject,
+          snippet: parsed.snippet,
+          kind: classification.kind,
+          company: classification.company,
+          role: classification.role,
+          confidence: classification.confidence,
+          reason: classification.reason,
+          received_at: parsed.receivedAt,
+        },
+        { onConflict: "user_id,gmail_message_id" }
+      );
+      if (error) throw new Error(error.message);
+      created += 1;
+    } else {
       skipped += 1;
-      continue;
     }
 
-    const { error } = await supabaseAdmin.from("email_notifications").upsert({
-      user_id: userId,
-      gmail_message_id: message.id,
-      gmail_thread_id: message.threadId,
-      gmail_history_id: message.historyId ?? null,
-      gmail_link: buildGmailLink(message.threadId),
-      sender: parsed.sender,
-      subject: parsed.subject,
-      snippet: parsed.snippet,
-      kind: classification.kind,
-      company: classification.company,
-      role: classification.role,
-      confidence: classification.confidence,
-      reason: classification.reason,
-      received_at: parsed.receivedAt,
-    });
-    if (error) throw new Error(error.message);
-    created += 1;
+    // Recorded last, and only once classification has actually completed: if
+    // classifyInternshipEmail throws (e.g. a transient AI failure), the
+    // message stays unseen so the next scan retries it instead of skipping
+    // it forever.
+    await recordScannedMessage(userId, message.id);
   }
 
   return { scanned, created, skipped };
 }
 
-async function findExistingNotification(userId: string, messageId: string) {
+async function getScannedMessageIds(
+  userId: string,
+  candidateIds: string[]
+): Promise<Set<string>> {
+  if (candidateIds.length === 0) return new Set();
   const { data, error } = await supabaseAdmin
-    .from("email_notifications")
-    .select("id")
+    .from("google_mail_scanned_messages")
+    .select("gmail_message_id")
     .eq("user_id", userId)
-    .eq("gmail_message_id", messageId)
-    .maybeSingle();
+    .in("gmail_message_id", candidateIds);
   if (error) throw new Error(error.message);
-  return data;
+  return new Set((data as { gmail_message_id: string }[] | null ?? []).map((row) => row.gmail_message_id));
 }
 
-function parseGmailMessage(message: GmailMessage): {
+async function recordScannedMessage(userId: string, messageId: string): Promise<void> {
+  const { error } = await supabaseAdmin.from("google_mail_scanned_messages").upsert(
+    { user_id: userId, gmail_message_id: messageId },
+    { onConflict: "user_id,gmail_message_id", ignoreDuplicates: true }
+  );
+  if (error) throw new Error(error.message);
+}
+
+export function parseGmailMessage(message: GmailMessage): {
   sender: string | null;
   subject: string;
   snippet: string | null;

@@ -1,6 +1,6 @@
-import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { env } from "../../config/env.js";
+import { generateContentGoverned } from "../ai/aiGateway.js";
 import { parseAiJson } from "../ai/aiJsonService.js";
 import { withAiRetry } from "../ai/aiRetryService.js";
 
@@ -22,20 +22,12 @@ const classificationSchema = z.object({
 
 export type EmailClassification = z.infer<typeof classificationSchema>;
 
-function getClient(): GoogleGenAI {
-  if (!env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is not configured on the server");
-  }
-  return new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-}
-
 export async function classifyInternshipEmail(params: {
   sender: string | null;
   subject: string;
   snippet: string | null;
   bodyText: string;
 }): Promise<EmailClassification> {
-  const ai = getClient();
   const systemPrompt = [
     "You classify emails for an internship application tracker.",
     "Only mark isInternshipRelated true when the email is about a specific internship/job application, recruiter reply, interview, online assessment, acceptance/offer, or rejection.",
@@ -68,7 +60,7 @@ Return JSON exactly like:
 }`;
 
   const parsed = await withAiRetry(async () => {
-    const response = await ai.models.generateContent({
+    const response = await generateContentGoverned({
       model: env.GEMINI_MODEL,
       contents: userPrompt,
       config: {

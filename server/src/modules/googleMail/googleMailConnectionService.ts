@@ -14,7 +14,18 @@ type MailConnectionRow = {
   updated_at: string;
 };
 
-export type MailConnectionHealth = "none" | "healthy" | "expired";
+// "unknown" covers a health check that failed for a reason OTHER than a
+// confirmed revoked grant (e.g. Google was briefly unreachable) — it must
+// never collapse into "healthy", or a transient hiccup would be reported to
+// the user as a confident, false "connected" status.
+export type MailConnectionHealth = "none" | "healthy" | "expired" | "unknown";
+
+// Short-lived cache so repeated status checks (e.g. reopening the
+// notifications page) don't each force a real token refresh against Google
+// just to answer a yes/no question. Cleared on connect/disconnect so those
+// actions are reflected immediately instead of waiting out the TTL.
+const HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
+const healthCache = new Map<string, { health: MailConnectionHealth; checkedAt: number }>();
 
 export async function saveMailConnection(params: {
   userId: string;
@@ -32,6 +43,7 @@ export async function saveMailConnection(params: {
       updated_at: new Date().toISOString(),
     });
   if (error) throw new Error(error.message);
+  healthCache.delete(params.userId);
 }
 
 export async function getMailConnection(
@@ -49,6 +61,17 @@ export async function getMailConnection(
 export async function getMailConnectionHealth(
   userId: string
 ): Promise<MailConnectionHealth> {
+  const cached = healthCache.get(userId);
+  if (cached && Date.now() - cached.checkedAt < HEALTH_CACHE_TTL_MS) {
+    return cached.health;
+  }
+
+  const health = await checkMailConnectionHealth(userId);
+  healthCache.set(userId, { health, checkedAt: Date.now() });
+  return health;
+}
+
+async function checkMailConnectionHealth(userId: string): Promise<MailConnectionHealth> {
   const connection = await getMailConnection(userId);
   if (!connection) return "none";
   try {
@@ -56,7 +79,7 @@ export async function getMailConnectionHealth(
     return "healthy";
   } catch (err) {
     if (err instanceof GoogleMailTokenError && err.invalidGrant) return "expired";
-    return "healthy";
+    return "unknown";
   }
 }
 
@@ -66,14 +89,5 @@ export async function deleteMailConnection(userId: string): Promise<void> {
     .delete()
     .eq("user_id", userId);
   if (error) throw new Error(error.message);
-}
-
-export async function getMailAccessContext(
-  userId: string
-): Promise<{ accessToken: string; emailAddress: string | null } | null> {
-  const connection = await getMailConnection(userId);
-  if (!connection) return null;
-  const refreshToken = decryptSecret(connection.refresh_token_encrypted);
-  const tokens = await refreshMailAccessToken(refreshToken);
-  return { accessToken: tokens.access_token, emailAddress: connection.email_address };
+  healthCache.delete(userId);
 }
