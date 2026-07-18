@@ -9,9 +9,9 @@ import { ToastContext, type ToastType } from './toastContext'
 type Toast = { id: number; message: string; type: ToastType }
 
 const TOAST_STYLES: Record<ToastType, string> = {
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  error: 'border-red-200 bg-red-50 text-red-700',
-  info: 'border-gray-200 bg-white text-gray-700',
+  success: 'border-status-offer-badge bg-status-offer-soft text-status-offer',
+  error: 'border-destructive/30 bg-destructive/10 text-destructive',
+  info: 'border-border bg-card text-foreground',
 }
 
 let nextId = 0

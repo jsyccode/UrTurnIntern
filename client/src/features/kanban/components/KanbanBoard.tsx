@@ -32,6 +32,7 @@ import {
 import type { CalendarEventStatus } from '@/features/calendar/types'
 import { formatLocalDate, getAutomaticDeadline, isLocalDateBefore } from '@/features/applications/deadlineUtils'
 import { useToast } from '@/components/toastContext'
+import { ThemeToggle } from '@/components/ui/theme-toggle'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -684,30 +685,30 @@ export function KanbanBoard({
   }
 
   return (
-    <div className="h-screen bg-gray-50 flex flex-col overflow-hidden">
+    <div className="h-screen bg-background flex flex-col overflow-hidden">
       {/* Topbar */}
-      <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
+      <div className="bg-card border-b border-border px-5 h-12 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-emerald-500" />
+          <div className="w-2 h-2 rounded-full bg-primary" />
           <span className="text-sm font-semibold">InternshipTracker</span>
         </div>
         <div className="flex items-center gap-3">
           <div ref={filterMenuRef} className="relative">
             <button
               onClick={() => setShowFilterMenu((prev) => !prev)}
-              className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
+              className="text-xs px-3 py-1.5 rounded-lg border border-primary/30 bg-primary/10 text-primary font-medium hover:bg-primary/15 transition-colors"
             >
-              ⚙️ Filter & Sort
+              Filter & Sort
             </button>
             {showFilterMenu && (
-              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-20">
-                <div className="space-y-3 text-xs text-gray-700">
+              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-border bg-card p-3 shadow-lg z-20">
+                <div className="space-y-3 text-xs text-foreground">
                   <label className="block">
-                    <span className="mb-1 block font-medium text-gray-500">Status</span>
+                    <span className="mb-1 block font-medium text-muted-foreground">Status</span>
                     <select
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value as 'all' | ApplicationStatus)}
-                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                      className="w-full rounded-lg border border-input bg-card px-2.5 py-2 text-sm text-foreground"
                     >
                       <option value="all">All statuses</option>
                       <option value="wishlist">Wishlist</option>
@@ -721,11 +722,11 @@ export function KanbanBoard({
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block font-medium text-gray-500">Platform</span>
+                    <span className="mb-1 block font-medium text-muted-foreground">Platform</span>
                     <select
                       value={platformFilter}
                       onChange={(e) => setPlatformFilter(e.target.value as 'all' | Platform)}
-                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                      className="w-full rounded-lg border border-input bg-card px-2.5 py-2 text-sm text-foreground"
                     >
                       <option value="all">All platforms</option>
                       <option value="LinkedIn">LinkedIn</option>
@@ -738,11 +739,11 @@ export function KanbanBoard({
                   </label>
 
                   <label className="block">
-                    <span className="mb-1 block font-medium text-gray-500">Sort</span>
+                    <span className="mb-1 block font-medium text-muted-foreground">Sort</span>
                     <select
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'company' | 'role')}
-                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                      className="w-full rounded-lg border border-input bg-card px-2.5 py-2 text-sm text-foreground"
                     >
                       <option value="newest">Newest first</option>
                       <option value="oldest">Oldest first</option>
@@ -760,14 +761,14 @@ export function KanbanBoard({
                       setPlatformFilter('all')
                       setSortBy('newest')
                     }}
-                    className="text-xs text-gray-500 hover:text-gray-900"
+                    className="text-xs text-muted-foreground hover:text-foreground"
                   >
                     Reset
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowFilterMenu(false)}
-                    className="text-xs rounded-lg border border-gray-200 px-3 py-1.5 hover:bg-gray-50"
+                    className="text-xs rounded-lg border border-border px-3 py-1.5 hover:bg-accent"
                   >
                     Done
                   </button>
@@ -779,7 +780,7 @@ export function KanbanBoard({
           <button
             type="button"
             onClick={() => setShowGhostedPanel((prev) => !prev)}
-            className="fixed top-1/2 z-30 -translate-y-1/2 rounded-l-xl border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-gray-700 shadow-lg transition-transform duration-200 hover:bg-gray-50"
+            className="fixed top-1/2 z-30 -translate-y-1/2 rounded-l-xl border border-primary/30 bg-primary/10 px-2 py-1 text-[11px] font-semibold text-foreground shadow-lg transition-transform duration-200 hover:bg-accent"
             aria-label={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
             title={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
             style={{
@@ -795,25 +796,25 @@ export function KanbanBoard({
               const latestApplications = await refresh()
               onOpenAnalytics?.(latestApplications.length > 0 ? latestApplications : applications)
             }}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent transition-colors"
           >
             Analytics
           </button>
           <button
             onClick={() => onOpenResumes?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent transition-colors"
           >
             Resumes
           </button>
           <button
             onClick={() => onOpenAIBuilder?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent transition-colors"
           >
             Resume fit Analysis
           </button>
           <button
             onClick={() => onOpenNotifications?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent transition-colors"
           >
             Notifications
           </button>
@@ -823,15 +824,16 @@ export function KanbanBoard({
               setSubmitError(null)
               setShowForm(true)
             }}
-            className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent transition-colors"
           >
             + Add application
           </button>
+          <ThemeToggle />
           {/* Show the current user's email for quick context. */}
-          <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
+          <span className="text-xs text-muted-foreground hidden sm:inline">{userEmail}</span>
           <button
             onClick={() => onLogout()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-gray-600"
+            className="text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-accent transition-colors text-muted-foreground"
           >
             Sign out
           </button>
@@ -839,9 +841,9 @@ export function KanbanBoard({
       </div>
 
       {showGhostedPanel && (
-        <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={handleGhostedBackdropClick}>
+        <div className="fixed inset-0 z-20 flex justify-end bg-black/30" onClick={handleGhostedBackdropClick}>
           <aside
-            className="relative h-full max-w-[calc(100vw-3rem)] border-l border-gray-200 bg-white shadow-2xl p-5"
+            className="relative h-full max-w-[calc(100vw-3rem)] border-l border-border bg-card shadow-2xl p-5"
             style={{ width: ghostedPanelWidth }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -852,10 +854,10 @@ export function KanbanBoard({
               title="Drag to resize"
               onPointerDown={handleGhostedResizeStart}
               className={`absolute inset-y-0 left-0 z-10 w-3 -translate-x-1/2 cursor-ew-resize touch-none ${
-                isResizingGhostedPanel ? 'bg-blue-200/50' : 'hover:bg-blue-100/70'
+                isResizingGhostedPanel ? 'bg-primary/20' : 'hover:bg-primary/10'
               }`}
             >
-              <div className="mx-auto h-full w-px bg-gray-200" />
+              <div className="mx-auto h-full w-px bg-border" />
             </div>
             <div className="mb-3 flex justify-end">
               <FilterSortMenu
@@ -894,7 +896,7 @@ export function KanbanBoard({
         <button
           type="button"
           onClick={() => setShowOverdueMoveModal(true)}
-          className="fixed bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-lg hover:bg-red-50"
+          className="fixed bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-lg border border-destructive/30 bg-card px-4 py-2 text-sm font-semibold text-destructive shadow-lg hover:bg-destructive/10"
         >
           Move overdued cards
         </button>
@@ -902,7 +904,7 @@ export function KanbanBoard({
 
       {/* Add form overlay */}
       {showForm && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-40 p-4">
           <div>
             <AddApplicationForm
               key={addPrefill ? 'prefilled' : 'blank'}
@@ -918,14 +920,14 @@ export function KanbanBoard({
               }}
             />
             {submitError && (
-              <p className="text-xs text-red-600 mt-2 text-center">{submitError}</p>
+              <p className="text-xs text-destructive mt-2 text-center">{submitError}</p>
             )}
           </div>
         </div>
       )}
 
       {editingApp && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-40 p-4">
           <div>
             <AddApplicationForm
               key={editingApp.id}
@@ -943,7 +945,7 @@ export function KanbanBoard({
               }}
             />
             {submitError && (
-              <p className="text-xs text-red-600 mt-2 text-center">{submitError}</p>
+              <p className="text-xs text-destructive mt-2 text-center">{submitError}</p>
             )}
           </div>
         </div>
@@ -991,33 +993,33 @@ export function KanbanBoard({
       )}
 
       {selectedApp && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
-          <div className="bg-white border border-gray-100 rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-40 p-4">
+          <div className="bg-card border border-border rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col">
             <div className="p-5 pb-0 flex-shrink-0">
               <div className="flex items-start justify-between gap-4 mb-3">
                 <div>
                   <h2 className="text-base font-semibold">{selectedApp.role}</h2>
-                  <p className="text-sm text-gray-500">{selectedApp.company}</p>
+                  <p className="text-sm text-muted-foreground">{selectedApp.company}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => { setSelectedApp(null); setDetailsTab('overview') }}
-                  className="text-xs text-gray-500 hover:text-gray-900"
+                  className="text-xs text-muted-foreground hover:text-foreground"
                 >
                   Close
                 </button>
               </div>
 
-              <div className="flex gap-4 border-b border-gray-100">
+              <div className="flex gap-4 border-b border-border">
                 <button
                   onClick={() => setDetailsTab('overview')}
-                  className={`pb-2 text-sm ${detailsTab === 'overview' ? 'border-b-2 border-blue-600 font-medium' : 'text-gray-500'}`}
+                  className={`pb-2 text-sm ${detailsTab === 'overview' ? 'border-b-2 border-primary font-medium text-foreground' : 'text-muted-foreground'}`}
                 >
                   Overview
                 </button>
                 <button
                   onClick={() => setDetailsTab('jobContext')}
-                  className={`pb-2 text-sm ${detailsTab === 'jobContext' ? 'border-b-2 border-blue-600 font-medium' : 'text-gray-500'}`}
+                  className={`pb-2 text-sm ${detailsTab === 'jobContext' ? 'border-b-2 border-primary font-medium text-foreground' : 'text-muted-foreground'}`}
                 >
                   Job Context
                 </button>
@@ -1028,25 +1030,25 @@ export function KanbanBoard({
             {detailsTab === 'overview' ? (
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between gap-3">
-                  <span className="text-xs font-medium text-gray-500">Status</span>
-                  <span className="text-right text-gray-800">{selectedApp.status}</span>
+                  <span className="text-xs font-medium text-muted-foreground">Status</span>
+                  <span className="text-right text-foreground">{selectedApp.status}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-xs font-medium text-gray-500">Platform</span>
-                  <span className="text-right text-gray-800">{selectedApp.platform}</span>
+                  <span className="text-xs font-medium text-muted-foreground">Platform</span>
+                  <span className="text-right text-foreground">{selectedApp.platform}</span>
                 </div>
                 {selectedApp.status !== 'interview' && selectedApp.deadline && (
                   <div className="flex justify-between gap-3">
-                    <span className="text-xs font-medium text-gray-500">Deadline</span>
-                    <span className="text-right text-gray-800">
+                    <span className="text-xs font-medium text-muted-foreground">Deadline</span>
+                    <span className="text-right text-foreground">
                       {formatDisplayDate(selectedApp.deadline)}
                     </span>
                   </div>
                 )}
                 {selectedApp.status === 'interview' && selectedInterviewEvent && (
                   <div className="flex justify-between gap-3">
-                    <span className="text-xs font-medium text-gray-500">Interview</span>
-                    <span className="text-right text-gray-800">
+                    <span className="text-xs font-medium text-muted-foreground">Interview</span>
+                    <span className="text-right text-foreground">
                       {new Date(selectedInterviewEvent.startsAt).toLocaleString('en-SG', {
                         day: 'numeric',
                         month: 'short',
@@ -1059,13 +1061,13 @@ export function KanbanBoard({
                 )}
                 {selectedApp.url && (
                   <div className="flex justify-between gap-3">
-                    <span className="text-xs font-medium text-gray-500">Listing</span>
-                    <span className="text-right text-gray-800">
+                    <span className="text-xs font-medium text-muted-foreground">Listing</span>
+                    <span className="text-right text-foreground">
                       <a
                         href={selectedApp.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-blue-600 hover:underline break-all"
+                        className="text-primary hover:underline break-all"
                       >
                         {selectedApp.url}
                       </a>
@@ -1074,14 +1076,14 @@ export function KanbanBoard({
                 )}
                 {selectedApp.jobDescription && (
                   <div>
-                    <p className="text-xs font-medium text-gray-500 mb-1">Job description</p>
-                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.jobDescription}</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Job description</p>
+                    <p className="text-sm text-foreground whitespace-pre-wrap">{selectedApp.jobDescription}</p>
                   </div>
                 )}
                 {selectedApp.notes && selectedApp.notes !== selectedApp.jobDescription && (
                   <div>
-                    <p className="text-xs font-medium text-gray-500 mb-1">Notes</p>
-                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.notes}</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">Notes</p>
+                    <p className="text-sm text-foreground whitespace-pre-wrap">{selectedApp.notes}</p>
                   </div>
                 )}
                 <ApplicationDocumentsSection
@@ -1107,26 +1109,26 @@ export function KanbanBoard({
 
       {/* Status banner */}
       {loading && (
-        <div className="px-5 py-2 text-xs text-gray-500">Loading applications…</div>
+        <div className="px-5 py-2 text-xs text-muted-foreground">Loading applications…</div>
       )}
       {error && (
-        <div className="px-5 py-2 text-xs text-red-600">{error}</div>
+        <div className="px-5 py-2 text-xs text-destructive">{error}</div>
       )}
       {/* Surfaces post-create partial failures (the form has already closed). */}
       {submitError && !showForm && !editingApp && (
-        <div className="px-5 py-2 text-xs text-red-600">{submitError}</div>
+        <div className="px-5 py-2 text-xs text-destructive">{submitError}</div>
       )}
       {/* Background JD analysis indicator (non-blocking). */}
       {analyzingAppIds.length > 0 && (
-        <div className="px-5 py-2 text-xs text-blue-600 flex items-center gap-2">
-          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
+        <div className="px-5 py-2 text-xs text-primary flex items-center gap-2">
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-primary/25 border-t-primary" />
           Analyzing job description in the background — it'll appear under Job Context when ready.
         </div>
       )}
       {/* Body: leftmost calendar sidebar + board */}
       <div className="flex-1 min-h-0 flex">
         {/* Calendar sidebar — quick reference without leaving the board. */}
-        <aside className="w-80 shrink-0 border-r border-gray-100 overflow-y-auto p-3">
+        <aside className="w-80 shrink-0 border-r border-border overflow-y-auto p-3">
           <CalendarPanel
             accessToken={accessToken}
             applications={applications}
@@ -1176,7 +1178,7 @@ export function KanbanBoard({
             </div>
             <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
               {draggingApp ? (
-                <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-blue-200">
+                <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-primary/30">
                   <ApplicationCard
                     application={draggingApp}
                     documentCount={draggingApp.documentCount ?? 0}
@@ -1230,22 +1232,22 @@ function FilterSortMenu({
       <button
         type="button"
         onClick={() => onOpenChange(!open)}
-        className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
+        className="text-xs px-3 py-1.5 rounded-lg border border-primary/30 bg-primary/10 text-primary font-medium hover:bg-primary/15 transition-colors"
       >
-        ⚙️ Filter & Sort
+        Filter & Sort
       </button>
       {open && (
         <div
-          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-30`}
+          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} mt-2 w-72 rounded-xl border border-border bg-card p-3 shadow-lg z-30`}
         >
-          <div className="space-y-3 text-xs text-gray-700">
+          <div className="space-y-3 text-xs text-foreground">
             
             <label className="block">
-              <span className="mb-1 block font-medium text-gray-500">Platform</span>
+              <span className="mb-1 block font-medium text-muted-foreground">Platform</span>
               <select
                 value={platformFilter}
                 onChange={(e) => onPlatformFilterChange(e.target.value as 'all' | Platform)}
-                className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                className="w-full rounded-lg border border-input bg-card px-2.5 py-2 text-sm text-foreground"
               >
                 <option value="all">All platforms</option>
                 <option value="LinkedIn">LinkedIn</option>
@@ -1258,11 +1260,11 @@ function FilterSortMenu({
             </label>
 
             <label className="block">
-              <span className="mb-1 block font-medium text-gray-500">Sort</span>
+              <span className="mb-1 block font-medium text-muted-foreground">Sort</span>
               <select
                 value={sortBy}
                 onChange={(e) => onSortByChange(e.target.value as SortBy)}
-                className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                className="w-full rounded-lg border border-input bg-card px-2.5 py-2 text-sm text-foreground"
               >
                 <option value="newest">Newest first</option>
                 <option value="oldest">Oldest first</option>
@@ -1280,14 +1282,14 @@ function FilterSortMenu({
                 onPlatformFilterChange('all')
                 onSortByChange('newest')
               }}
-              className="text-xs text-gray-500 hover:text-gray-900"
+              className="text-xs text-muted-foreground hover:text-foreground"
             >
               Reset
             </button>
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="text-xs rounded-lg border border-gray-200 px-3 py-1.5 hover:bg-gray-50"
+              className="text-xs rounded-lg border border-border px-3 py-1.5 hover:bg-accent"
             >
               Done
             </button>
@@ -1360,16 +1362,16 @@ function OverdueMovePrompt({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4">
       <form
         onSubmit={handleSubmit}
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-gray-100 bg-white shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-border bg-card shadow-xl"
       >
-        <div className="border-b border-gray-100 p-5 pb-4">
+        <div className="border-b border-border p-5 pb-4">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="text-base font-semibold">Move overdued cards</h2>
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {applications.length} overdue {applications.length === 1 ? 'card' : 'cards'} found.
               </p>
             </div>
@@ -1377,21 +1379,21 @@ function OverdueMovePrompt({
               type="button"
               onClick={onCancel}
               disabled={saving}
-              className="text-xs text-gray-500 hover:text-gray-900 disabled:opacity-50"
+              className="text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
             >
               Close
             </button>
           </div>
 
           <div className="mt-4 flex items-center justify-between gap-3 text-xs">
-            <span className="font-medium text-gray-600">
+            <span className="font-medium text-muted-foreground">
               {selectedApplications.length} selected
             </span>
             <div className="flex gap-3">
-              <button type="button" onClick={selectAll} className="text-blue-600 hover:text-blue-800">
+              <button type="button" onClick={selectAll} className="text-primary hover:text-primary/80">
                 Select all
               </button>
-              <button type="button" onClick={clearAll} className="text-gray-500 hover:text-gray-900">
+              <button type="button" onClick={clearAll} className="text-muted-foreground hover:text-foreground">
                 Clear
               </button>
             </div>
@@ -1403,39 +1405,39 @@ function OverdueMovePrompt({
             {applications.map((application) => (
               <label
                 key={application.id}
-                className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 bg-white p-3 transition-colors hover:bg-gray-50"
+                className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:bg-accent"
               >
                 <input
                   type="checkbox"
                   checked={selectedIds.has(application.id)}
                   onChange={() => toggleApplication(application.id)}
                   disabled={saving}
-                  className="mt-1 h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
+                  className="mt-1 h-4 w-4 rounded border-input text-destructive focus:ring-destructive/40"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-gray-900">
+                  <span className="block truncate text-sm font-medium text-foreground">
                     {application.role}
                   </span>
-                  <span className="mt-0.5 block truncate text-xs text-gray-500">
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     {application.company} · {application.platform}
                   </span>
                 </span>
-                <span className="shrink-0 rounded-full bg-red-50 px-2 py-1 text-xs font-medium text-red-700">
+                <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive">
                   {application.deadline ? formatLocalDate(application.deadline) : 'No date'}
                 </span>
               </label>
             ))}
           </div>
 
-          {error && <p className="mt-3 text-center text-xs text-red-600">{error}</p>}
+          {error && <p className="mt-3 text-center text-xs text-destructive">{error}</p>}
         </div>
 
-        <div className="border-t border-gray-100 p-4">
+        <div className="border-t border-border p-4">
           <div className="flex justify-center">
             <button
               type="submit"
               disabled={saving || selectedApplications.length === 0}
-              className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-900 disabled:opacity-50"
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {saving ? 'Moving...' : 'Move to ghosted'}
             </button>
@@ -1459,10 +1461,10 @@ function InterviewConflictDialog({
   onResolve: (decision: 'confirmed' | 'proposed' | 'back') => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
-      <div className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl">
-        <h2 className="text-base font-semibold text-amber-700">Time conflict</h2>
-        <p className="mt-1 text-sm text-gray-500">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-xl">
+        <h2 className="text-base font-semibold text-status-oa">Time conflict</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
           This interview overlaps {conflicts.length} existing{' '}
           {conflicts.length === 1 ? 'event' : 'events'}
           {googleChecked ? ' (incl. your Google calendar)' : ''}:
@@ -1470,15 +1472,15 @@ function InterviewConflictDialog({
 
         <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto">
           {conflicts.map((c, i) => (
-            <li key={i} className="rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1.5">
-              <p className="truncate text-xs font-medium text-gray-800">{c.title}</p>
-              <p className="text-[11px] text-gray-500">{formatConflictRange(c.start, c.end)}</p>
+            <li key={i} className="rounded-lg border border-status-oa-badge bg-status-oa-soft px-2.5 py-1.5">
+              <p className="truncate text-xs font-medium text-foreground">{c.title}</p>
+              <p className="text-[11px] text-muted-foreground">{formatConflictRange(c.start, c.end)}</p>
             </li>
           ))}
         </ul>
 
         {!googleChecked && (
-          <p className="mt-2 text-[11px] text-gray-400">
+          <p className="mt-2 text-[11px] text-muted-foreground/70">
             Checked your in-app events only (Google Calendar not connected).
           </p>
         )}
@@ -1487,21 +1489,21 @@ function InterviewConflictDialog({
           <button
             type="button"
             onClick={() => onResolve('confirmed')}
-            className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700"
+            className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
           >
             Schedule anyway
           </button>
           <button
             type="button"
             onClick={() => onResolve('proposed')}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"
           >
             Keep in app only (don't add to Google)
           </button>
           <button
             type="button"
             onClick={() => onResolve('back')}
-            className="rounded-lg px-3 py-2 text-xs font-medium text-gray-500 hover:bg-gray-50"
+            className="rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent"
           >
             Change date &amp; time
           </button>

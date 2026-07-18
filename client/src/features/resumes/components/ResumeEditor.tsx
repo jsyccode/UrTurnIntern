@@ -22,8 +22,8 @@ interface Props {
 }
 
 const inputClass =
-  'w-full border border-gray-300 bg-white rounded-lg px-3 py-2 text-sm shadow-sm outline-none transition-colors focus:border-blue-400 focus:ring-2 focus:ring-blue-100'
-const labelClass = 'block text-xs font-medium text-gray-500 mb-1'
+  'w-full border border-input bg-card rounded-lg px-3 py-2 text-sm shadow-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20'
+const labelClass = 'block text-xs font-medium text-muted-foreground mb-1'
 
 function Field({
   label,
@@ -117,7 +117,7 @@ function BulletsEditor({
             <button
               type="button"
               onClick={() => onChange(bullets.filter((x) => x.id !== b.id))}
-              className="text-xs text-gray-400 hover:text-red-600 shrink-0 px-1"
+              className="text-xs text-muted-foreground/70 hover:text-destructive shrink-0 px-1"
               aria-label="Remove bullet"
             >
               ✕
@@ -128,7 +128,7 @@ function BulletsEditor({
       <button
         type="button"
         onClick={() => onChange([...bullets, createEmptyResumeBullet('')])}
-        className="mt-1.5 text-xs text-blue-600 hover:underline"
+        className="mt-1.5 text-xs text-primary hover:underline"
       >
         + Add bullet
       </button>
@@ -138,7 +138,7 @@ function BulletsEditor({
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white border border-gray-300 rounded-xl p-4 shadow-sm">
+    <div className="bg-card border border-input rounded-xl p-4 shadow-sm">
       <h3 className="text-sm font-semibold mb-3">{title}</h3>
       {children}
     </div>
@@ -147,11 +147,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function EntryCard({ children, onRemove }: { children: React.ReactNode; onRemove: () => void }) {
   return (
-    <div className="border border-gray-300 bg-gray-50/60 rounded-lg p-3 mb-3 relative">
+    <div className="border border-input bg-muted/60 rounded-lg p-3 mb-3 relative">
       <button
         type="button"
         onClick={onRemove}
-        className="absolute top-2 right-2 text-xs text-gray-400 hover:text-red-600"
+        className="absolute top-2 right-2 text-xs text-muted-foreground/70 hover:text-destructive"
       >
         Remove
       </button>
@@ -225,7 +225,7 @@ export function ResumeEditor({ value, onChange }: Props) {
         {value.personalProjects.map((p) => (
           <EntryCard key={p.id} onRemove={() => patch({ personalProjects: value.personalProjects.filter((x) => x.id !== p.id) })}>
             <div className="flex items-center justify-between mb-2">
-              <label className="flex items-center gap-2 text-xs text-gray-600">
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input type="checkbox" checked={p.isIncluded} onChange={(e) => updateProject(p.id, { isIncluded: e.target.checked })} />
                 Included in resume
               </label>
@@ -248,7 +248,7 @@ export function ResumeEditor({ value, onChange }: Props) {
         {value.professionalExperience.map((x) => (
           <EntryCard key={x.id} onRemove={() => patch({ professionalExperience: value.professionalExperience.filter((e) => e.id !== x.id) })}>
             <div className="flex items-center justify-between mb-2">
-              <label className="flex items-center gap-2 text-xs text-gray-600">
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 <input type="checkbox" checked={x.isIncluded} onChange={(e) => updateExperience(x.id, { isIncluded: e.target.checked })} />
                 Included in resume
               </label>

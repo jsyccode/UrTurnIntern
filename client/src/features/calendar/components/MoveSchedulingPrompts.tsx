@@ -106,19 +106,19 @@ export function InterviewMovePrompt({
   const busy = saving || checking
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/50 p-4">
       {phase === 'form' ? (
         <form
           onSubmit={handleSubmit}
-          className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
+          className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-xl"
         >
           <h2 className="text-base font-semibold">Schedule interview</h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <p className="mt-1 text-sm text-muted-foreground">
             {application.company} · {application.role}
           </p>
 
           <label className="mt-4 block">
-            <span className="mb-1 block text-xs font-medium text-gray-600">Interview date</span>
+            <span className="mb-1 block text-xs font-medium text-muted-foreground">Interview date</span>
             <input
               type="date"
               min={TODAY}
@@ -126,63 +126,63 @@ export function InterviewMovePrompt({
               onChange={(event) => setDate(event.target.value)}
               required
               autoFocus
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground"
             />
           </label>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <label>
-              <span className="mb-1 block text-xs font-medium text-gray-600">Start time</span>
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">Start time</span>
               <input
                 type="time"
                 value={time}
                 onChange={(event) => setTime(event.target.value)}
                 required
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground"
               />
             </label>
             <label>
-              <span className="mb-1 block text-xs font-medium text-gray-600">
-                End time <span className="font-normal text-gray-400">(optional)</span>
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">
+                End time <span className="font-normal text-muted-foreground/70">(optional)</span>
               </span>
               <input
                 type="time"
                 value={endTime}
                 onChange={(event) => setEndTime(event.target.value)}
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground"
               />
             </label>
           </div>
 
-          <p className={`mt-3 text-[11px] ${googleWillCheck ? 'text-emerald-600' : 'text-amber-600'}`}>
+          <p className={`mt-3 text-[11px] ${googleWillCheck ? 'text-status-offer' : 'text-status-oa'}`}>
             {googleWillCheck
               ? '✓ Google connected — clashes with your calendar will be flagged'
               : '⚠ Google not connected — only your in-app events are checked'}
           </p>
 
-          {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+          {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
 
           <div className="mt-5 flex justify-end gap-2">
             <button
               type="button"
               onClick={onCancel}
               disabled={busy}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+              className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent disabled:opacity-50"
             >
               Cancel move
             </button>
             <button
               type="submit"
               disabled={busy || !date || !time}
-              className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+              className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {checking ? 'Checking…' : 'Schedule & move'}
             </button>
           </div>
         </form>
       ) : (
-        <div className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl">
-          <h2 className="text-base font-semibold text-amber-700">Time conflict</h2>
-          <p className="mt-1 text-sm text-gray-500">
+        <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-xl">
+          <h2 className="text-base font-semibold text-status-oa">Time conflict</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
             This time overlaps {conflicts.length} existing{' '}
             {conflicts.length === 1 ? 'event' : 'events'}
             {googleChecked ? ' (incl. your Google calendar)' : ''}:
@@ -192,28 +192,28 @@ export function InterviewMovePrompt({
             {conflicts.map((c, i) => (
               <li
                 key={i}
-                className="rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1.5"
+                className="rounded-lg border border-status-oa-badge bg-status-oa-soft px-2.5 py-1.5"
               >
-                <p className="text-xs font-medium text-gray-800 truncate">{c.title}</p>
-                <p className="text-[11px] text-gray-500">{formatConflictRange(c.start, c.end)}</p>
+                <p className="text-xs font-medium text-foreground truncate">{c.title}</p>
+                <p className="text-[11px] text-muted-foreground">{formatConflictRange(c.start, c.end)}</p>
               </li>
             ))}
           </ul>
 
           {!googleChecked && (
-            <p className="mt-2 text-[11px] text-gray-400">
+            <p className="mt-2 text-[11px] text-muted-foreground/70">
               Checked your in-app events only (Google Calendar not connected).
             </p>
           )}
 
-          {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+          {error && <p className="mt-3 text-xs text-destructive">{error}</p>}
 
           <div className="mt-5 flex flex-col gap-2">
             <button
               type="button"
               onClick={() => commit(pendingStartsAt, pendingEndsAt, 'confirmed')}
               disabled={busy}
-              className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+              className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
             >
               {saving ? 'Scheduling…' : 'Schedule anyway'}
             </button>
@@ -221,7 +221,7 @@ export function InterviewMovePrompt({
               type="button"
               onClick={() => commit(pendingStartsAt, pendingEndsAt, 'proposed')}
               disabled={busy}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-50"
             >
               Keep in app only (don't add to Google)
             </button>
@@ -232,7 +232,7 @@ export function InterviewMovePrompt({
                 setError(null)
               }}
               disabled={busy}
-              className="rounded-lg px-3 py-2 text-xs font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+              className="rounded-lg px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent disabled:opacity-50"
             >
               Change date &amp; time
             </button>
@@ -278,18 +278,18 @@ export function OaMovePrompt({
   }
 
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
+    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/50 p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
+        className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-xl"
       >
         <h2 className="text-base font-semibold">Set online assessment deadline</h2>
-        <p className="mt-1 text-sm text-gray-500">
+        <p className="mt-1 text-sm text-muted-foreground">
           {application.company} · {application.role}
         </p>
 
         <label className="mt-4 block">
-          <span className="mb-1 block text-xs font-medium text-gray-600">OA deadline</span>
+          <span className="mb-1 block text-xs font-medium text-muted-foreground">OA deadline</span>
           <input
             type="date"
             min={TODAY}
@@ -297,25 +297,25 @@ export function OaMovePrompt({
             onChange={(event) => setDeadline(event.target.value)}
             required
             autoFocus
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground"
           />
         </label>
 
-        {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+        {error && <p className="mt-3 text-xs text-destructive">{error}</p>}
 
         <div className="mt-5 flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
             disabled={saving}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            className="rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted-foreground hover:bg-accent disabled:opacity-50"
           >
             Cancel move
           </button>
           <button
             type="submit"
             disabled={saving || !deadline}
-            className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+            className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
           >
             {saving ? 'Moving…' : 'Set deadline & move'}
           </button>

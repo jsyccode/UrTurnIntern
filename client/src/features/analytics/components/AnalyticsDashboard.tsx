@@ -22,13 +22,13 @@ const STATUS_LABELS: Record<ApplicationStatus, string> = {
 }
 
 const STATUS_COLORS: Record<ApplicationStatus, string> = {
-  wishlist: '#7c3aed',
-  applied: '#2563eb',
-  oa: '#d97706',
-  interview: '#0891b2',
-  offer: '#16a34a',
-  rejected: '#dc2626',
-  ghosted: '#64748b',
+  wishlist: 'var(--status-wishlist)',
+  applied: 'var(--status-applied)',
+  oa: 'var(--status-oa)',
+  interview: 'var(--status-interview)',
+  offer: 'var(--status-offer)',
+  rejected: 'var(--status-rejected)',
+  ghosted: 'var(--status-ghosted)',
 }
 
 const STATUS_ORDER: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
@@ -66,27 +66,27 @@ export function AnalyticsDashboard({
   const offerRate = percent(statusCounts.offer, Math.max(total, 1))
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
+    <div className="min-h-screen bg-muted">
+      <div className="bg-card border-b border-border px-5 h-12 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="p-1.5 rounded-md hover:bg-gray-100 text-gray-500 hover:text-gray-900"
+            className="p-1.5 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground"
             aria-label="Back to board"
             title="Back to board"
           >
             <ArrowLeft size={16} />
           </button>
-          <div className="w-2 h-2 rounded-full bg-emerald-500" />
+          <div className="w-2 h-2 rounded-full bg-primary" />
           <span className="text-sm font-semibold">InternshipTracker</span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
+          <span className="text-xs text-muted-foreground hidden sm:inline">{userEmail}</span>
           <button
             type="button"
             onClick={onOpenBoard}
-            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-muted transition-colors"
           >
             <LayoutDashboard size={14} />
             Board
@@ -94,7 +94,7 @@ export function AnalyticsDashboard({
           <button
             type="button"
             onClick={onOpenResumes}
-            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-muted transition-colors"
           >
             <FileText size={14} />
             Resumes
@@ -102,7 +102,7 @@ export function AnalyticsDashboard({
           <button
             type="button"
             onClick={() => onLogout()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-gray-600"
+            className="text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-muted transition-colors text-muted-foreground"
           >
             Sign out
           </button>
@@ -112,9 +112,9 @@ export function AnalyticsDashboard({
       <main className="max-w-7xl mx-auto px-4 py-5 space-y-5">
         <section className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">Analytics preview</p>
-            <h1 className="text-2xl font-semibold text-gray-950">Internship application insights</h1>
-            <p className="text-sm text-gray-500 mt-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-primary">Analytics preview</p>
+            <h1 className="text-2xl font-semibold text-foreground">Internship application insights</h1>
+            <p className="text-sm text-muted-foreground mt-1">
               Showing analytics from your current application board.
             </p>
           </div>
@@ -153,12 +153,12 @@ export function AnalyticsDashboard({
 
 function MetricTile({ label, value, icon }: { label: string; value: string; icon: ReactNode }) {
   return (
-    <div className="bg-white border border-gray-100 rounded-lg px-3 py-2 min-w-28">
-      <div className="flex items-center justify-between gap-3 text-gray-400">
+    <div className="bg-card border border-border rounded-lg px-3 py-2 min-w-28">
+      <div className="flex items-center justify-between gap-3 text-muted-foreground/70">
         <span className="text-xs">{label}</span>
         {icon}
       </div>
-      <p className="text-xl font-semibold text-gray-950 mt-1">{value}</p>
+      <p className="text-xl font-semibold text-foreground mt-1">{value}</p>
     </div>
   )
 }
@@ -173,10 +173,10 @@ function AnalyticsPanel({
   children: ReactNode
 }) {
   return (
-    <section className="bg-white border border-gray-100 rounded-lg p-4">
+    <section className="bg-card border border-border rounded-lg p-4">
       <div className="mb-4">
-        <h2 className="text-sm font-semibold text-gray-950">{title}</h2>
-        <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>
+        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+        <p className="text-xs text-muted-foreground mt-0.5">{subtitle}</p>
       </div>
       {children}
     </section>
@@ -194,10 +194,10 @@ function FunnelChart({ statusCounts }: { statusCounts: Record<ApplicationStatus,
 
         return (
           <div key={status} className="grid grid-cols-[6.5rem_1fr] items-center gap-3">
-            <span className="text-xs font-medium text-gray-600">{STATUS_LABELS[status]}</span>
-            <div className="h-9 rounded-lg bg-gray-100 overflow-hidden">
+            <span className="text-xs font-medium text-muted-foreground">{STATUS_LABELS[status]}</span>
+            <div className="h-9 rounded-lg bg-muted overflow-hidden">
               <div
-                className="h-full rounded-lg flex items-center justify-end pr-3 text-xs font-semibold text-white"
+                className="h-full rounded-lg flex items-center justify-end pr-3 text-xs font-semibold text-primary-foreground"
                 style={{ width: `${width}%`, backgroundColor: STATUS_COLORS[status] }}
               >
                 {statusCounts[status]}
@@ -229,7 +229,7 @@ function StatusDonut({ statusCounts, total }: { statusCounts: Record<Application
   return (
     <div className="flex flex-col sm:flex-row items-center gap-5">
       <svg viewBox="0 0 120 120" className="w-40 h-40 flex-shrink-0" role="img" aria-label="Status breakdown donut chart">
-        <circle cx="60" cy="60" r={radius} fill="transparent" stroke="#f3f4f6" strokeWidth="18" />
+        <circle cx="60" cy="60" r={radius} fill="transparent" stroke="var(--muted)" strokeWidth="18" />
         {segments.map(segment => (
           <circle
             key={segment.status}
@@ -244,10 +244,10 @@ function StatusDonut({ statusCounts, total }: { statusCounts: Record<Application
             transform="rotate(-90 60 60)"
           />
         ))}
-        <text x="60" y="56" textAnchor="middle" className="fill-gray-950 text-lg font-semibold">
+        <text x="60" y="56" textAnchor="middle" className="fill-foreground text-lg font-semibold">
           {total}
         </text>
-        <text x="60" y="73" textAnchor="middle" className="fill-gray-400 text-[10px]">
+        <text x="60" y="73" textAnchor="middle" className="fill-muted-foreground text-[10px]">
           total
         </text>
       </svg>
@@ -255,8 +255,8 @@ function StatusDonut({ statusCounts, total }: { statusCounts: Record<Application
         {STATUS_ORDER.map(status => (
           <div key={status} className="flex items-center gap-2 text-xs">
             <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: STATUS_COLORS[status] }} />
-            <span className="text-gray-600">{STATUS_LABELS[status]}</span>
-            <span className="ml-auto font-semibold text-gray-900">{statusCounts[status]}</span>
+            <span className="text-muted-foreground">{STATUS_LABELS[status]}</span>
+            <span className="ml-auto font-semibold text-foreground">{statusCounts[status]}</span>
           </div>
         ))}
       </div>
@@ -274,7 +274,7 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1">
+        <div className="inline-flex rounded-lg border border-border bg-muted p-1">
           {TREEMAP_GROUPS.map(group => (
             <button
               key={group.value}
@@ -285,17 +285,17 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
               }}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 groupBy === group.value
-                  ? 'bg-white text-gray-950 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-900'
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {group.label}
             </button>
           ))}
         </div>
-        <p className="text-xs text-gray-500">Hover or focus a box for details</p>
+        <p className="text-xs text-muted-foreground">Hover or focus a box for details</p>
       </div>
-      <div className="relative h-80 overflow-hidden rounded-lg bg-gray-100">
+      <div className="relative h-80 overflow-hidden rounded-lg bg-muted">
         {rects.map(({ stat, rect }) => {
           const color = getPerformanceColor(stat.score)
           const isCompact = rect.height < 18 || rect.width < 18
@@ -303,7 +303,7 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
           return (
             <div
               key={stat.category}
-              className={`absolute rounded-md border-2 border-white text-white flex flex-col justify-start overflow-hidden ${
+              className={`absolute rounded-md border-2 border-card text-white flex flex-col justify-start overflow-hidden ${
                 isCompact ? 'p-2' : 'p-3'
               }`}
               onMouseEnter={() => setActiveCategory(stat.category)}
@@ -331,21 +331,21 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
         })}
       </div>
       <div className="mt-3">
-        <div className="flex flex-wrap items-center gap-3 text-xs text-gray-500">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
           <span>Performance color:</span>
           <span
             className="h-2 w-40 rounded-full"
-            style={{ background: 'linear-gradient(90deg, #b91c1c, #4b5563, #15803d)' }}
+            style={{ background: 'linear-gradient(90deg, #b0402f, #75695c, #57794e)' }}
           />
           <span>low</span>
           <span>strong</span>
         </div>
         {activeStat && (
-          <div className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-3">
+          <div className="mt-3 rounded-lg border border-border bg-muted p-3">
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
               <div>
-                <p className="text-sm font-semibold text-gray-950">{activeStat.category}</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-sm font-semibold text-foreground">{activeStat.category}</p>
+                <p className="text-xs text-muted-foreground">
                   {activeStat.count} applications from {activeStat.companies.length} companies
                 </p>
               </div>
@@ -355,7 +355,7 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
                 <TreemapDetail label="Rejected" value={activeStat.statusCounts.rejected.toString()} />
               </div>
             </div>
-            <p className="mt-2 text-xs text-gray-500 truncate">
+            <p className="mt-2 text-xs text-muted-foreground truncate">
               Companies: {activeStat.companies.join(', ')}
             </p>
           </div>
@@ -367,9 +367,9 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
 
 function TreemapDetail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md bg-white px-3 py-2">
-      <span className="block text-gray-500">{label}</span>
-      <span className="block font-semibold text-gray-950">{value}</span>
+    <div className="rounded-md bg-card px-3 py-2">
+      <span className="block text-muted-foreground">{label}</span>
+      <span className="block font-semibold text-foreground">{value}</span>
     </div>
   )
 }
@@ -385,13 +385,13 @@ function ActivityHeatmap({ applications }: { applications: Application[] }) {
   return (
     <div>
       <div className="mb-2 flex items-center justify-between gap-3">
-        <p className="text-xs font-medium text-gray-600">{monthLabel}</p>
-        <div className="flex items-center gap-1.5 text-xs text-gray-500">
+        <p className="text-xs font-medium text-muted-foreground">{monthLabel}</p>
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <span>Less</span>
           {[0, 1, 2, 3].map(level => (
             <span
               key={level}
-              className="h-3 w-3 rounded-sm border border-white"
+              className="h-3 w-3 rounded-sm border border-card"
               style={{ backgroundColor: getActivityColor(level, 3) }}
             />
           ))}
@@ -399,7 +399,7 @@ function ActivityHeatmap({ applications }: { applications: Application[] }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-gray-400 mb-1">
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground/70 mb-1">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => (
           <span key={day}>{day}</span>
         ))}
@@ -413,7 +413,7 @@ function ActivityHeatmap({ applications }: { applications: Application[] }) {
             title={`${formatFullDate(cell.date)}: ${cell.count} applications${cell.companies.length > 0 ? ` (${cell.companies.join(', ')})` : ''}`}
             onMouseEnter={() => setActiveDate(cell.date)}
             onFocus={() => setActiveDate(cell.date)}
-            className="aspect-square rounded border border-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="aspect-square rounded border border-card focus:outline-none focus:ring-2 focus:ring-ring"
             style={{ backgroundColor: getActivityColor(cell.count, max) }}
             aria-label={`${formatFullDate(cell.date)}: ${cell.count} applications`}
           />
@@ -421,14 +421,14 @@ function ActivityHeatmap({ applications }: { applications: Application[] }) {
       </div>
 
       {activeCell && (
-        <div className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-3">
+        <div className="mt-3 rounded-lg border border-border bg-muted p-3">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-semibold text-gray-950">{formatFullDate(activeCell.date)}</p>
-            <p className="text-xs text-gray-500">
+            <p className="text-sm font-semibold text-foreground">{formatFullDate(activeCell.date)}</p>
+            <p className="text-xs text-muted-foreground">
               {activeCell.count} {activeCell.count === 1 ? 'application' : 'applications'}
             </p>
           </div>
-          <p className="mt-1 text-xs text-gray-500 truncate">
+          <p className="mt-1 text-xs text-muted-foreground truncate">
             {activeCell.companies.length > 0 ? `Companies: ${activeCell.companies.join(', ')}` : 'No applications recorded on this day.'}
           </p>
         </div>
@@ -445,9 +445,9 @@ function ActivityHeatmap({ applications }: { applications: Application[] }) {
 
 function ActivitySummaryTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
-      <p className="text-xs text-gray-500">{label}</p>
-      <p className="text-sm font-semibold text-gray-900 mt-0.5">{value}</p>
+    <div className="rounded-lg border border-border bg-muted px-3 py-2">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="text-sm font-semibold text-foreground mt-0.5">{value}</p>
     </div>
   )
 }
@@ -574,8 +574,8 @@ function findBalancedSplitIndex(stats: TreemapGroupStat[]) {
 }
 
 function getPerformanceColor(score: number) {
-  if (score >= 50) return interpolateHexColor('#4b5563', '#15803d', (score - 50) / 50)
-  return interpolateHexColor('#b91c1c', '#4b5563', score / 50)
+  if (score >= 50) return interpolateHexColor('#75695c', '#57794e', (score - 50) / 50)
+  return interpolateHexColor('#b0402f', '#75695c', score / 50)
 }
 
 function getTreemapCategory(application: Application, groupBy: TreemapGroup) {
@@ -758,11 +758,11 @@ function buildHeatmapSummary(cells: HeatmapCell[]) {
 }
 
 function getActivityColor(count: number, max: number) {
-  if (count === 0) return '#f3f4f6'
+  if (count === 0) return 'var(--muted)'
   const intensity = count / Math.max(max, 1)
-  if (intensity > 0.66) return '#059669'
-  if (intensity > 0.33) return '#34d399'
-  return '#a7f3d0'
+  if (intensity > 0.66) return 'color-mix(in srgb, var(--primary) 85%, transparent)'
+  if (intensity > 0.33) return 'color-mix(in srgb, var(--primary) 55%, transparent)'
+  return 'color-mix(in srgb, var(--primary) 28%, transparent)'
 }
 
 function getHeatmapRangeLabel(cells: HeatmapCell[]) {

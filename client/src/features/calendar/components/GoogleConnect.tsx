@@ -38,19 +38,19 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
     return (
       <div className="px-1">
         <div className="flex items-center justify-between text-[11px]">
-          <span className="flex items-center gap-1 text-amber-600">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+          <span className="flex items-center gap-1 text-status-oa">
+            <span className="h-1.5 w-1.5 rounded-full bg-status-oa" />
             Google connection expired
           </span>
           <button
             onClick={() => run(onConnect)}
             disabled={busy}
-            className="font-medium text-emerald-600 hover:text-emerald-700 disabled:opacity-50"
+            className="font-medium text-primary hover:text-primary/80 disabled:opacity-50"
           >
             {busy ? 'Reconnecting…' : 'Reconnect'}
           </button>
         </div>
-        {error && <p className="mt-1 text-[11px] text-red-600">{error}</p>}
+        {error && <p className="mt-1 text-[11px] text-destructive">{error}</p>}
       </div>
     )
   }
@@ -59,14 +59,14 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
     <div className="px-1">
       {status.connected ? (
         <div className="flex items-center justify-between text-[11px]">
-          <span className="flex items-center gap-1 text-emerald-600">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+          <span className="flex items-center gap-1 text-status-offer">
+            <span className="h-1.5 w-1.5 rounded-full bg-status-offer" />
             Google Calendar connected
           </span>
           <button
             onClick={() => run(onDisconnect)}
             disabled={busy}
-            className="text-gray-400 hover:text-gray-700 disabled:opacity-50"
+            className="text-muted-foreground/70 hover:text-foreground disabled:opacity-50"
           >
             Disconnect
           </button>
@@ -75,12 +75,12 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
         <button
           onClick={() => run(onConnect)}
           disabled={busy}
-          className="w-full rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          className="w-full rounded-lg border border-border px-2.5 py-1.5 text-xs text-foreground hover:bg-accent disabled:opacity-50"
         >
           {busy ? 'Connecting…' : 'Connect Google Calendar'}
         </button>
       )}
-      {error && <p className="mt-1 text-[11px] text-red-600">{error}</p>}
+      {error && <p className="mt-1 text-[11px] text-destructive">{error}</p>}
     </div>
   )
 }

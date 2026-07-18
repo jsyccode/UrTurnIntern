@@ -32,8 +32,8 @@ export function ApplicationDocumentsSection({ applicationId, accessToken, onDocu
         onAddDocuments={(files) => void upload(Array.from(files))}
         onRemove={(id) => void remove(id)}
       />
-      {loading && <p className="text-xs text-gray-400 mt-1">Loading documents…</p>}
-      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+      {loading && <p className="text-xs text-muted-foreground/70 mt-1">Loading documents…</p>}
+      {error && <p className="text-xs text-destructive mt-1">{error}</p>}
     </div>
   )
 }

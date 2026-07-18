@@ -40,22 +40,22 @@ export function CreateResumeModal({ onClose, onCreate }: CreateResumeModalProps)
   }
 
   return (
-    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
-      <div className="bg-white rounded-2xl border border-gray-100 p-6 max-w-md w-full">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-10 p-4">
+      <div className="bg-card rounded-2xl border border-border p-6 max-w-md w-full">
         <h2 className="text-lg font-semibold mb-4">Create new resume</h2>
 
-        <label className="block text-xs font-medium text-gray-500 mb-1">Resume title</label>
+        <label className="block text-xs font-medium text-muted-foreground mb-1">Resume title</label>
         <input
           type="text"
           placeholder="e.g. Master Resume 2026"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="w-full border border-gray-200 rounded-lg px-3 py-2 mb-3 text-sm"
+          className="w-full border border-border rounded-lg px-3 py-2 mb-3 text-sm"
         />
 
         {/* File is parsed in the background after creating, so this never blocks the modal. */}
-        <label className="block text-xs font-medium text-gray-500 mb-1">
-          Import from a resume <span className="text-gray-400">(optional — PDF)</span>
+        <label className="block text-xs font-medium text-muted-foreground mb-1">
+          Import from a resume <span className="text-muted-foreground/70">(optional — PDF)</span>
         </label>
         <input
           id={inputId}
@@ -68,11 +68,11 @@ export function CreateResumeModal({ onClose, onCreate }: CreateResumeModalProps)
           }}
         />
         {file ? (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
-            <span className="text-xs text-blue-800 truncate">
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2">
+            <span className="text-xs text-primary truncate">
               “{file.name}” will be parsed in the background after creating.
             </span>
-            <button type="button" onClick={clearFile} className="text-xs text-gray-500 hover:text-red-600 shrink-0">
+            <button type="button" onClick={clearFile} className="text-xs text-muted-foreground hover:text-destructive shrink-0">
               Clear
             </button>
           </div>
@@ -84,19 +84,19 @@ export function CreateResumeModal({ onClose, onCreate }: CreateResumeModalProps)
               e.preventDefault()
               handleFile(e.dataTransfer.files)
             }}
-            className="mb-3 block rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-500 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+            className="mb-3 block rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground hover:border-input hover:bg-muted cursor-pointer"
           >
             Drop a PDF resume here or browse
           </label>
         )}
 
-        <label className="block text-xs font-medium text-gray-500 mb-1">Full name (optional)</label>
+        <label className="block text-xs font-medium text-muted-foreground mb-1">Full name (optional)</label>
         <input
           type="text"
           placeholder="Your name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
-          className="w-full border border-gray-200 rounded-lg px-3 py-2 mb-4 text-sm"
+          className="w-full border border-border rounded-lg px-3 py-2 mb-4 text-sm"
         />
 
         <div className="flex gap-2 justify-end">

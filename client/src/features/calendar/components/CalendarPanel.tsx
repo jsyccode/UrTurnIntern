@@ -155,11 +155,11 @@ export function CalendarPanel({
       <span className="text-sm font-semibold">Calendar</span>
 
       {/* Month grid */}
-      <div className="bg-white border border-gray-100 rounded-2xl p-3">
+      <div className="bg-card border border-border rounded-2xl p-3">
         <div className="flex items-center justify-between mb-2">
           <button
             onClick={() => setMonth((m) => addMonths(m, -1))}
-            className="px-2 py-0.5 rounded-lg hover:bg-gray-100 text-gray-600"
+            className="px-2 py-0.5 rounded-lg hover:bg-accent text-muted-foreground"
             aria-label="Previous month"
           >
             ‹
@@ -169,7 +169,7 @@ export function CalendarPanel({
           </h2>
           <button
             onClick={() => setMonth((m) => addMonths(m, 1))}
-            className="px-2 py-0.5 rounded-lg hover:bg-gray-100 text-gray-600"
+            className="px-2 py-0.5 rounded-lg hover:bg-accent text-muted-foreground"
             aria-label="Next month"
           >
             ›
@@ -184,27 +184,27 @@ export function CalendarPanel({
       </div>
 
       {/* Selected day's events */}
-      <div className="bg-white border border-gray-100 rounded-2xl p-3">
+      <div className="bg-card border border-border rounded-2xl p-3">
         <h3 className="text-xs font-semibold mb-0.5">{formatDateLong(selectedDate)}</h3>
-        <p className="text-[11px] text-gray-400 mb-2">
+        <p className="text-[11px] text-muted-foreground/70 mb-2">
           {dayEvents.length === 0
             ? 'No events'
             : `${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}`}
         </p>
-        {loading && <p className="text-[11px] text-gray-400">Loading…</p>}
-        {error && <p className="text-[11px] text-red-600">{error}</p>}
+        {loading && <p className="text-[11px] text-muted-foreground/70">Loading…</p>}
+        {error && <p className="text-[11px] text-destructive">{error}</p>}
         <div className="space-y-1.5">
           {dayEvents.map((e) => (
             <button
               key={e.id}
               onClick={() => setDetailsEvent(e)}
-              className="w-full text-left rounded-xl border border-gray-100 hover:border-emerald-200 hover:bg-emerald-50/40 px-2.5 py-1.5 transition-colors"
+              className="w-full text-left rounded-xl border border-border hover:border-primary/40 hover:bg-primary/5 px-2.5 py-1.5 transition-colors"
             >
               <div className="flex items-center gap-2">
                 <span className={`h-2 w-2 rounded-full ${statusColor(e.applicationStatus)}`} />
-                <span className="text-xs font-medium text-gray-800 truncate">{e.title}</span>
+                <span className="text-xs font-medium text-foreground truncate">{e.title}</span>
               </div>
-              <p className="text-[11px] text-gray-400 mt-0.5 ml-4 capitalize">
+              <p className="text-[11px] text-muted-foreground/70 mt-0.5 ml-4 capitalize">
                 {e.allDay ? 'All day' : formatTime(e.startsAt)} · {e.eventType}
               </p>
             </button>
@@ -215,7 +215,7 @@ export function CalendarPanel({
       {/* Legend — colours match the kanban columns */}
       <div className="flex flex-wrap gap-x-3 gap-y-1 px-1">
         {STATUS_LEGEND.map((s) => (
-          <span key={s.status} className="flex items-center gap-1 text-[11px] text-gray-500">
+          <span key={s.status} className="flex items-center gap-1 text-[11px] text-muted-foreground">
             <span className={`h-2 w-2 rounded-full ${s.color}`} />
             {s.label}
           </span>
@@ -232,8 +232,8 @@ export function CalendarPanel({
       {/* Interviews flagged at connect time as clashing with the user's Google
           calendar. Resolve by rescheduling from the board, or dismiss to keep. */}
       {reviewEvents.length > 0 && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
-          <p className="text-xs font-semibold text-amber-800">
+        <div className="rounded-2xl border border-status-oa-badge bg-status-oa-soft p-3">
+          <p className="text-xs font-semibold text-status-oa">
             {reviewEvents.length} interview{reviewEvents.length > 1 ? 's' : ''} may clash with
             your Google calendar
           </p>
@@ -241,8 +241,8 @@ export function CalendarPanel({
             {reviewEvents.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-gray-800">{e.title}</p>
-                  <p className="text-[11px] text-gray-500">
+                  <p className="truncate text-xs font-medium text-foreground">{e.title}</p>
+                  <p className="text-[11px] text-muted-foreground">
                     {new Date(e.startsAt).toLocaleString('en-SG', {
                       day: 'numeric',
                       month: 'short',
@@ -254,14 +254,14 @@ export function CalendarPanel({
                 <button
                   onClick={() => void resolveReview(e.id)}
                   disabled={resolvingId === e.id}
-                  className="shrink-0 text-[11px] font-medium text-amber-700 hover:text-amber-900 disabled:opacity-50"
+                  className="shrink-0 text-[11px] font-medium text-status-oa hover:opacity-80 disabled:opacity-50"
                 >
                   {resolvingId === e.id ? '…' : 'Dismiss'}
                 </button>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[11px] text-amber-700/80">
+          <p className="mt-2 text-[11px] text-status-oa/80">
             Reschedule from the board, or dismiss to keep as-is.
           </p>
         </div>

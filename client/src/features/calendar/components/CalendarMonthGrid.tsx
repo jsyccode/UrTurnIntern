@@ -40,7 +40,7 @@ export function CalendarMonthGrid({ month, events, selectedDate, onSelectDate }:
     <div>
       <div className="grid grid-cols-7 gap-1 mb-1">
         {WEEKDAYS.map((w) => (
-          <div key={w} className="text-center text-[11px] font-medium text-gray-400 py-1">
+          <div key={w} className="text-center text-[11px] font-medium text-muted-foreground/70 py-1">
             {w}
           </div>
         ))}
@@ -58,9 +58,9 @@ export function CalendarMonthGrid({ month, events, selectedDate, onSelectDate }:
               className={[
                 'relative aspect-square rounded-lg flex items-center justify-center text-sm transition-colors',
                 isSelected
-                  ? 'bg-emerald-500 text-white font-medium'
-                  : 'hover:bg-gray-100 text-gray-700',
-                isToday && !isSelected ? 'ring-1 ring-emerald-400 text-emerald-600 font-semibold' : '',
+                  ? 'bg-primary text-primary-foreground font-medium'
+                  : 'hover:bg-accent text-foreground',
+                isToday && !isSelected ? 'ring-1 ring-primary/50 text-primary font-semibold' : '',
               ].join(' ')}
             >
               {cell.day}
@@ -70,7 +70,7 @@ export function CalendarMonthGrid({ month, events, selectedDate, onSelectDate }:
                 <span
                   className={[
                     'absolute bottom-1 left-1/2 -translate-x-1/2 flex items-center justify-center',
-                    isSelected ? 'rounded-full bg-white p-0.5' : '',
+                    isSelected ? 'rounded-full bg-card p-0.5' : '',
                   ].join(' ')}
                 >
                   {colors.length === 1 ? (

@@ -41,14 +41,14 @@ export function ResumeLibraryPage({
     : resumes
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-blue-50/50 via-gray-50 to-gray-50">
-      <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
+    <div className="min-h-screen bg-gradient-to-b from-primary/[0.06] via-gray-50 to-muted">
+      <div className="bg-card border-b border-border px-5 h-12 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button
             onClick={onBack}
             title="Back to applications"
             aria-label="Back to applications"
-            className="shrink-0 -ml-1 flex items-center justify-center w-8 h-8 rounded-lg text-gray-600 hover:bg-gray-100"
+            className="shrink-0 -ml-1 flex items-center justify-center w-8 h-8 rounded-lg text-muted-foreground hover:bg-muted"
           >
             <svg
               width="18"
@@ -67,15 +67,15 @@ export function ResumeLibraryPage({
           </button>
           <span className="text-sm font-semibold">Resumes</span>
         </div>
-        <button onClick={onOpenAIBuilder} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">
+        <button onClick={onOpenAIBuilder} className="text-xs px-3 py-1.5 border border-border rounded-lg hover:bg-muted">
           Resume fit Analysis
         </button>
       </div>
 
       {/* Background resume-parse indicator (non-blocking). */}
       {parsingResumeIds.length > 0 && (
-        <div className="px-5 py-2 text-xs text-blue-600 flex items-center gap-2">
-          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
+        <div className="px-5 py-2 text-xs text-primary flex items-center gap-2">
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-primary/30 border-t-blue-600" />
           {parsingResumeIds.length === 1
             ? 'Parsing resume in the background — it will update once ready.'
             : `Parsing ${parsingResumeIds.length} resumes in the background — they will update once ready.`}
@@ -84,31 +84,31 @@ export function ResumeLibraryPage({
 
       <div className="p-8">
         <div className="flex flex-wrap items-center gap-4 mb-6">
-          <h1 className="text-2xl font-bold shrink-0 text-blue-800">Resume library</h1>
+          <h1 className="text-2xl font-bold shrink-0 text-primary">Resume library</h1>
           <div className="flex-1 flex justify-center min-w-[200px]">
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="🔍 Search resumes..."
-              className="w-full max-w-sm rounded-md border border-gray-300 bg-white/90 px-2 py-1 text-xs text-gray-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
+              className="w-full max-w-sm rounded-md border border-input bg-card/90 px-2 py-1 text-xs text-foreground shadow-sm outline-none transition focus:border-primary focus:ring-1 focus:ring-primary/30"
             />
           </div>
           {/* Only show this once resumes exist — the empty state below has its own "Create resume" CTA. */}
           {resumes.length > 0 && <Button onClick={() => setShowCreate(true)}>New resume</Button>}
         </div>
 
-        {error && <div className="mb-4 p-3 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
-        {loading && <div className="text-sm text-gray-500">Loading resumes…</div>}
+        {error && <div className="mb-4 p-3 bg-destructive/10 text-destructive rounded text-sm">{error}</div>}
+        {loading && <div className="text-sm text-muted-foreground">Loading resumes…</div>}
 
         {!loading && resumes.length === 0 ? (
-          <div className="text-center py-12 bg-white border border-gray-300 rounded-xl shadow-sm">
-            <p className="text-gray-600 mb-4">No resumes yet. Create one to get started.</p>
+          <div className="text-center py-12 bg-card border border-input rounded-xl shadow-sm">
+            <p className="text-muted-foreground mb-4">No resumes yet. Create one to get started.</p>
             <Button onClick={() => setShowCreate(true)}>Create resume</Button>
           </div>
         ) : !loading && filtered.length === 0 ? (
-          <div className="text-center py-12 bg-white border border-gray-300 rounded-xl shadow-sm">
-            <p className="text-gray-600">No resumes match “{query}”.</p>
+          <div className="text-center py-12 bg-card border border-input rounded-xl shadow-sm">
+            <p className="text-muted-foreground">No resumes match “{query}”.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

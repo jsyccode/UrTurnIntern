@@ -7,136 +7,137 @@
 :root {
   --radius: 0.75rem;
 
-  /* Surfaces */
-  --background: #f0fdfa; /* mint wash */
-  --foreground: #134e4a; /* teal-900 */
+  /* Surfaces: warm cream, soft and low-chroma throughout */
+  --background: #faf6f1; /* warm cream */
+  --foreground: #423931; /* warm ink */
   --card: #ffffff;
-  --card-foreground: #134e4a;
+  --card-foreground: #423931;
   --popover: #ffffff;
-  --popover-foreground: #134e4a;
+  --popover-foreground: #423931;
 
-  /* Brand: teal primary */
-  --primary: #0d9488; /* teal-600 */
+  /* Brand: dusty terracotta. 4.55:1 with white text. */
+  --primary: #b75c3d;
   --primary-foreground: #ffffff;
 
-  /* Secondary: soft teal surface */
-  --secondary: #ccfbf1; /* teal-100 */
-  --secondary-foreground: #134e4a;
+  /* Secondary: warm sand surface */
+  --secondary: #f4e8dc;
+  --secondary-foreground: #423931;
 
-  /* Muted: low-emphasis surface + text. muted-foreground contrast-checked
-     >=4.5:1 on both #ffffff (card) and #f0fdfa (background) - see report. */
-  --muted: #e7f3f0;
-  --muted-foreground: #55716d;
+  /* Muted: low-emphasis surface + text. muted-foreground is contrast-checked
+     >=4.5:1 on both #ffffff (card) and #faf6f1 (background). */
+  --muted: #f1eae1;
+  --muted-foreground: #75695c;
 
-  /* Accent: subtle hover/highlight tint (NOT the orange CTA color) */
-  --accent: #d8f3ee;
-  --accent-foreground: #134e4a;
+  /* Accent: subtle hover/highlight tint (NOT the CTA color) */
+  --accent: #f1e5d8;
+  --accent-foreground: #423931;
 
-  /* Orange is reserved for primary CTAs and highlights only (e.g. the
-     single most important action on a screen) - it is intentionally kept
-     out of the neutral `--accent` token above so it doesn't leak into
-     ordinary hover states. */
-  --brand-accent: #ea580c; /* orange-600 */
+  /* Deep clay is reserved for primary CTAs and highlights only (e.g. the
+     single most important action on a screen) - kept out of the neutral
+     `--accent` token above so it doesn't leak into ordinary hover states. */
+  --brand-accent: #a9532f; /* 5.30:1 with white text */
   --brand-accent-foreground: #ffffff;
 
-  --destructive: #dc2626;
+  --destructive: #b0402f; /* muted brick red, 5.80:1 with white */
   --destructive-foreground: #ffffff;
 
-  /* Borders / inputs / focus ring: soft teal tint, between teal-100 and teal-200 */
-  --border: #b3f9eb;
-  --input: #b3f9eb;
+  /* Borders / inputs / focus ring: warm sand tint */
+  --border: #e8ddcf;
+  --input: #e8ddcf;
   --ring: var(--primary);
 
-  /* Status tokens - one hue per kanban column, tuned to sit next to teal.
-     Each has: strong (text/icon), soft (surface bg), badge (chip bg). */
-  --status-wishlist: #7c3aed; /* violet-600 */
-  --status-wishlist-soft: #f5f3ff; /* violet-50 */
-  --status-wishlist-badge: #ede9fe; /* violet-100 */
+  /* Status tokens - one soft, low-chroma hue per kanban column, tuned to sit
+     next to terracotta. Each has: strong (text/icon, >=4.5:1 on white and
+     cream), soft (surface bg), badge (chip bg). */
+  --status-wishlist: #7e6198; /* dusty plum */
+  --status-wishlist-soft: #f7f3fa;
+  --status-wishlist-badge: #ece3f3;
 
-  --status-applied: #2563eb; /* blue-600 */
-  --status-applied-soft: #eff6ff; /* blue-50 */
-  --status-applied-badge: #dbeafe; /* blue-100 */
+  --status-applied: #52749b; /* soft denim */
+  --status-applied-soft: #f1f5f9;
+  --status-applied-badge: #dfe9f2;
 
-  --status-oa: #d97706; /* amber-600 */
-  --status-oa-soft: #fffbeb; /* amber-50 */
-  --status-oa-badge: #fef3c7; /* amber-100 */
+  --status-oa: #96691e; /* warm ochre */
+  --status-oa-soft: #faf4e6;
+  --status-oa-badge: #f1e5c6;
 
-  --status-interview: #0891b2; /* cyan-600 */
-  --status-interview-soft: #ecfeff; /* cyan-50 */
-  --status-interview-badge: #cffafe; /* cyan-100 */
+  --status-interview: #3f7a72; /* muted sea-gray */
+  --status-interview-soft: #eef5f3;
+  --status-interview-badge: #d9eae6;
 
-  --status-offer: #059669; /* emerald-600 */
-  --status-offer-soft: #ecfdf5; /* emerald-50 */
-  --status-offer-badge: #d1fae5; /* emerald-100 */
+  --status-offer: #57794e; /* soft moss */
+  --status-offer-soft: #f0f5ee;
+  --status-offer-badge: #dfeada;
 
-  --status-rejected: #dc2626; /* red-600 */
-  --status-rejected-soft: #fef2f2; /* red-50 */
-  --status-rejected-badge: #fee2e2; /* red-100 */
+  --status-rejected: #a84a42; /* soft brick (warmer + darker than primary) */
+  --status-rejected-soft: #faf0ef;
+  --status-rejected-badge: #f2dedc;
 
-  --status-ghosted: #475569; /* slate-600 */
-  --status-ghosted-soft: #f8fafc; /* slate-50 */
-  --status-ghosted-badge: #f1f5f9; /* slate-100 */
+  --status-ghosted: #736a60; /* warm gray */
+  --status-ghosted-soft: #f5f2ee;
+  --status-ghosted-badge: #e9e4dd;
 }
 
 .dark {
-  /* Desaturated teal-tinted darks - not a plain inversion of the light values */
-  --background: #0a1414;
-  --foreground: #e6fffa; /* soft mint-white, 17.85:1 on background */
-  --card: #102423;
-  --card-foreground: #e6fffa;
-  --popover: #102423;
-  --popover-foreground: #e6fffa;
+  /* Warm coffee darks - desaturated, not a plain inversion of the light values */
+  --background: #1b1613;
+  --foreground: #f2eae1; /* 15.06:1 on background */
+  --card: #262019;
+  --card-foreground: #f2eae1;
+  --popover: #262019;
+  --popover-foreground: #f2eae1;
 
-  --primary: #2dd4bf; /* teal-400 */
-  --primary-foreground: #042f2e; /* dark teal-950 text, 7.77:1 on primary */
+  --primary: #d08762; /* soft clay, 6.26:1 on background */
+  --primary-foreground: #2a160d; /* 6.01:1 on primary */
 
-  --secondary: #143f3c;
-  --secondary-foreground: #99f6e4; /* teal-200, 9.22:1 on secondary */
+  --secondary: #3a3128;
+  --secondary-foreground: #e8dccd;
 
-  --muted: #14302d;
-  --muted-foreground: #89b0ab; /* 6.82:1 on card */
+  --muted: #322a23;
+  --muted-foreground: #bfae9c; /* 7.48:1 on card */
 
-  --accent: #123330;
-  --accent-foreground: #e6fffa;
+  --accent: #382f26;
+  --accent-foreground: #f2eae1;
 
-  --brand-accent: #fb923c; /* orange-400 */
-  --brand-accent-foreground: #431407; /* dark brown, 6.92:1 on brand-accent */
+  --brand-accent: #dda071;
+  --brand-accent-foreground: #33200f;
 
-  --destructive: #f87171; /* red-400, brightened for dark surfaces */
-  --destructive-foreground: #450a0a; /* 5.84:1 on destructive */
+  --destructive: #e58273; /* 5.96:1 on card */
+  --destructive-foreground: #3b0f08;
 
-  --border: #1e3e3b;
-  --input: #2c5f5a; /* used at full opacity as a border, ~30% as a fill tint */
+  --border: #3a322a;
+  --input: #4a4034; /* used at full opacity as a border, ~30% as a fill tint */
   --ring: var(--primary);
 
-  /* Status tokens: darker soft surfaces, lighter (brightened) text colors */
-  --status-wishlist: #a78bfa; /* violet-400 */
-  --status-wishlist-soft: #2e1065; /* violet-950 */
-  --status-wishlist-badge: #4c1d95; /* violet-900 */
+  /* Status tokens: warm-tinted dark surfaces, brightened pastel text colors
+     (all >=7:1 on card) */
+  --status-wishlist: #c9b1e4;
+  --status-wishlist-soft: #2e2839;
+  --status-wishlist-badge: #3c3350;
 
-  --status-applied: #60a5fa; /* blue-400 */
-  --status-applied-soft: #172554; /* blue-950 */
-  --status-applied-badge: #1e3a8a; /* blue-900 */
+  --status-applied: #a5c0dc;
+  --status-applied-soft: #232b34;
+  --status-applied-badge: #2d3a47;
 
-  --status-oa: #fbbf24; /* amber-400 */
-  --status-oa-soft: #451a03; /* amber-950 */
-  --status-oa-badge: #78350f; /* amber-900 */
+  --status-oa: #ddb86a;
+  --status-oa-soft: #332a1a;
+  --status-oa-badge: #453720;
 
-  --status-interview: #22d3ee; /* cyan-400 */
-  --status-interview-soft: #083344; /* cyan-950 */
-  --status-interview-badge: #164e63; /* cyan-900 */
+  --status-interview: #93c6bd;
+  --status-interview-soft: #20302d;
+  --status-interview-badge: #2a403c;
 
-  --status-offer: #34d399; /* emerald-400 */
-  --status-offer-soft: #022c22; /* emerald-950 */
-  --status-offer-badge: #064e3b; /* emerald-900 */
+  --status-offer: #aecba4;
+  --status-offer-soft: #26301f;
+  --status-offer-badge: #32402a;
 
-  --status-rejected: #f87171; /* red-400 */
-  --status-rejected-soft: #450a0a; /* red-950 */
-  --status-rejected-badge: #7f1d1d; /* red-900 */
+  --status-rejected: #e39b92;
+  --status-rejected-soft: #342220;
+  --status-rejected-badge: #462b28;
 
-  --status-ghosted: #94a3b8; /* slate-400 */
-  --status-ghosted-soft: #020617; /* slate-950 */
-  --status-ghosted-badge: #0f172a; /* slate-900 */
+  --status-ghosted: #bdb3a7;
+  --status-ghosted-soft: #2c2823;
+  --status-ghosted-badge: #38332c;
 }
 
 @theme inline {

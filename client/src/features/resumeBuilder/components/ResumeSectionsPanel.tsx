@@ -29,9 +29,9 @@ interface Props {
 }
 
 const STATE_PILL: Record<ReqItem['state'], string> = {
-  met: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  weak: 'bg-amber-50 text-amber-700 border-amber-200',
-  missing: 'bg-red-50 text-red-700 border-red-200',
+  met: 'bg-status-offer-soft text-status-offer border-status-offer-badge',
+  weak: 'bg-status-oa-soft text-status-oa border-status-oa-badge',
+  missing: 'bg-destructive/10 text-destructive border-destructive/30',
 }
 const STATE_LABEL: Record<ReqItem['state'], string> = { met: 'Met', weak: 'Partial', missing: 'Preferred' }
 
@@ -40,7 +40,7 @@ const STATE_LABEL: Record<ReqItem['state'], string> = { met: 'Met', weak: 'Parti
 // setting it apart from the lighter "Preferred" badge used for nice-to-have (technical) gaps.
 function gapPill(item: Pick<ReqItem, 'state' | 'origin'>): { className: string; label: string } {
   if (item.state === 'missing' && item.origin === 'required') {
-    return { className: 'bg-red-600 text-white border-red-600', label: 'Critical' }
+    return { className: 'bg-destructive text-destructive-foreground border-destructive', label: 'Critical' }
   }
   return { className: STATE_PILL[item.state], label: STATE_LABEL[item.state] }
 }
@@ -68,8 +68,8 @@ export function ResumeSectionsPanel({
   return (
     <div className="p-4 space-y-5">
       <div>
-        <h2 className="text-sm font-bold text-gray-900">Your résumé</h2>
-        <p className="text-xs text-gray-500">Click any line to edit it — changes save automatically.</p>
+        <h2 className="text-sm font-bold text-foreground">Your résumé</h2>
+        <p className="text-xs text-muted-foreground">Click any line to edit it — changes save automatically.</p>
       </div>
 
       {SECTION_ORDER.map((key) => {
@@ -84,15 +84,15 @@ export function ResumeSectionsPanel({
           <section
             key={key}
             ref={(el) => registerSectionRef(key, el)}
-            className={`scroll-mt-4 rounded-xl border bg-white transition-all ${
-              isActive ? 'border-teal-400 ring-1 ring-teal-200 shadow-lg' : 'border-gray-300 shadow-md'
+            className={`scroll-mt-4 rounded-xl border bg-card transition-all ${
+              isActive ? 'border-primary ring-1 ring-primary/30 shadow-lg' : 'border-input shadow-md'
             }`}
           >
-            <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-2.5 border-b border-gray-100 bg-white/95 backdrop-blur rounded-t-xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-2.5 border-b border-border bg-card/95 backdrop-blur rounded-t-xl">
               <div className="flex items-center gap-2">
-                <h3 className="text-[12px] font-bold uppercase tracking-wide text-gray-500">{SECTION_LABELS[key]}</h3>
+                <h3 className="text-[12px] font-bold uppercase tracking-wide text-muted-foreground">{SECTION_LABELS[key]}</h3>
                 {gaps.length > 0 && (
-                  <span className="text-[11px] text-amber-600 font-medium">{gaps.length} to tailor</span>
+                  <span className="text-[11px] text-status-oa font-medium">{gaps.length} to tailor</span>
                 )}
               </div>
               <button
@@ -100,8 +100,8 @@ export function ResumeSectionsPanel({
                 onClick={() => onTailorSection(key)}
                 className={`text-[11px] px-3 py-1.5 rounded-lg ${
                   isTailoring
-                    ? 'bg-teal-100 text-teal-700 border border-teal-300'
-                    : 'bg-teal-600 text-white hover:bg-teal-700'
+                    ? 'bg-primary/15 text-primary border border-primary/50'
+                    : 'bg-primary text-primary-foreground hover:bg-primary/90'
                 }`}
               >
                 {isTailoring ? '✨ Tailoring…' : '✨ Tailor with AI'}
@@ -117,8 +117,8 @@ export function ResumeSectionsPanel({
               />
 
               {gaps.length > 0 && (
-                <div className="mt-3 border-t border-gray-100 pt-3 space-y-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                <div className="mt-3 border-t border-border pt-3 space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/70">
                     JD gaps that belong here — tap to highlight the line
                   </p>
                   {gaps.map((item) => (
@@ -146,28 +146,28 @@ function GapCard({ item, highlighted, onSelect }: { item: ReqItem; highlighted?:
   const isCritical = item.state === 'missing' && item.origin === 'required'
   const isMissing = item.state === 'missing'
   const restTone = isCritical
-    ? 'border-red-300 border-l-4 border-l-red-600 bg-red-100/70 hover:bg-red-100'
+    ? 'border-destructive/40 border-l-4 border-l-red-600 bg-destructive/15 hover:bg-destructive/15'
     : isMissing
-      ? 'border-red-200 border-l-4 border-l-red-400 bg-red-50/50 hover:bg-red-50'
-      : 'border-amber-200 border-l-4 border-l-amber-400 bg-amber-50/60 hover:bg-amber-50'
+      ? 'border-destructive/30 border-l-4 border-l-red-400 bg-destructive/10 hover:bg-destructive/10'
+      : 'border-status-oa-badge border-l-4 border-l-amber-400 bg-status-oa-soft/70 hover:bg-status-oa-soft'
   const pill = gapPill(item)
   return (
     <button
       type="button"
       onClick={onSelect}
       className={`w-full text-left rounded-lg border p-2.5 transition-colors ${
-        highlighted ? 'border-teal-400 ring-1 ring-teal-200 bg-teal-50/40' : restTone
+        highlighted ? 'border-primary ring-1 ring-primary/30 bg-primary/[0.06]' : restTone
       }`}
     >
       <div className="flex items-center gap-2">
         <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${pill.className}`}>
           {pill.label}
         </span>
-        <span className="text-sm font-medium text-gray-800">{item.label}</span>
+        <span className="text-sm font-medium text-foreground">{item.label}</span>
       </div>
-      {item.reason && <p className="mt-1 text-[11px] leading-snug text-gray-500">{item.reason}</p>}
+      {item.reason && <p className="mt-1 text-[11px] leading-snug text-muted-foreground">{item.reason}</p>}
       {item.state === 'weak' && item.evidence && (
-        <p className="mt-1 text-[11px] text-emerald-600">
+        <p className="mt-1 text-[11px] text-status-offer">
           From your résumé: “<span className="italic">{item.evidence}</span>”{highlighted ? ' — highlighted above.' : ''}
         </p>
       )}
@@ -224,7 +224,7 @@ function Highlight({ text, query }: { text: string; query?: string }) {
   return (
     <>
       {text.slice(0, start)}
-      <mark className="bg-amber-200/80 rounded px-0.5">{text.slice(start, end)}</mark>
+      <mark className="bg-status-oa-badge/80 rounded px-0.5">{text.slice(start, end)}</mark>
       {text.slice(end)}
     </>
   )
@@ -260,7 +260,7 @@ function InlineText({
   }, [editing, value, singleLine])
 
   if (editing) {
-    const shared = `w-full bg-gray-100 rounded-sm outline-none ring-1 ring-gray-300 px-1 -mx-1 ${className ?? ''}`
+    const shared = `w-full bg-muted rounded-sm outline-none ring-1 ring-border px-1 -mx-1 ${className ?? ''}`
     if (singleLine) {
       return (
         <input
@@ -297,11 +297,11 @@ function InlineText({
       role="textbox"
       onClick={() => setEditing(true)}
       onFocus={() => setEditing(true)}
-      className={`cursor-text rounded-sm hover:bg-gray-100/70 focus:bg-gray-100/70 outline-none ${
+      className={`cursor-text rounded-sm hover:bg-muted/70 focus:bg-muted/70 outline-none ${
         singleLine ? '' : 'whitespace-pre-wrap'
       } ${className ?? ''}`}
     >
-      {value ? <Highlight text={value} query={query} /> : <span className="text-gray-300 italic">{placeholder}</span>}
+      {value ? <Highlight text={value} query={query} /> : <span className="text-muted-foreground/50 italic">{placeholder}</span>}
     </Tag>
   )
 }
@@ -353,7 +353,7 @@ function InlineCommaList({
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur()
         }}
-        className={`block w-full resize-none whitespace-pre-wrap bg-gray-100 rounded-sm outline-none ring-1 ring-gray-300 px-1 -mx-1 ${className ?? ''}`}
+        className={`block w-full resize-none whitespace-pre-wrap bg-muted rounded-sm outline-none ring-1 ring-border px-1 -mx-1 ${className ?? ''}`}
       />
     )
   }
@@ -363,12 +363,12 @@ function InlineCommaList({
       role="textbox"
       onClick={() => setEditing(true)}
       onFocus={() => setEditing(true)}
-      className={`cursor-text rounded-sm hover:bg-gray-100/70 focus:bg-gray-100/70 outline-none ${className ?? ''}`}
+      className={`cursor-text rounded-sm hover:bg-muted/70 focus:bg-muted/70 outline-none ${className ?? ''}`}
     >
       {value.length ? (
         <Highlight text={value.join(', ')} query={query} />
       ) : (
-        <span className="text-gray-300 italic">{placeholder}</span>
+        <span className="text-muted-foreground/50 italic">{placeholder}</span>
       )}
     </span>
   )
@@ -388,7 +388,7 @@ function BulletList({
   const remove = (id: string) => onChange(bullets.filter((b) => b.id !== id))
   const add = () => onChange([...bullets, createEmptyResumeBullet('')])
   return (
-    <ul className="mt-1.5 list-disc pl-5 space-y-1.5 text-[13.5px] leading-[1.55] text-gray-700 marker:text-gray-400">
+    <ul className="mt-1.5 list-disc pl-5 space-y-1.5 text-[13.5px] leading-[1.55] text-foreground marker:text-muted-foreground/70">
       {bullets.map((b) => (
         <li key={b.id} className="group/bullet">
           <span className="flex items-start gap-1">
@@ -403,7 +403,7 @@ function BulletList({
               type="button"
               onClick={() => remove(b.id)}
               title="Remove bullet"
-              className="opacity-0 group-hover/bullet:opacity-100 text-gray-300 hover:text-red-500 text-xs shrink-0"
+              className="opacity-0 group-hover/bullet:opacity-100 text-muted-foreground/50 hover:text-destructive text-xs shrink-0"
             >
               ✕
             </button>
@@ -411,7 +411,7 @@ function BulletList({
         </li>
       ))}
       <li className="list-none -ml-5">
-        <button type="button" onClick={add} className="text-[11px] text-gray-500 hover:text-gray-700">
+        <button type="button" onClick={add} className="text-[11px] text-muted-foreground hover:text-foreground">
           + Add bullet
         </button>
       </li>
@@ -421,7 +421,7 @@ function BulletList({
 
 function IncludeToggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center gap-1 text-[10px] text-gray-400 shrink-0 cursor-pointer">
+    <label className="flex items-center gap-1 text-[10px] text-muted-foreground/70 shrink-0 cursor-pointer">
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       Include
     </label>
@@ -447,7 +447,7 @@ function SectionEditor({
         onChange={(v) => onResumeChange({ ...resumeJson, summary: { ...resumeJson.summary, text: v } })}
         query={highlight}
         placeholder="A short professional summary…"
-        className="text-[13px] leading-relaxed text-gray-700"
+        className="text-[13px] leading-relaxed text-foreground"
       />
     )
   }
@@ -459,9 +459,9 @@ function SectionEditor({
     return (
       <div className="space-y-5">
         {resumeJson.education.map((e, i) => (
-          <div key={e.id} className={i > 0 ? 'pt-4 border-t border-gray-100' : ''}>
-            <InlineText value={e.institution} onChange={(v) => update(e.id, { institution: v })} query={highlight} placeholder="Institution" className="text-[13px] font-semibold text-gray-900" />
-            <p className="text-[12px] text-gray-600 italic">
+          <div key={e.id} className={i > 0 ? 'pt-4 border-t border-border' : ''}>
+            <InlineText value={e.institution} onChange={(v) => update(e.id, { institution: v })} query={highlight} placeholder="Institution" className="text-[13px] font-semibold text-foreground" />
+            <p className="text-[12px] text-muted-foreground italic">
               <InlineText value={e.qualification} onChange={(v) => update(e.id, { qualification: v })} query={highlight} placeholder="Qualification" singleLine />
               {' '}
               <InlineText value={e.grade ?? ''} onChange={(v) => update(e.id, { grade: v })} placeholder="Grade" singleLine />
@@ -483,12 +483,12 @@ function SectionEditor({
     return (
       <div className="space-y-5">
         {resumeJson.personalProjects.map((p, i) => (
-          <div key={p.id} className={`${i > 0 ? 'pt-4 border-t border-gray-100' : ''} ${p.isIncluded ? '' : 'opacity-50'}`}>
+          <div key={p.id} className={`${i > 0 ? 'pt-4 border-t border-border' : ''} ${p.isIncluded ? '' : 'opacity-50'}`}>
             <div className="flex items-center justify-between gap-2">
-              <InlineText value={p.name} onChange={(v) => update(p.id, { name: v })} query={highlight} placeholder="Project name" className="text-[13px] font-semibold text-gray-900 flex-1" />
+              <InlineText value={p.name} onChange={(v) => update(p.id, { name: v })} query={highlight} placeholder="Project name" className="text-[13px] font-semibold text-foreground flex-1" />
               <IncludeToggle checked={p.isIncluded} onChange={(v) => update(p.id, { isIncluded: v })} />
             </div>
-            <p className="text-[12px] text-gray-600 italic">
+            <p className="text-[12px] text-muted-foreground italic">
               <InlineCommaList value={p.technologies} onChange={(technologies) => update(p.id, { technologies })} query={highlight} placeholder="Technologies" />
             </p>
             <BulletList bullets={p.bullets} onChange={(bullets) => update(p.id, { bullets })} query={highlight} />
@@ -508,16 +508,16 @@ function SectionEditor({
     return (
       <div className="space-y-5">
         {resumeJson.professionalExperience.map((x, i) => (
-          <div key={x.id} className={`${i > 0 ? 'pt-4 border-t border-gray-100' : ''} ${x.isIncluded ? '' : 'opacity-50'}`}>
+          <div key={x.id} className={`${i > 0 ? 'pt-4 border-t border-border' : ''} ${x.isIncluded ? '' : 'opacity-50'}`}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-gray-900 flex-1">
+              <span className="text-[13px] font-semibold text-foreground flex-1">
                 <InlineText value={x.organisation} onChange={(v) => update(x.id, { organisation: v })} query={highlight} placeholder="Organisation" singleLine />
                 {x.location ? ' • ' : ''}
-                <InlineText value={x.location ?? ''} onChange={(v) => update(x.id, { location: v })} placeholder="Location" singleLine className="font-normal text-gray-500" />
+                <InlineText value={x.location ?? ''} onChange={(v) => update(x.id, { location: v })} placeholder="Location" singleLine className="font-normal text-muted-foreground" />
               </span>
               <IncludeToggle checked={x.isIncluded} onChange={(v) => update(x.id, { isIncluded: v })} />
             </div>
-            <p className="text-[12px] text-gray-600 italic">
+            <p className="text-[12px] text-muted-foreground italic">
               <InlineText value={x.role} onChange={(v) => update(x.id, { role: v })} query={highlight} placeholder="Role" singleLine />
             </p>
             <BulletList bullets={x.bullets} onChange={(bullets) => update(x.id, { bullets })} query={highlight} />
@@ -531,7 +531,7 @@ function SectionEditor({
   const s = resumeJson.skillsInterests
   const set = (patch: Partial<typeof s>) => onResumeChange({ ...resumeJson, skillsInterests: { ...s, ...patch } })
   return (
-    <div className="text-[13px] text-gray-700 space-y-1">
+    <div className="text-[13px] text-foreground space-y-1">
       <p>
         <span className="font-semibold">Technical:</span>{' '}
         <InlineCommaList value={s.technicalSkills} onChange={(technicalSkills) => set({ technicalSkills })} query={highlight} placeholder="e.g. Python, React" />
@@ -549,5 +549,5 @@ function SectionEditor({
 }
 
 function Empty() {
-  return <p className="text-sm text-gray-400 italic">This section is empty — add entries in the full editor.</p>
+  return <p className="text-sm text-muted-foreground/70 italic">This section is empty — add entries in the full editor.</p>
 }

@@ -32,7 +32,7 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
 
   return (
     <div className="pt-2">
-      <p className="text-xs font-medium text-gray-500 mb-1">Documents</p>
+      <p className="text-xs font-medium text-muted-foreground mb-1">Documents</p>
       <input
         id={inputId}
         type="file"
@@ -50,7 +50,7 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
           event.preventDefault()
           handleFiles(event.dataTransfer.files)
         }}
-        className="block rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-500 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+        className="block rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground hover:border-primary/40 hover:bg-accent cursor-pointer"
       >
         {busy ? 'Uploading…' : 'Drop files here or browse'}
       </label>
@@ -61,7 +61,7 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
               <button
                 type="button"
                 onClick={() => setPreviewDocument(document)}
-                className="flex-1 text-left text-sm text-blue-600 hover:underline truncate"
+                className="flex-1 text-left text-sm text-primary hover:underline truncate"
               >
                 {document.name}
               </button>
@@ -72,7 +72,7 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
                     if (previewDocument?.id === document.id) setPreviewDocument(null)
                     onRemove(document.id)
                   }}
-                  className="text-xs text-gray-400 hover:text-red-600 flex-shrink-0"
+                  className="text-xs text-muted-foreground/70 hover:text-destructive flex-shrink-0"
                   aria-label={`Remove ${document.name}`}
                 >
                   Remove
@@ -83,15 +83,15 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
         </div>
       )}
       {previewDocument && (
-        <div className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-2">
+        <div className="mt-3 rounded-lg border border-border bg-muted p-2">
           <div className="flex items-center justify-between gap-3 mb-2">
-            <p className="text-xs font-medium text-gray-600 truncate">{previewDocument.name}</p>
+            <p className="text-xs font-medium text-muted-foreground truncate">{previewDocument.name}</p>
             {previewDocument.url && (
               <a
                 href={previewDocument.url}
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs text-blue-600 hover:underline flex-shrink-0"
+                className="text-xs text-primary hover:underline flex-shrink-0"
               >
                 Open file
               </a>
@@ -101,10 +101,10 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
             <img
               src={previewDocument.url}
               alt={previewDocument.name}
-              className="max-h-64 w-full rounded-md object-contain bg-white"
+              className="max-h-64 w-full rounded-md object-contain bg-card"
             />
           ) : (
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-muted-foreground">
               Preview is only available for images. Use Open file to view this document.
             </p>
           )}

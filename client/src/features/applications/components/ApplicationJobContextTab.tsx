@@ -44,14 +44,14 @@ export function ApplicationJobContextTab({
     setEditing(false)
   }
 
-  if (loading) return <div className="text-sm text-gray-500">Loading job context…</div>
+  if (loading) return <div className="text-sm text-muted-foreground">Loading job context…</div>
 
   // A background analysis from the Add page is still running and nothing is saved
   // yet — show progress instead of the empty paste form.
   if (!jobContext && pendingAnalysis && !editing) {
     return (
-      <div className="flex items-center gap-2 text-sm text-gray-600 py-2">
-        <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-gray-300 border-t-blue-600" />
+      <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
+        <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-muted border-t-primary" />
         Analyzing the job description… this can take a moment. You can close this and check back.
       </div>
     )
@@ -62,7 +62,7 @@ export function ApplicationJobContextTab({
 
   return (
     <div className="space-y-4 text-sm">
-      {error && <div className="p-2 bg-red-50 text-red-700 rounded text-xs">{error}</div>}
+      {error && <div className="p-2 bg-destructive/10 text-destructive rounded text-xs">{error}</div>}
 
       {showEditor ? (
         <>
@@ -84,45 +84,45 @@ export function ApplicationJobContextTab({
             )}
           </div>
           {jobDescription.trim().length < 50 && (
-            <p className="text-[11px] text-gray-400">Paste at least 50 characters to analyze.</p>
+            <p className="text-[11px] text-muted-foreground/70">Paste at least 50 characters to analyze.</p>
           )}
         </>
       ) : (
         <>
-          <div className="bg-blue-50 p-3 rounded">
-            <p className="text-xs text-gray-500 mb-1">Role summary</p>
+          <div className="bg-primary/[0.07] p-3 rounded">
+            <p className="text-xs text-muted-foreground mb-1">Role summary</p>
             <p className="font-medium">{jobContext.contextJson.roleSummary || '—'}</p>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <p className="text-xs text-gray-500">Category</p>
+              <p className="text-xs text-muted-foreground">Category</p>
               <p className="font-medium">{jobContext.contextJson.roleCategory}</p>
             </div>
             <div>
-              <p className="text-xs text-gray-500">Seniority</p>
+              <p className="text-xs text-muted-foreground">Seniority</p>
               <p className="font-medium">{jobContext.contextJson.seniority}</p>
             </div>
           </div>
           <div>
-            <p className="text-xs text-gray-500 mb-1">Critical requirements</p>
+            <p className="text-xs text-muted-foreground mb-1">Critical requirements</p>
             <div className="flex flex-wrap gap-1.5">
               {jobContext.contextJson.requiredSkills.map((s, i) => (
-                <span key={i} className="bg-red-100 text-red-800 px-2 py-0.5 rounded text-xs">{s.label}</span>
+                <span key={i} className="bg-primary/10 text-primary px-2 py-0.5 rounded text-xs">{s.label}</span>
               ))}
             </div>
           </div>
           <div>
-            <p className="text-xs text-gray-500 mb-1">Preferred requirements</p>
+            <p className="text-xs text-muted-foreground mb-1">Preferred requirements</p>
             <div className="flex flex-wrap gap-1.5">
               {jobContext.contextJson.preferredSkills.map((s, i) => (
-                <span key={i} className="bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded text-xs">{s.label}</span>
+                <span key={i} className="bg-muted text-muted-foreground px-2 py-0.5 rounded text-xs">{s.label}</span>
               ))}
             </div>
           </div>
           {jobContext.contextJson.warnings.length > 0 && (
-            <div className="bg-yellow-50 border-l-4 border-yellow-400 p-2">
-              <p className="text-xs font-medium text-yellow-800 mb-1">Warnings</p>
-              <ul className="text-xs text-yellow-700 list-disc pl-4">
+            <div className="bg-status-oa-soft border-l-4 border-status-oa p-2">
+              <p className="text-xs font-medium text-status-oa mb-1">Warnings</p>
+              <ul className="text-xs text-status-oa list-disc pl-4">
                 {jobContext.contextJson.warnings.map((w, i) => <li key={i}>{w}</li>)}
               </ul>
             </div>
