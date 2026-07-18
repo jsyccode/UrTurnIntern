@@ -32,6 +32,8 @@ import {
 import type { CalendarEventStatus } from '@/features/calendar/types'
 import { formatLocalDate, getAutomaticDeadline, isLocalDateBefore } from '@/features/applications/deadlineUtils'
 import { useToast } from '@/components/toastContext'
+import { NavRail } from './NavRail'
+import { Ghost, Plus, SlidersHorizontal } from 'lucide-react'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -684,161 +686,139 @@ export function KanbanBoard({
   }
 
   return (
-    <div className="h-screen bg-gray-50 flex flex-col overflow-hidden">
-      {/* Topbar */}
-      <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-emerald-500" />
+    <div className="h-screen bg-gray-50 flex overflow-hidden">
+      {/* Nav rail: global pages (Analytics/Resumes/Resume fit/Notifications/
+          account) live here as a fixed-width strip so the board never
+          resizes based on nav content. */}
+      <NavRail
+        userEmail={userEmail}
+        onLogout={onLogout}
+        onAnalyticsClick={() => {
+          void (async () => {
+            const latestApplications = await refresh()
+            onOpenAnalytics?.(latestApplications.length > 0 ? latestApplications : applications)
+          })()
+        }}
+        onResumesClick={() => onOpenResumes?.()}
+        onAIBuilderClick={() => onOpenAIBuilder?.()}
+        onNotificationsClick={() => onOpenNotifications?.()}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        {/* Action bar: board-contextual controls only (they act on the board,
+            so they stay next to it rather than in the nav rail). */}
+        <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between flex-shrink-0">
           <span className="text-sm font-semibold">InternshipTracker</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <div ref={filterMenuRef} className="relative">
+          <div className="flex items-center gap-2">
+            <div ref={filterMenuRef} className="relative">
+              <button
+                onClick={() => setShowFilterMenu((prev) => !prev)}
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Filter & Sort
+              </button>
+              {showFilterMenu && (
+                <div className="absolute right-0 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-20">
+                  <div className="space-y-3 text-xs text-gray-700">
+                    <label className="block">
+                      <span className="mb-1 block font-medium text-gray-500">Status</span>
+                      <select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value as 'all' | ApplicationStatus)}
+                        className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                      >
+                        <option value="all">All statuses</option>
+                        <option value="wishlist">Wishlist</option>
+                        <option value="applied">Applied</option>
+                        <option value="oa">OA</option>
+                        <option value="interview">Interview</option>
+                        <option value="offer">Offer</option>
+                        <option value="rejected">Rejected</option>
+                        <option value="ghosted">Ghosted</option>
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block font-medium text-gray-500">Platform</span>
+                      <select
+                        value={platformFilter}
+                        onChange={(e) => setPlatformFilter(e.target.value as 'all' | Platform)}
+                        className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                      >
+                        <option value="all">All platforms</option>
+                        <option value="LinkedIn">LinkedIn</option>
+                        <option value="JobStreet">JobStreet</option>
+                        <option value="MyCareersFuture">MyCareersFuture</option>
+                        <option value="Company Portal">Company Portal</option>
+                        <option value="Indeed">Indeed</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1 block font-medium text-gray-500">Sort</span>
+                      <select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'company' | 'role')}
+                        className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                      >
+                        <option value="newest">Newest first</option>
+                        <option value="oldest">Oldest first</option>
+                        <option value="company">Company A–Z</option>
+                        <option value="role">Role A–Z</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusFilter('all')
+                        setPlatformFilter('all')
+                        setSortBy('newest')
+                      }}
+                      className="text-xs text-gray-500 hover:text-gray-900"
+                    >
+                      Reset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowFilterMenu(false)}
+                      className="text-xs rounded-lg border border-gray-200 px-3 py-1.5 hover:bg-gray-50"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
-              onClick={() => setShowFilterMenu((prev) => !prev)}
-              className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
+              type="button"
+              onClick={() => setShowGhostedPanel((prev) => !prev)}
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
             >
-              ⚙️ Filter & Sort
+              <Ghost className="h-3.5 w-3.5" />
+              {showGhostedPanel ? 'Hide Ghosted' : 'Show Ghosted'}
             </button>
-            {showFilterMenu && (
-              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-20">
-                <div className="space-y-3 text-xs text-gray-700">
-                  <label className="block">
-                    <span className="mb-1 block font-medium text-gray-500">Status</span>
-                    <select
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value as 'all' | ApplicationStatus)}
-                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
-                    >
-                      <option value="all">All statuses</option>
-                      <option value="wishlist">Wishlist</option>
-                      <option value="applied">Applied</option>
-                      <option value="oa">OA</option>
-                      <option value="interview">Interview</option>
-                      <option value="offer">Offer</option>
-                      <option value="rejected">Rejected</option>
-                      <option value="ghosted">Ghosted</option>
-                    </select>
-                  </label>
 
-                  <label className="block">
-                    <span className="mb-1 block font-medium text-gray-500">Platform</span>
-                    <select
-                      value={platformFilter}
-                      onChange={(e) => setPlatformFilter(e.target.value as 'all' | Platform)}
-                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
-                    >
-                      <option value="all">All platforms</option>
-                      <option value="LinkedIn">LinkedIn</option>
-                      <option value="JobStreet">JobStreet</option>
-                      <option value="MyCareersFuture">MyCareersFuture</option>
-                      <option value="Company Portal">Company Portal</option>
-                      <option value="Indeed">Indeed</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block font-medium text-gray-500">Sort</span>
-                    <select
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'company' | 'role')}
-                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
-                    >
-                      <option value="newest">Newest first</option>
-                      <option value="oldest">Oldest first</option>
-                      <option value="company">Company A–Z</option>
-                      <option value="role">Role A–Z</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter('all')
-                      setPlatformFilter('all')
-                      setSortBy('newest')
-                    }}
-                    className="text-xs text-gray-500 hover:text-gray-900"
-                  >
-                    Reset
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowFilterMenu(false)}
-                    className="text-xs rounded-lg border border-gray-200 px-3 py-1.5 hover:bg-gray-50"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
+            <button
+              onClick={() => {
+                setAddPrefill(undefined)
+                setSubmitError(null)
+                setShowForm(true)
+              }}
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add application
+            </button>
           </div>
-          
-          <button
-            type="button"
-            onClick={() => setShowGhostedPanel((prev) => !prev)}
-            className="fixed top-1/2 z-30 -translate-y-1/2 rounded-l-xl border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-gray-700 shadow-lg transition-transform duration-200 hover:bg-gray-50"
-            aria-label={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
-            title={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
-            style={{
-              right: showGhostedPanel ? `${ghostedPanelWidth - 1}px` : '4px',
-              writingMode: 'vertical-lr',
-              textOrientation: 'mixed',
-            }}
-          >
-            {showGhostedPanel ? 'Close Ghosted' : 'Show Ghosted'}
-          </button>
-          <button
-            onClick={async () => {
-              const latestApplications = await refresh()
-              onOpenAnalytics?.(latestApplications.length > 0 ? latestApplications : applications)
-            }}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Analytics
-          </button>
-          <button
-            onClick={() => onOpenResumes?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Resumes
-          </button>
-          <button
-            onClick={() => onOpenAIBuilder?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Resume fit Analysis
-          </button>
-          <button
-            onClick={() => onOpenNotifications?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Notifications
-          </button>
-          <button
-            onClick={() => {
-              setAddPrefill(undefined)
-              setSubmitError(null)
-              setShowForm(true)
-            }}
-            className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            + Add application
-          </button>
-          {/* Show the current user's email for quick context. */}
-          <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
-          <button
-            onClick={() => onLogout()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-gray-600"
-          >
-            Sign out
-          </button>
         </div>
-      </div>
 
-      {showGhostedPanel && (
+        {showGhostedPanel && (
         <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={handleGhostedBackdropClick}>
           <aside
             className="relative h-full max-w-[calc(100vw-3rem)] border-l border-gray-200 bg-white shadow-2xl p-5"
@@ -1170,13 +1150,18 @@ export function KanbanBoard({
                     void handleDelete(app)
                   }}
                   onMoveToGhosted={(app) => void moveToGhosted(app)}
+                  onAddCard={(addStatus) => {
+                    setAddPrefill({ status: addStatus })
+                    setSubmitError(null)
+                    setShowForm(true)
+                  }}
                   interviewEventsByApplication={interviewEventsByApplication}
                 />
               ))}
             </div>
             <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
               {draggingApp ? (
-                <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-blue-200">
+                <div className="w-64 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-blue-200">
                   <ApplicationCard
                     application={draggingApp}
                     documentCount={draggingApp.documentCount ?? 0}
@@ -1187,6 +1172,7 @@ export function KanbanBoard({
           </DndContext>
         </div>
       </div>
+    </div>
     </div>
   )
 }
