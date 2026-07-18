@@ -38,6 +38,10 @@ export type GoogleMailStatus = {
   configured: boolean
   connected: boolean
   expired: boolean
+  // True when the last check couldn't get a clear answer from Google (e.g. a
+  // transient error) — distinct from "expired" (confirmed revoked). Lets the
+  // UI say "couldn't verify" instead of a false-confident "connected".
+  unknown: boolean
   emailAddress: string | null
 }
 

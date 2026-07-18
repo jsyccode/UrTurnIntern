@@ -109,6 +109,7 @@ export async function statusMailHandler(
       configured: isGoogleMailConfigured(),
       connected: health !== "none",
       expired: health === "expired",
+      unknown: health === "unknown",
       emailAddress: connection?.email_address ?? null,
     });
   } catch (err) {

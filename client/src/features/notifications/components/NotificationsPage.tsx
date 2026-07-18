@@ -297,7 +297,9 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
                   {status?.connected
                     ? status.expired
                       ? 'Gmail needs reconnecting'
-                      : `Gmail connected${status.emailAddress ? `: ${status.emailAddress}` : ''}`
+                      : status.unknown
+                        ? `Gmail connected${status.emailAddress ? `: ${status.emailAddress}` : ''} — couldn't verify just now, try again shortly`
+                        : `Gmail connected${status.emailAddress ? `: ${status.emailAddress}` : ''}`
                     : 'Connect Gmail to detect internship replies'}
                 </div>
                 <div className="mt-1 max-w-2xl text-xs leading-5 text-gray-500">
