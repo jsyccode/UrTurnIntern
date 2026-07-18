@@ -27,32 +27,32 @@ interface Props {
 export function DocumentDetailsModal({ document, onClose }: Props) {
   return (
     <div
-      className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4"
+      className="fixed inset-0 bg-black/50 flex items-center justify-center z-10 p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white border border-gray-100 rounded-2xl p-5 max-w-md w-full"
+        className="bg-card border border-border rounded-2xl p-5 max-w-md w-full"
         onClick={e => e.stopPropagation()}
       >
         <h2 className="text-base font-semibold mb-1">{document.name}</h2>
-        <p className="text-xs text-gray-400 mb-4">{document.fileName}</p>
+        <p className="text-xs text-muted-foreground/70 mb-4">{document.fileName}</p>
 
-        <dl className="text-sm divide-y divide-gray-100">
+        <dl className="text-sm divide-y divide-border">
           <div className="flex justify-between py-2">
-            <dt className="text-gray-500">Type</dt>
-            <dd className="text-gray-900">{KIND_LABELS[document.kind]}</dd>
+            <dt className="text-muted-foreground">Type</dt>
+            <dd className="text-foreground">{KIND_LABELS[document.kind]}</dd>
           </div>
           <div className="flex justify-between py-2">
-            <dt className="text-gray-500">Size</dt>
-            <dd className="text-gray-900">{formatSize(document.sizeBytes)}</dd>
+            <dt className="text-muted-foreground">Size</dt>
+            <dd className="text-foreground">{formatSize(document.sizeBytes)}</dd>
           </div>
           <div className="flex justify-between py-2">
-            <dt className="text-gray-500">Uploaded</dt>
-            <dd className="text-gray-900">{formatDate(document.uploadedAt)}</dd>
+            <dt className="text-muted-foreground">Uploaded</dt>
+            <dd className="text-foreground">{formatDate(document.uploadedAt)}</dd>
           </div>
         </dl>
 
-        <div className="mt-4 rounded-lg bg-gray-50 border border-gray-100 p-4 text-center text-xs text-gray-400">
+        <div className="mt-4 rounded-lg bg-muted border border-border p-4 text-center text-xs text-muted-foreground/70">
           File preview will appear here once Supabase Storage is connected.
         </div>
 

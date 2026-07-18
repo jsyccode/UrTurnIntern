@@ -41,7 +41,7 @@ export function ResumeLibraryPage({
     : resumes
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-primary/[0.06] via-gray-50 to-muted">
+    <div className="min-h-screen bg-gradient-to-b from-primary/[0.06] via-background to-muted">
       <div className="bg-card border-b border-border px-5 h-12 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <button

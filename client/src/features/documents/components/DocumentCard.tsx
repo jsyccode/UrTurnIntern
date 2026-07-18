@@ -29,7 +29,7 @@ export function DocumentCard({ document, onView, onDelete }: Props) {
   const k = KIND_STYLES[document.kind]
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 p-4 flex flex-col gap-3 hover:border-gray-300 transition-colors">
+    <div className="bg-card rounded-xl border border-border p-4 flex flex-col gap-3 hover:border-input transition-colors">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
           <div
@@ -40,8 +40,8 @@ export function DocumentCard({ document, onView, onDelete }: Props) {
             📄
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-medium text-gray-900 truncate">{document.name}</p>
-            <p className="text-xs text-gray-400 truncate">{document.fileName}</p>
+            <p className="text-sm font-medium text-foreground truncate">{document.name}</p>
+            <p className="text-xs text-muted-foreground/70 truncate">{document.fileName}</p>
           </div>
         </div>
         <span
@@ -53,19 +53,19 @@ export function DocumentCard({ document, onView, onDelete }: Props) {
       </div>
 
       <div className="flex items-center justify-between">
-        <span className="text-xs text-gray-400">
+        <span className="text-xs text-muted-foreground/70">
           {formatSize(document.sizeBytes)} · {formatDate(document.uploadedAt)}
         </span>
         <div className="flex items-center gap-1.5">
           <button
             onClick={onView}
-            className="text-xs px-2.5 py-1 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-gray-600"
+            className="text-xs px-2.5 py-1 border border-border rounded-lg hover:bg-muted transition-colors text-muted-foreground"
           >
             View
           </button>
           <button
             onClick={onDelete}
-            className="text-xs px-2.5 py-1 border border-gray-200 rounded-lg hover:bg-red-50 hover:border-red-200 hover:text-red-600 transition-colors text-gray-600"
+            className="text-xs px-2.5 py-1 border border-border rounded-lg hover:bg-destructive/10 hover:border-destructive/30 hover:text-destructive transition-colors text-muted-foreground"
           >
             Delete
           </button>

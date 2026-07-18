@@ -1,9 +1,11 @@
 import './index.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { bootstrapGoogleConnections } from '@/lib/googleAuth'
 import { useToast } from '@/components/toastContext'
+import { LandingPage } from '@/features/landing/components/LandingPage'
 import { LoginPage } from '@/features/auth/components/LoginPage'
 import { SignUpPage } from '@/features/auth/components/SignUpPage'
 import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
@@ -14,18 +16,27 @@ import { AIResumeBuilderPage } from '@/features/resumeBuilder/components/AIResum
 import { NotificationsPage } from '@/features/notifications/components/NotificationsPage'
 import type { Application } from '@/features/applications/types'
 
-type AuthView = 'login' | 'signup'
 type MainView = 'board' | 'analytics' | 'resumes' | 'resumeDetail' | 'aiResumeBuilder' | 'notifications'
+
+// Query params that external links (Gmail OAuth return, notification
+// "add application" links) attach to the site root. When one arrives on the
+// landing page, forward it to /app where the existing handlers live.
+const APP_PARAM_KEYS = [
+  'gmail',
+  'google',
+  'company',
+  'role',
+  'platform',
+  'url',
+  'deadline',
+  'jobDescription',
+  'notes',
+]
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [loadingSession, setLoadingSession] = useState(true)
-  const [view, setView] = useState<AuthView>('login')
-  const [mainView, setMainView] = useState<MainView>(() =>
-    new URL(window.location.href).searchParams.has('gmail') ? 'notifications' : 'board'
-  )
-  const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null)
-  const [analyticsApplications, setAnalyticsApplications] = useState<Application[]>([])
+  const navigate = useNavigate()
   const { showToast } = useToast()
   // Supabase only attaches `provider_refresh_token` to the session on the
   // FIRST post-redirect auth event after a "Continue with Google" sign-in
@@ -91,6 +102,7 @@ export default function App() {
 
   async function handleLogout() {
     await supabase.auth.signOut()
+    navigate('/')
   }
 
   if (loadingSession) {
@@ -101,13 +113,70 @@ export default function App() {
     )
   }
 
-  if (!session) {
-    return view === 'login' ? (
-      <LoginPage onSwitchToSignUp={() => setView('signup')} />
-    ) : (
-      <SignUpPage onSwitchToLogin={() => setView('login')} />
-    )
+  return (
+    <Routes>
+      <Route path="/" element={<LandingRoute session={session} />} />
+      <Route
+        path="/login"
+        element={
+          session ? (
+            <Navigate to="/app" replace />
+          ) : (
+            <LoginPage onSwitchToSignUp={() => navigate('/signup')} />
+          )
+        }
+      />
+      <Route
+        path="/signup"
+        element={
+          session ? (
+            <Navigate to="/app" replace />
+          ) : (
+            <SignUpPage onSwitchToLogin={() => navigate('/login')} />
+          )
+        }
+      />
+      <Route
+        path="/app"
+        element={
+          session ? (
+            <AuthedApp session={session} onLogout={handleLogout} />
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
+
+// "/" renders the marketing landing page — unless an external link attached an
+// app query param (OAuth return / add-application prefill), in which case the
+// visit is really for the app and gets forwarded with its query intact.
+function LandingRoute({ session }: { session: Session | null }) {
+  const { search } = useLocation()
+  const params = new URLSearchParams(search)
+  if (APP_PARAM_KEYS.some((key) => params.has(key))) {
+    return <Navigate to={`/app${search}`} replace />
   }
+  return <LandingPage isAuthed={Boolean(session)} />
+}
+
+// The signed-in application. Internal navigation between board / analytics /
+// resumes / notifications stays state-driven (as before routing was added).
+function AuthedApp({
+  session,
+  onLogout,
+}: {
+  session: Session
+  onLogout: () => void | Promise<void>
+}) {
+  const [mainView, setMainView] = useState<MainView>(() =>
+    new URL(window.location.href).searchParams.has('gmail') ? 'notifications' : 'board'
+  )
+  const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null)
+  const [analyticsApplications, setAnalyticsApplications] = useState<Application[]>([])
 
   if (mainView === 'analytics') {
     return (
@@ -117,7 +186,7 @@ export default function App() {
         onBack={() => setMainView('board')}
         onOpenBoard={() => setMainView('board')}
         onOpenResumes={() => setMainView('resumes')}
-        onLogout={handleLogout}
+        onLogout={onLogout}
       />
     )
   }
@@ -178,7 +247,7 @@ export default function App() {
     <KanbanBoard
       accessToken={session.access_token}
       userEmail={session.user.email ?? ''}
-      onLogout={handleLogout}
+      onLogout={onLogout}
       onOpenAnalytics={(applications) => {
         setAnalyticsApplications(applications)
         setMainView('analytics')
