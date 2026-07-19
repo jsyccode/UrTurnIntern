@@ -1,7 +1,7 @@
 import { refreshAccessToken } from "../googleCalendar/googleOAuthService.js";
 import { establishCalendarConnection } from "../googleCalendar/googleCalendarController.js";
 import { getGmailProfile } from "../googleMail/googleMailOAuthService.js";
-import { saveMailConnection } from "../googleMail/googleMailConnectionService.js";
+import { establishMailConnection } from "../googleMail/googleMailNotificationService.js";
 
 export type BootstrapResult = {
   gmail: "connected" | "error";
@@ -36,9 +36,10 @@ export async function bootstrapGoogleConnections(
   let gmail: "connected" | "error" = "error";
   try {
     const profile = await getGmailProfile(accessToken);
-    await saveMailConnection({
+    await establishMailConnection({
       userId,
       refreshToken: providerRefreshToken,
+      accessToken,
       emailAddress: profile.emailAddress,
       historyId: profile.historyId ?? null,
     });

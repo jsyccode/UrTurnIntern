@@ -147,34 +147,40 @@ export async function statusHandler(
   }
 }
 
+// Shared by the standalone DELETE /api/google-calendar/connect handler and
+// the combined disconnect-both endpoint — revoke at Google (best effort),
+// delete the app calendar (best effort), then drop the stored connection and
+// sync links either way.
+export async function disconnectCalendarConnection(userId: string): Promise<void> {
+  const connection = await getConnection(userId);
+  if (!connection) return;
+  // Best-effort: delete the InternshipTracker calendar (and its events) from
+  // the user's account. Needs a live access token, so skip if refresh fails.
+  try {
+    const ctx = await getAccessContext(userId);
+    if (ctx) await deleteAppCalendar(ctx.accessToken, ctx.calendarId);
+  } catch {
+    // ignore — token may be expired/revoked
+  }
+  try {
+    await revokeToken(decryptSecret(connection.refresh_token_encrypted));
+  } catch {
+    // Ignore revoke failures — we still drop our copy below.
+  }
+  await deleteConnection(userId);
+  // Clear sync links so a future reconnect re-syncs into the new calendar.
+  await deleteEventLinks(userId);
+  await clearInterviewEventIds(userId);
+}
+
 // DELETE /api/google-calendar/connect
-// Revoke the token at Google (best effort) and remove the stored connection.
 export async function disconnectHandler(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
 ) {
   try {
-    const connection = await getConnection(req.user.id);
-    if (connection) {
-      // Best-effort: delete the InternshipTracker calendar (and its events) from
-      // the user's account. Needs a live access token, so skip if refresh fails.
-      try {
-        const ctx = await getAccessContext(req.user.id);
-        if (ctx) await deleteAppCalendar(ctx.accessToken, ctx.calendarId);
-      } catch {
-        // ignore — token may be expired/revoked
-      }
-      try {
-        await revokeToken(decryptSecret(connection.refresh_token_encrypted));
-      } catch {
-        // Ignore revoke failures — we still drop our copy below.
-      }
-      await deleteConnection(req.user.id);
-      // Clear sync links so a future reconnect re-syncs into the new calendar.
-      await deleteEventLinks(req.user.id);
-      await clearInterviewEventIds(req.user.id);
-    }
+    await disconnectCalendarConnection(req.user.id);
     res.status(204).send();
   } catch (err) {
     next(err);

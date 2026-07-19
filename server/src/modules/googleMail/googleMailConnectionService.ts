@@ -3,6 +3,7 @@ import { decryptSecret, encryptSecret } from "../../lib/tokenCrypto.js";
 import {
   GoogleMailTokenError,
   refreshMailAccessToken,
+  revokeMailToken,
 } from "./googleMailOAuthService.js";
 
 type MailConnectionRow = {
@@ -58,6 +59,15 @@ export async function getMailConnection(
   return (data as MailConnectionRow | null) ?? null;
 }
 
+// Every user currently connected — the roster the scheduled batch scan walks.
+export async function listConnectedMailUserIds(): Promise<string[]> {
+  const { data, error } = await supabaseAdmin
+    .from("google_mail_connections")
+    .select("user_id");
+  if (error) throw new Error(error.message);
+  return (data as { user_id: string }[] | null ?? []).map((row) => row.user_id);
+}
+
 export async function getMailConnectionHealth(
   userId: string
 ): Promise<MailConnectionHealth> {
@@ -90,4 +100,18 @@ export async function deleteMailConnection(userId: string): Promise<void> {
     .eq("user_id", userId);
   if (error) throw new Error(error.message);
   healthCache.delete(userId);
+}
+
+// Shared by the standalone DELETE /api/google-mail/connect handler and the
+// combined disconnect-both endpoint — revoke at Google (best effort) then
+// drop the stored connection either way.
+export async function disconnectMailConnection(userId: string): Promise<void> {
+  const connection = await getMailConnection(userId);
+  if (!connection) return;
+  try {
+    await revokeMailToken(decryptSecret(connection.refresh_token_encrypted));
+  } catch {
+    // Ignore revoke failures; dropping our encrypted copy is the important part.
+  }
+  await deleteMailConnection(userId);
 }

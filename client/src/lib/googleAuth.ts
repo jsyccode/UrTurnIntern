@@ -53,3 +53,18 @@ export function bootstrapGoogleConnections(
     body: { providerRefreshToken },
   })
 }
+
+export type GoogleDisconnectResult = {
+  gmail: 'disconnected' | 'error'
+  calendar: 'disconnected' | 'error'
+}
+
+// The single disconnect action for the whole app (Notifications page only)
+// — tears down BOTH the Gmail and Calendar connections together, mirroring
+// bootstrap, since the user only ever sees "one" Google connection.
+export function disconnectGoogleConnections(accessToken: string): Promise<GoogleDisconnectResult> {
+  return api<GoogleDisconnectResult>('/api/google/disconnect', {
+    method: 'POST',
+    accessToken,
+  })
+}

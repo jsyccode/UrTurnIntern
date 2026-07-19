@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Bell, ExternalLink, Inbox, MailCheck, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useToast } from '@/components/toastContext'
+import { disconnectGoogleConnections, signInWithGoogle } from '@/lib/googleAuth'
 import { STATUS_LABELS } from '@/features/applications/types'
 import { useApplications } from '@/features/applications/hooks/useApplications'
 import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
@@ -43,12 +44,42 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
     busy,
     error,
     refresh,
-    connect,
-    disconnect,
     scan,
     markRead,
     resolveSuggestion,
   } = useGoogleMail(accessToken)
+  const [googleConnectLoading, setGoogleConnectLoading] = useState(false)
+  const [googleDisconnectLoading, setGoogleDisconnectLoading] = useState(false)
+
+  // The single connect entry point for the whole app: the same combined
+  // consent used at signup (Gmail + Calendar in one grant). Replaces the old
+  // per-feature "Connect Gmail" flow — App.tsx's bootstrap listener already
+  // fires generically on any session carrying a Google provider token, not
+  // just fresh signups, so reconnecting here needs no separate backend path.
+  async function handleConnectGoogle() {
+    setGoogleConnectLoading(true)
+    const { error: signInError } = await signInWithGoogle()
+    if (signInError) {
+      showToast(signInError, 'error')
+      setGoogleConnectLoading(false)
+    }
+  }
+
+  // The single disconnect entry point for the whole app: tears down BOTH
+  // Gmail and Calendar together, since they were connected together too —
+  // this is what the old Gmail-only disconnect button was missing (it left
+  // Calendar connected behind the user's back).
+  async function handleDisconnectGoogle() {
+    setGoogleDisconnectLoading(true)
+    try {
+      await disconnectGoogleConnections(accessToken)
+      await Promise.all([refresh(), refreshGoogleCalendarStatus()])
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to disconnect Google', 'error')
+    } finally {
+      setGoogleDisconnectLoading(false)
+    }
+  }
   const { applications, update } = useApplications(accessToken)
   const {
     events,
@@ -59,7 +90,8 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
   // Scoped to this page — a separate connection-status read from wherever
   // CalendarPanel already runs, just so "Move card" can show the same
   // "Google connected" hint the kanban board's scheduling prompts show.
-  const { status: googleCalendarStatus } = useGoogleCalendar(accessToken)
+  const { status: googleCalendarStatus, refresh: refreshGoogleCalendarStatus } =
+    useGoogleCalendar(accessToken)
   const googleWillCheck = Boolean(googleCalendarStatus?.connected && !googleCalendarStatus?.expired)
   const [scanSummary, setScanSummary] = useState<string | null>(null)
   const [resolvingId, setResolvingId] = useState<string | null>(null)
@@ -276,11 +308,11 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
             {status?.configured && status.connected && (
               <button
                 type="button"
-                onClick={disconnect}
-                disabled={busy}
+                onClick={() => void handleDisconnectGoogle()}
+                disabled={googleDisconnectLoading}
                 className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-60"
               >
-                Disconnect
+                {googleDisconnectLoading ? 'Disconnecting…' : 'Disconnect'}
               </button>
             )}
           </div>
@@ -314,15 +346,49 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
                 Server Gmail credentials are not configured.
               </span>
             ) : !status.connected || status.expired ? (
-              <button
-                type="button"
-                onClick={connect}
-                disabled={busy}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-gray-900 px-3 py-2 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-60"
-              >
-                <Inbox className="h-3.5 w-3.5" />
-                Connect Gmail
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleConnectGoogle()}
+                  disabled={googleConnectLoading}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-gray-900 px-3 py-2 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-60"
+                >
+                  <Inbox className="h-3.5 w-3.5" />
+                  {googleConnectLoading ? 'Redirecting…' : 'Connect Gmail'}
+                </button>
+                <span className="group relative inline-flex">
+                  <span
+                    tabIndex={0}
+                    role="button"
+                    aria-label="What connecting Gmail grants access to"
+                    className="inline-flex h-5 w-5 cursor-help items-center justify-center rounded-full text-gray-400 outline-none hover:text-gray-600 focus-visible:ring-2 focus-visible:ring-teal-300"
+                  >
+                    <svg
+                      aria-hidden
+                      viewBox="0 0 24 24"
+                      className="h-4 w-4"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="11" x2="12" y2="16" />
+                      <circle cx="12" cy="7.5" r="1.3" fill="currentColor" stroke="none" />
+                    </svg>
+                  </span>
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-64 rounded-lg bg-gray-900 px-3 py-2 text-[11px] font-normal leading-snug text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+                  >
+                    One Google sign-in connects both: Gmail (to detect internship-related emails)
+                    and Calendar (to sync deadlines and interviews). Only the access these features
+                    need is requested.
+                    <span aria-hidden className="absolute -top-1 right-5 h-2 w-2 rotate-45 bg-gray-900" />
+                  </span>
+                </span>
+              </div>
             ) : null}
           </div>
           {scanSummary && <div className="mt-3 text-xs text-gray-500">Last scan: {scanSummary}</div>}

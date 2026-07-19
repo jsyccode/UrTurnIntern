@@ -1,7 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
-import { decryptSecret } from "../../lib/tokenCrypto.js";
 import type { AuthenticatedRequest } from "../auth/authRequest.js";
 import { consumeState, createState } from "../googleCalendar/oauthState.js";
 import {
@@ -9,15 +8,14 @@ import {
   exchangeMailCodeForTokens,
   getGmailProfile,
   isGoogleMailConfigured,
-  revokeMailToken,
 } from "./googleMailOAuthService.js";
 import {
-  deleteMailConnection,
+  disconnectMailConnection,
   getMailConnection,
   getMailConnectionHealth,
-  saveMailConnection,
 } from "./googleMailConnectionService.js";
 import {
+  establishMailConnection,
   listEmailNotifications,
   markEmailNotificationRead,
   resolveEmailSuggestion,
@@ -84,9 +82,10 @@ export async function callbackMailHandler(req: Request, res: Response) {
     }
 
     const profile = await getGmailProfile(tokens.access_token);
-    await saveMailConnection({
+    await establishMailConnection({
       userId,
       refreshToken: tokens.refresh_token,
+      accessToken: tokens.access_token,
       emailAddress: profile.emailAddress,
       historyId: profile.historyId ?? null,
     });
@@ -123,15 +122,7 @@ export async function disconnectMailHandler(
   next: NextFunction
 ) {
   try {
-    const connection = await getMailConnection(req.user.id);
-    if (connection) {
-      try {
-        await revokeMailToken(decryptSecret(connection.refresh_token_encrypted));
-      } catch {
-        // Ignore revoke failures; dropping our encrypted copy is the important part.
-      }
-      await deleteMailConnection(req.user.id);
-    }
+    await disconnectMailConnection(req.user.id);
     res.status(204).send();
   } catch (err) {
     next(err);

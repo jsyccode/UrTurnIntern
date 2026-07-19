@@ -2,6 +2,7 @@ import type { Response, NextFunction } from "express";
 import { z } from "zod";
 import type { AuthenticatedRequest } from "../auth/authRequest.js";
 import { bootstrapGoogleConnections } from "./googleBootstrapService.js";
+import { disconnectGoogleConnections } from "./googleDisconnectService.js";
 
 // Sanity-check only — real validity is decided by Google when we exchange it.
 const bootstrapSchema = z.object({
@@ -25,6 +26,24 @@ export async function bootstrapHandler(
       res.status(400).json({ error: "Invalid or expired Google refresh token" });
       return;
     }
+    const bothFailed = result.gmail === "error" && result.calendar === "error";
+    res.status(bothFailed ? 502 : 200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+// POST /api/google/disconnect
+// The single disconnect entry point for the whole app (Notifications page
+// only) — mirrors bootstrap by tearing down both connections together,
+// since they were set up together from one combined consent.
+export async function disconnectAllHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const result = await disconnectGoogleConnections(req.user.id);
     const bothFailed = result.gmail === "error" && result.calendar === "error";
     res.status(bothFailed ? 502 : 200).json(result);
   } catch (err) {

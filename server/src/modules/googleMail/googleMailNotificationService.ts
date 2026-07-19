@@ -8,7 +8,7 @@ import {
   type GmailMessage,
   type GmailMessagePart,
 } from "./googleMailOAuthService.js";
-import { getMailConnection } from "./googleMailConnectionService.js";
+import { getMailConnection, saveMailConnection } from "./googleMailConnectionService.js";
 import { refreshMailAccessToken } from "./googleMailOAuthService.js";
 import { selectUnseenMessages } from "./scanSelection.js";
 import type {
@@ -164,6 +164,71 @@ async function getScannedMessageIds(
 async function recordScannedMessage(userId: string, messageId: string): Promise<void> {
   const { error } = await supabaseAdmin.from("google_mail_scanned_messages").upsert(
     { user_id: userId, gmail_message_id: messageId },
+    { onConflict: "user_id,gmail_message_id", ignoreDuplicates: true }
+  );
+  if (error) throw new Error(error.message);
+}
+
+// Saves the connection and, ONLY on a user's genuinely first-ever Gmail
+// connection, marks whatever currently matches the scan search as "already
+// seen" WITHOUT reading or classifying it — a single cheap Gmail search
+// (ids only), never a full message fetch or AI call. This is what makes a
+// brand-new user's first scheduled scan start clean instead of dumping their
+// entire matching inbox history into notifications at once.
+//
+// Reconnecting after a disconnect is intentionally NOT treated as "first
+// connection": google_mail_scanned_messages rows are never deleted on
+// disconnect, so a returning user already has history here, seeding is
+// skipped, and their next scan resumes from wherever it left off — instead of
+// silently discarding whatever arrived while they were disconnected.
+export async function establishMailConnection(params: {
+  userId: string;
+  refreshToken: string;
+  accessToken: string;
+  emailAddress: string | null;
+  historyId: string | null;
+}): Promise<void> {
+  const isFirstConnection = !(await hasMailScanHistory(params.userId));
+
+  await saveMailConnection({
+    userId: params.userId,
+    refreshToken: params.refreshToken,
+    emailAddress: params.emailAddress,
+    historyId: params.historyId,
+  });
+
+  if (isFirstConnection) {
+    // Best-effort: seeding is an optimization (skip the existing inbox), not
+    // a correctness requirement — if it fails, the user's first real scan
+    // just processes their existing matching inbox instead of skipping it.
+    // Must never block the connect flow itself.
+    try {
+      await seedMailScanBaseline(params.userId, params.accessToken);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+async function hasMailScanHistory(userId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin
+    .from("google_mail_scanned_messages")
+    .select("user_id")
+    .eq("user_id", userId)
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return (data?.length ?? 0) > 0;
+}
+
+async function seedMailScanBaseline(userId: string, accessToken: string): Promise<void> {
+  const candidates = await searchGmailMessages({
+    accessToken,
+    query: SEARCH_QUERY,
+    maxResults: 30,
+  });
+  if (candidates.length === 0) return;
+  const { error } = await supabaseAdmin.from("google_mail_scanned_messages").upsert(
+    candidates.map((candidate) => ({ user_id: userId, gmail_message_id: candidate.id })),
     { onConflict: "user_id,gmail_message_id", ignoreDuplicates: true }
   );
   if (error) throw new Error(error.message);

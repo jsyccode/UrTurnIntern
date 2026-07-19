@@ -39,38 +39,6 @@ export function useGoogleMail(accessToken: string) {
     void Promise.resolve().then(refresh)
   }, [refresh])
 
-  async function connect() {
-    setBusy(true)
-    setError(null)
-    try {
-      const data = await api<{ url: string }>('/api/google-mail/connect', {
-        method: 'POST',
-        accessToken,
-      })
-      window.location.href = data.url
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to connect Gmail')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function disconnect() {
-    setBusy(true)
-    setError(null)
-    try {
-      await api<void>('/api/google-mail/connect', {
-        method: 'DELETE',
-        accessToken,
-      })
-      await refresh()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to disconnect Gmail')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function scan(): Promise<EmailScanResult | null> {
     setBusy(true)
     setError(null)
@@ -124,8 +92,6 @@ export function useGoogleMail(accessToken: string) {
     busy,
     error,
     refresh,
-    connect,
-    disconnect,
     scan,
     markRead,
     resolveSuggestion,
