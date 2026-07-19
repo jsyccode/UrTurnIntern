@@ -6,6 +6,13 @@ export type EmailNotificationKind =
   | "recruiter_reply"
   | "other";
 
+// Status a suggestion proposes moving the matched application to. A subset of
+// `ApplicationStatus` — only outcomes a classified email kind can imply (see
+// `kindToSuggestedStatus` in applicationMatcher.ts).
+export type SuggestedStatus = "oa" | "interview" | "offer" | "rejected";
+
+export type SuggestionResolution = "accepted" | "dismissed";
+
 export type EmailNotificationRow = {
   id: string;
   user_id: string;
@@ -21,6 +28,10 @@ export type EmailNotificationRow = {
   role: string | null;
   confidence: number;
   reason: string | null;
+  tldr: string | null;
+  application_id: string | null;
+  suggested_status: SuggestedStatus | null;
+  suggestion_resolution: SuggestionResolution | null;
   received_at: string | null;
   read_at: string | null;
   created_at: string;
@@ -40,6 +51,10 @@ export type EmailNotificationDto = {
   role: string | null;
   confidence: number;
   reason: string | null;
+  tldr: string | null;
+  applicationId: string | null;
+  suggestedStatus: SuggestedStatus | null;
+  suggestionResolution: SuggestionResolution | null;
   receivedAt: string | null;
   readAt: string | null;
   createdAt: string;

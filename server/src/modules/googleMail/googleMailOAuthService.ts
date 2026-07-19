@@ -81,7 +81,7 @@ function requireConfig(): {
   };
 }
 
-export function buildMailAuthUrl(state: string): string {
+export function buildMailAuthUrl(state: string, loginHint?: string): string {
   const { clientId, redirectUri } = requireConfig();
   const params = new URLSearchParams({
     client_id: clientId,
@@ -89,10 +89,15 @@ export function buildMailAuthUrl(state: string): string {
     response_type: "code",
     scope: GOOGLE_MAIL_SCOPES.join(" "),
     access_type: "offline",
-    prompt: "consent",
-    include_granted_scopes: "true",
+    // "select_account" forces Google's account picker (useful when the user is
+    // signed into multiple Google accounts in-browser); "consent" is kept so a
+    // refresh token is issued every time, not just on first-ever consent.
+    prompt: "select_account consent",
     state,
   });
+  // Omitted `include_granted_scopes`: each feature's token must stay scoped to
+  // ONLY what it asked for, not accumulate scopes granted to other features.
+  if (loginHint) params.set("login_hint", loginHint);
   return `${AUTH_ENDPOINT}?${params.toString()}`;
 }
 

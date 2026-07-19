@@ -1,7 +1,9 @@
 import './index.css'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
+import { bootstrapGoogleConnections } from '@/lib/googleAuth'
+import { useToast } from '@/components/toastContext'
 import { LoginPage } from '@/features/auth/components/LoginPage'
 import { SignUpPage } from '@/features/auth/components/SignUpPage'
 import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
@@ -24,6 +26,37 @@ export default function App() {
   )
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null)
   const [analyticsApplications, setAnalyticsApplications] = useState<Application[]>([])
+  const { showToast } = useToast()
+  // Supabase only attaches `provider_refresh_token` to the session on the
+  // FIRST post-redirect auth event after a "Continue with Google" sign-in
+  // (absent on later restored/refreshed sessions). Guards against double-
+  // posting it to the bootstrap endpoint if the event re-fires.
+  const bootstrappedGoogleRef = useRef(false)
+
+  // Registers a single provider grant as both a Gmail and Calendar connection.
+  // Must never break sign-in: any failure here just falls back to the
+  // existing per-feature "Connect" buttons.
+  const runGoogleBootstrap = useCallback(
+    async (accessToken: string, providerRefreshToken: string) => {
+      try {
+        const result = await bootstrapGoogleConnections(providerRefreshToken, accessToken)
+        if (result.gmail === 'connected' || result.calendar === 'connected') {
+          showToast('Google connected — Gmail and Calendar are ready to go.', 'success')
+        } else {
+          showToast(
+            "Signed in with Google, but couldn't set up Gmail/Calendar. Connect them from Notifications.",
+            'error'
+          )
+        }
+      } catch {
+        showToast(
+          "Signed in with Google, but couldn't set up Gmail/Calendar. Connect them from Notifications.",
+          'error'
+        )
+      }
+    },
+    [showToast]
+  )
 
   useEffect(() => {
     let active = true
@@ -38,13 +71,23 @@ export default function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession)
+
+      const providerRefreshToken = newSession?.provider_refresh_token
+      if (providerRefreshToken && newSession && !bootstrappedGoogleRef.current) {
+        bootstrappedGoogleRef.current = true
+        // Effect-triggered async work is deferred to a microtask (repo idiom
+        // for satisfying react-hooks/set-state-in-effect — see useGoogleMail).
+        void Promise.resolve().then(() =>
+          runGoogleBootstrap(newSession.access_token, providerRefreshToken)
+        )
+      }
     })
 
     return () => {
       active = false
       subscription.unsubscribe()
     }
-  }, [])
+  }, [runGoogleBootstrap])
 
   async function handleLogout() {
     await supabase.auth.signOut()

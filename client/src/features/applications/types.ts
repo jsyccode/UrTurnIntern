@@ -7,6 +7,21 @@ export type ApplicationStatus =
   | 'rejected'
   | 'ghosted'
 
+// Single source of truth for the board's human-readable column names, reused
+// anywhere a status needs to be shown as a label outside the kanban board
+// itself (e.g. the notifications feature's "Move {company} to {label}?"
+// suggestion copy). Kept alongside the status type so both surfaces read from
+// the same map instead of drifting apart.
+export const STATUS_LABELS: Record<ApplicationStatus, string> = {
+  wishlist: 'Wishlist',
+  applied: 'Applied',
+  oa: 'OA',
+  interview: 'Interview',
+  offer: 'Offer',
+  rejected: 'Rejected',
+  ghosted: 'Ghosted',
+}
+
 export type Platform =
   | 'LinkedIn'
   | 'JobStreet'

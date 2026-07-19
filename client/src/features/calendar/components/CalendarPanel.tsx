@@ -54,13 +54,7 @@ export function CalendarPanel({
   const [resolvingId, setResolvingId] = useState<string | null>(null)
 
   // Google Calendar connection + automatic deadline sync.
-  const {
-    status: googleStatus,
-    error: googleError,
-    connect: googleConnect,
-    disconnect: googleDisconnect,
-    sync: googleSync,
-  } = useGoogleCalendar(accessToken)
+  const { status: googleStatus, error: googleError, sync: googleSync } = useGoogleCalendar(accessToken)
   const googleConnected = googleStatus?.connected ?? false
   // A conflict check only consults Google when connected AND the token is healthy.
   const googleWillCheck = googleConnected && !(googleStatus?.expired ?? false)
@@ -222,12 +216,9 @@ export function CalendarPanel({
         ))}
       </div>
 
-      {/* Google Calendar connect (Phase 2) — hidden until configured server-side */}
-      <GoogleConnect
-        status={googleStatus}
-        onConnect={googleConnect}
-        onDisconnect={googleDisconnect}
-      />
+      {/* Google Calendar status — read-only here; connect/disconnect happens
+          from the Notifications page (one combined Gmail + Calendar grant). */}
+      <GoogleConnect status={googleStatus} />
 
       {/* Interviews flagged at connect time as clashing with the user's Google
           calendar. Resolve by rescheduling from the board, or dismiss to keep. */}

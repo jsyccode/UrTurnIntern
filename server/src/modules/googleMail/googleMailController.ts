@@ -1,7 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
-import { decryptSecret } from "../../lib/tokenCrypto.js";
 import type { AuthenticatedRequest } from "../auth/authRequest.js";
 import { consumeState, createState } from "../googleCalendar/oauthState.js";
 import {
@@ -9,22 +8,30 @@ import {
   exchangeMailCodeForTokens,
   getGmailProfile,
   isGoogleMailConfigured,
-  revokeMailToken,
 } from "./googleMailOAuthService.js";
 import {
-  deleteMailConnection,
+  disconnectMailConnection,
   getMailConnection,
   getMailConnectionHealth,
-  saveMailConnection,
 } from "./googleMailConnectionService.js";
 import {
+  establishMailConnection,
   listEmailNotifications,
   markEmailNotificationRead,
+  resolveEmailSuggestion,
   scanGoogleMail,
 } from "./googleMailNotificationService.js";
 
 const markReadSchema = z.object({
   id: z.string().uuid(),
+});
+
+const suggestionParamsSchema = z.object({
+  id: z.string().uuid(),
+});
+
+const suggestionBodySchema = z.object({
+  action: z.enum(["accept", "dismiss"]),
 });
 
 export async function connectMailHandler(
@@ -38,7 +45,9 @@ export async function connectMailHandler(
       return;
     }
     const state = createState(req.user.id);
-    res.json({ url: buildMailAuthUrl(state) });
+    // Hint the signed-in user's email so Google's account picker pre-selects
+    // it; optional end-to-end (Supabase users can have a null email).
+    res.json({ url: buildMailAuthUrl(state, req.user.email ?? undefined) });
   } catch (err) {
     next(err);
   }
@@ -73,9 +82,10 @@ export async function callbackMailHandler(req: Request, res: Response) {
     }
 
     const profile = await getGmailProfile(tokens.access_token);
-    await saveMailConnection({
+    await establishMailConnection({
       userId,
       refreshToken: tokens.refresh_token,
+      accessToken: tokens.access_token,
       emailAddress: profile.emailAddress,
       historyId: profile.historyId ?? null,
     });
@@ -98,6 +108,7 @@ export async function statusMailHandler(
       configured: isGoogleMailConfigured(),
       connected: health !== "none",
       expired: health === "expired",
+      unknown: health === "unknown",
       emailAddress: connection?.email_address ?? null,
     });
   } catch (err) {
@@ -111,15 +122,7 @@ export async function disconnectMailHandler(
   next: NextFunction
 ) {
   try {
-    const connection = await getMailConnection(req.user.id);
-    if (connection) {
-      try {
-        await revokeMailToken(decryptSecret(connection.refresh_token_encrypted));
-      } catch {
-        // Ignore revoke failures; dropping our encrypted copy is the important part.
-      }
-      await deleteMailConnection(req.user.id);
-    }
+    await disconnectMailConnection(req.user.id);
     res.status(204).send();
   } catch (err) {
     next(err);
@@ -159,6 +162,37 @@ export async function markMailNotificationReadHandler(
   try {
     const { id } = markReadSchema.parse(req.params);
     res.json(await markEmailNotificationRead(req.user.id, id));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function resolveMailSuggestionHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const { id } = suggestionParamsSchema.parse(req.params);
+    const { action } = suggestionBodySchema.parse(req.body);
+    const result = await resolveEmailSuggestion(req.user.id, id, action);
+
+    if (result.status === "not_found") {
+      res.status(404).json({ error: "Notification not found" });
+      return;
+    }
+    if (result.status === "conflict") {
+      res.status(409).json({ error: result.reason });
+      return;
+    }
+    if (result.status === "application_gone") {
+      // The suggested application no longer exists; we already dismissed the
+      // suggestion server-side. 410 Gone signals "the thing you wanted acted
+      // on is gone" while still returning the updated notification DTO.
+      res.status(410).json(result.notification);
+      return;
+    }
+    res.json(result.notification);
   } catch (err) {
     next(err);
   }
