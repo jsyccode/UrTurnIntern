@@ -4,11 +4,31 @@
 // batch scan is never tied to a live request/response cycle, and needs no
 // separate auth scheme the way a network-reachable trigger endpoint would.
 import { scanAllConnectedMailUsers } from "../modules/googleMail/googleMailPollingService.js";
+import { enableCrossProcessPacing } from "../modules/ai/aiGateway.js";
 
 async function main() {
+  // This is the one process that opts into cross-process AI pacing — it's the
+  // only one capable of firing many Gemini calls back-to-back in a loop. See
+  // aiGateway.ts for why the 4 live interactive AI features never do this.
+  enableCrossProcessPacing();
+  console.log("[mailPoll] cross-process AI pacing: enabled");
+
+  const startedAt = Date.now();
   const summary = await scanAllConnectedMailUsers();
+  const durationMs = Date.now() - startedAt;
+
+  const totalScanned = summary.results.reduce(
+    (sum, result) => sum + (result.status === "ok" ? result.scanned : 0),
+    0
+  );
+  const totalCreated = summary.results.reduce(
+    (sum, result) => sum + (result.status === "ok" ? result.created : 0),
+    0
+  );
+
   console.log(
-    `[mailPoll] processed ${summary.usersProcessed} user(s), ${summary.usersFailed} failed`
+    `[mailPoll] processed ${summary.usersProcessed} user(s), ${summary.usersFailed} failed, ` +
+      `${totalScanned} email(s) scanned, ${totalCreated} notification(s) created, ${durationMs}ms`
   );
   const failures = summary.results.filter((result) => result.status === "error");
   if (failures.length > 0) {
