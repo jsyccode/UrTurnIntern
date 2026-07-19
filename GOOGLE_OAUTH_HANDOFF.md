@@ -173,21 +173,21 @@ immediately; the rest are real and deliberately left for later — see §5, rank
 Ordered most-severe-first. None of these are blocking — the system works — but a fresh session
 should know about them rather than rediscover them.
 
-1. **The scheduled poll's AI rate limiter isn't actually shared with the live API server.**
-   `server/src/modules/ai/aiGateway.ts`'s spacing/queue state is in-process memory. `pollMail.ts`
-   runs as a **separate OS process** from the main server — so if the cron poll and a live user's AI
-   feature (résumé tailoring, etc.) run at the same time, each process independently paces its own
-   Gemini calls with zero coordination between them. The whole point of routing scan classification
-   through a "shared" gateway (see the old §1's "Related MEDIUM items") was to prevent exactly the
-   429 storm this can still cause across the process boundary.
-2. **Batch runtime scales linearly with total new emails across every user, not per-user.** Every
-   classification call — regardless of which user it's for — funnels through the same fixed minimum
-   spacing (`GEMINI_MIN_SPACING_MS`, default 6000ms). At 100 users (this app's own stated scale
-   ceiling) each with just 1 new email between polls, that's already a 10-minute forced-spacing floor
-   per run. If the cron interval is shorter than that, this risks the next scheduled run starting
-   before the previous one finishes — the exact overlap scenario §2.4's deferred concurrency
-   protection was meant to prevent. **This may mean §2.4 needs to move up in priority sooner than
-   "later" once real user counts exist.**
+1. **RESOLVED 2026-07-19 (see §9).** ~~The scheduled poll's AI rate limiter isn't actually shared
+   with the live API server.~~ `server/src/modules/ai/aiGateway.ts`'s spacing/queue state was
+   in-process memory, and `pollMail.ts` runs as a **separate OS process** from the main server — so
+   the cron poll and a live user's AI feature (résumé tailoring, etc.) could run at the same time
+   with zero coordination. Fixed with an opt-in, asymmetric cross-process pacing signal: see §9 for
+   what it does and does not cover (it's a best-effort signal, not a mutex).
+2. **PARTIALLY ADDRESSED 2026-07-19 (see §9).** Batch runtime scales linearly with total new emails
+   across every user, not per-user — every classification call funnels through the same fixed
+   minimum spacing (`GEMINI_MIN_SPACING_MS`, default 6000ms), so at 100 users each with 1 new email
+   between polls, that's already a 10-minute forced-spacing floor per run. **The underlying scaling
+   risk itself is not fixed** — `pollMail.ts` now measures and logs its own wall-clock duration and
+   total scanned/created counts (§9), so there's finally real data to size the Render Cron interval
+   against, but nothing yet prevents a run overlapping the next one if the interval is too short.
+   That's still §2.4's deferred concurrency protection, and this data may be what tips it up in
+   priority — see §6 item 3.
 3. **A single unparseable/poison-pill email can permanently and silently stall one user's scanning.**
    `scanGoogleMail` has no per-candidate try/catch; a message that reliably throws during fetch,
    parse, or classification aborts the whole call. Since it's never recorded as scanned, it's the
@@ -206,9 +206,10 @@ should know about them rather than rediscover them.
    failures.
 6. Minor, lower-stakes: `seedMailScanBaseline` duplicates `scanGoogleMail`'s search parameters and
    `recordScannedMessage`'s upsert shape instead of reusing shared helpers (a maintenance-drift risk,
-   not a bug); `MailPollSummary`'s `usersFailed` counter and the per-user `scanned/created/skipped`
-   fields on success are currently unused dead weight (`pollMail.ts` only reads the error message on
-   failure).
+   not a bug). ~~`MailPollSummary`'s `usersFailed` counter and the per-user `scanned/created/skipped`
+   fields on success are currently unused dead weight~~ **RESOLVED 2026-07-19** — `pollMail.ts` now
+   aggregates and logs `scanned`/`created` totals across users alongside the new duration figure
+   (see §9); `skipped` remains unused.
 
 ---
 
@@ -218,18 +219,28 @@ should know about them rather than rediscover them.
    (infra-as-code) exists, and the agent has no Render dashboard access. Needs the human, in Render's
    dashboard: new **Cron Job** service (not Web Service), root directory `server`, build command
    `npm install && npm run build`, start command `npm run poll-mail`, same env vars as the existing
-   web service, schedule of your choosing (e.g. every 15 minutes).
+   web service, schedule of your choosing (e.g. every 15 minutes). Before the first real run, the
+   `ai_gateway_pacing` migration from §9 needs to be pushed to the live Supabase project (same
+   human-only `db push` step as always, see §1.1) — no new env vars required. Once a few real cron
+   runs have happened, `pollMail.ts`'s new duration/count logging (§9) gives real data to size or
+   tighten the interval.
 2. **Fix the still-broken test connection** (`4814141e-cda9-4843-bb03-4a71756fed72`, §1) —
    disconnect and reconnect it once real scheduled scanning is live, to confirm end-to-end.
-3. **Decide on and address §5's findings**, particularly #1 and #2 (the AI-gateway process split and
-   batch-runtime scaling) before trusting the schedule to run fully unattended at any real user
-   count.
+3. **~~Decide on and address §5's findings, particularly #1 and #2~~ — #1 and #2 addressed 2026-07-19
+   (see §9).** Still open from §5: #3 (poison-pill emails), #4 (save/seed atomicity), #5 (dead
+   connections retried forever), #6's remaining `seedMailScanBaseline` duplication note.
 4. **Add test coverage** for `establishMailConnection`, `hasMailScanHistory`, `seedMailScanBaseline`,
-   `listConnectedMailUserIds`, and `scanAllConnectedMailUsers`. None exist yet — this codebase has no
-   mocking harness for Supabase/Gmail-touching service functions, so this is real, non-trivial setup
-   work, not just writing test cases.
+   `listConnectedMailUserIds`, and `scanAllConnectedMailUsers`. Correction to how this was originally
+   framed: this codebase does have an established test convention (`node:test` + `tsx`, 8 files, 72
+   tests as of §9 — colocated `*.test.ts`, pure functions only, run via `npm test`), it's just that
+   nothing has ever mocked `supabaseAdmin` or the Gmail API through it. These five functions are the
+   ones that actually need that, and building the mocking convention (or committing to real local-
+   Supabase integration tests instead — `supabase start` already works for CI's `migrations` job) is
+   the real, non-trivial part, not "no tests exist."
 5. **Build §2.4's deferred concurrency/overlap protection** — manual click racing a scheduled run, or
-   a scheduled run overlapping a still-running previous one.
+   a scheduled run overlapping a still-running previous one. The idiomatic tool, if this becomes
+   necessary, is a Postgres advisory lock (`pg_advisory_lock`/`pg_try_advisory_lock`) — genuinely
+   different from §9's soft pacing signal, which does not provide mutual exclusion.
 
 ---
 
@@ -272,3 +283,69 @@ None of these were addressed this session — they're not urgent, but they're re
 - **The agent cannot run `supabase db push` / `migration repair` / create Render resources / create
   GitHub PRs directly** (`gh` CLI is not installed in this environment) — these all need the human,
   every time. Don't waste time re-attempting them through workarounds.
+
+---
+
+## 9. This session's follow-up (2026-07-19): cross-process AI pacing + batch runtime visibility
+
+Done on branch `gmail-scan-followups` (forked from `main` post-merge), addressing §5 #1 and #2.
+Also discovered: this handoff's own detailed §0–§8 rewrite had been sitting **uncommitted** in the
+working tree the whole time (never part of PR #34) — committed and pushed at the start of this
+session so it isn't lost. If you're reading this on `main`, that means `gmail-scan-followups` has
+since been merged; if you're reading it on `gmail-scan-followups` itself, it hasn't yet.
+
+**What changed:**
+
+- New migration `supabase/migrations/20260719000001_create_ai_gateway_pacing.sql` — a
+  `ai_gateway_pacing` table (`model text primary key, last_called_at timestamptz`), RLS enabled with
+  zero policies (matching `google_mail_scanned_messages`, not `ai_match_verdicts` — this table has
+  no legitimate client use case). **Not yet pushed to the live Supabase project** — same human-only
+  `db push` step as always (§1.1).
+- `server/src/modules/ai/aiGateway.ts` — `generateContentGoverned` now optionally consults and
+  updates that table. Gated behind a new `enableCrossProcessPacing()` toggle that **only
+  `pollMail.ts` calls**; the 4 live interactive AI features (tailoring chat, résumé parse, match
+  judge, job-context extraction) are completely unchanged and never pay a DB round-trip or wait on
+  this. The wait-time arithmetic is a new pure exported function, `computeSpacingWait`.
+- `server/src/scripts/pollMail.ts` — calls `enableCrossProcessPacing()` at startup (logged), and now
+  logs wall-clock run duration plus aggregated `scanned`/`created` totals across all users.
+- New tests: `server/src/modules/ai/aiGateway.test.ts` (6 tests, pure-function only — no Supabase
+  mocking added; 72 tests total now, up from 66).
+
+**Design decisions made and confirmed with the user this session, worth not re-litigating:**
+
+1. **Asymmetric, not symmetric.** Only the batch/cron process yields to recent activity; live
+   interactive requests are never delayed by this. Rejected making all 5 features coordinate
+   symmetrically because that would add a mandatory DB round-trip (and occasional real wait) to
+   every résumé parse / tailoring message / match analysis / job-context extraction, even when no
+   cron run is happening at all — a latency regression for unrelated users to protect against a risk
+   that only the batch process (the one capable of firing calls in a loop) actually poses.
+2. **This is a best-effort signal, not mutual exclusion.** It reduces collision *frequency* between
+   the cron batch and live traffic; it does not guarantee zero collisions (there's a real, accepted
+   timing gap: the live side's write is deliberately fire-and-forget so it never blocks a user
+   request, so the cron side can race ahead of a write that hasn't landed yet). The existing
+   `withAiRetry` safety net (unchanged) is what actually survives that rare remaining case via
+   automatic 429 retry — this was walked through with the user as a concrete before/after timeline
+   before they signed off.
+3. **It also does not solve two `pollMail.ts` runs overlapping each other** — that's strictly better
+   than today's zero-coordination baseline, but still a check-then-sleep-then-act race, not a lock.
+   Real overlap protection (§2.4/§6 item 5) needs a Postgres advisory lock if it's ever built — a
+   different mechanism, deliberately not attempted here.
+4. **Pacing is scoped per Gemini model string, not globally across all 5 features** — matches how
+   Google actually enforces Gemini rate limits (per-model RPM, not one project-wide bucket) and
+   matches the *existing* code's own design (`lastCallAt` was already keyed by model before this
+   session). Confirmed explicitly with the user via a concrete example: email classification
+   (`GEMINI_MODEL`) and job-context extraction (`GEMINI_PARSE_MODEL`) default to **different** model
+   strings today, so a long-running job-context call has zero effect on the cron's pacing decisions
+   — this is intentional, not a gap. Where two features *do* share a model (classification and the
+   match-judge both default to the same string today), a long call on one process still only costs
+   the other process up to `GEMINI_MIN_SPACING_MS` (default 6s), never the full duration of the slow
+   call — the signal tracks "when was the last call *dispatched*," not "is it still running."
+5. **Test scope stayed narrow on purpose.** No Supabase-mocking harness was built. See the corrected
+   §6 item 4 above — this codebase's test convention is real and well-established, it just has never
+   mocked a DB or external API through it, and that's a separate, sizable decision (three viable
+   approaches were scoped out, not chosen: `node:test`'s `mock.method`, Node's
+   `--experimental-test-module-mocks` flag, or real local-Supabase integration tests).
+
+**Still open after this change** (unchanged from §6, not solved here): the Render Cron Job itself
+doesn't exist yet, the broken test connection, §5 #3/#4/#5, the actual concurrency/overlap lock, and
+the Supabase-mocking decision for `establishMailConnection` et al.
