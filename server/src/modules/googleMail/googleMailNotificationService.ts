@@ -188,8 +188,9 @@ export async function establishMailConnection(params: {
   emailAddress: string | null;
   historyId: string | null;
 }): Promise<void> {
-  const isFirstConnection = !(await hasMailScanHistory(params.userId));
-
+  // Save unconditionally, first, exactly like before seeding existed — a
+  // transient failure in the history check or the seed below must never cost
+  // the user a freshly-obtained, single-use OAuth token.
   await saveMailConnection({
     userId: params.userId,
     refreshToken: params.refreshToken,
@@ -197,16 +198,20 @@ export async function establishMailConnection(params: {
     historyId: params.historyId,
   });
 
-  if (isFirstConnection) {
-    // Best-effort: seeding is an optimization (skip the existing inbox), not
-    // a correctness requirement — if it fails, the user's first real scan
-    // just processes their existing matching inbox instead of skipping it.
-    // Must never block the connect flow itself.
-    try {
+  // Best-effort: seeding is an optimization (skip the existing inbox), not a
+  // correctness requirement — if this fails, the user's first real scan just
+  // processes their existing matching inbox instead of skipping it. Must
+  // never block or fail the connect flow itself.
+  try {
+    const isFirstConnection = !(await hasMailScanHistory(params.userId));
+    if (isFirstConnection) {
       await seedMailScanBaseline(params.userId, params.accessToken);
-    } catch {
-      // ignore
     }
+  } catch (err) {
+    console.error(
+      `[mailSeed] first-connection seeding failed for user ${params.userId}:`,
+      err instanceof Error ? err.message : String(err)
+    );
   }
 }
 
@@ -221,6 +226,14 @@ async function hasMailScanHistory(userId: string): Promise<boolean> {
 }
 
 async function seedMailScanBaseline(userId: string, accessToken: string): Promise<void> {
+  // selectUnseenMessages stops walking the moment it hits ONE already-seen id
+  // — so seeding doesn't need to cover a user's whole pre-existing backlog,
+  // just land a marker at (or above) the top of it. Every future scan then
+  // stops there regardless of how much older mail sits behind it. maxResults
+  // only needs to be large enough to survive Gmail's ordering being not
+  // perfectly stable across two separate calls for near-simultaneous
+  // messages — matches scanGoogleMail's own cap since that's already a
+  // comfortable margin for that, not a "cover everything" requirement.
   const candidates = await searchGmailMessages({
     accessToken,
     query: SEARCH_QUERY,
