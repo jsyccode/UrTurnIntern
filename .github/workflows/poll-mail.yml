@@ -14,7 +14,7 @@ name: Scheduled Gmail poll
 # the Render Cron Job's interval would have been.
 on:
   schedule:
-    - cron: "0 * * * *"
+    - cron: "5 * * * *"
   workflow_dispatch:
 
 # Prevents two runs of THIS workflow from executing at once (e.g. a manual
