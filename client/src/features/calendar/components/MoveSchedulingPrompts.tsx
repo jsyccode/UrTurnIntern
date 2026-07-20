@@ -3,6 +3,7 @@ import { useToast } from '@/components/toastContext'
 import type { Application } from '@/features/applications/types'
 import { freeBusyNotice, formatConflictRange, type Conflict, type ConflictCheck } from '@/features/calendar/conflicts'
 import type { CalendarEventStatus } from '@/features/calendar/types'
+import { Button } from '@/components/ui/button'
 
 // Shared "move card to Interview/OA" scheduling prompts. Any status change that
 // needs a `calendar_events` row (interview = timed event with optional FreeBusy
@@ -110,15 +111,15 @@ export function InterviewMovePrompt({
       {phase === 'form' ? (
         <form
           onSubmit={handleSubmit}
-          className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
+          className="w-full max-w-sm rounded-2xl border border-app-border bg-app-panel p-5 shadow-xl"
         >
-          <h2 className="text-base font-semibold">Schedule interview</h2>
-          <p className="mt-1 text-sm text-gray-500">
+          <h2 className="text-base font-semibold text-app-ink">Schedule interview</h2>
+          <p className="mt-1 text-sm text-app-muted">
             {application.company} · {application.role}
           </p>
 
           <label className="mt-4 block">
-            <span className="mb-1 block text-xs font-medium text-gray-600">Interview date</span>
+            <span className="mb-1 block text-xs font-medium text-app-body">Interview date</span>
             <input
               type="date"
               min={TODAY}
@@ -126,63 +127,65 @@ export function InterviewMovePrompt({
               onChange={(event) => setDate(event.target.value)}
               required
               autoFocus
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+              className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
             />
           </label>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <label>
-              <span className="mb-1 block text-xs font-medium text-gray-600">Start time</span>
+              <span className="mb-1 block text-xs font-medium text-app-body">Start time</span>
               <input
                 type="time"
                 value={time}
                 onChange={(event) => setTime(event.target.value)}
                 required
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
               />
             </label>
             <label>
-              <span className="mb-1 block text-xs font-medium text-gray-600">
-                End time <span className="font-normal text-gray-400">(optional)</span>
+              <span className="mb-1 block text-xs font-medium text-app-body">
+                End time <span className="font-normal text-app-faint">(optional)</span>
               </span>
               <input
                 type="time"
                 value={endTime}
                 onChange={(event) => setEndTime(event.target.value)}
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+                className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
               />
             </label>
           </div>
 
-          <p className={`mt-3 text-[11px] ${googleWillCheck ? 'text-emerald-600' : 'text-amber-600'}`}>
+          <p className={`mt-3 text-[11px] ${googleWillCheck ? 'text-app-success' : 'text-app-warning'}`}>
             {googleWillCheck
               ? '✓ Google connected — clashes with your calendar will be flagged'
               : '⚠ Google not connected — only your in-app events are checked'}
           </p>
 
-          {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+          {error && <p className="mt-2 text-xs text-app-danger">{error}</p>}
 
           <div className="mt-5 flex justify-end gap-2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={onCancel}
               disabled={busy}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+              className="h-auto w-auto rounded-lg border border-app-border px-3 py-2 text-xs font-medium text-app-body hover:bg-app-bg disabled:opacity-50"
             >
               Cancel move
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
+              variant="ghost"
               disabled={busy || !date || !time}
-              className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+              className="h-auto w-auto rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
             >
               {checking ? 'Checking…' : 'Schedule & move'}
-            </button>
+            </Button>
           </div>
         </form>
       ) : (
-        <div className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl">
-          <h2 className="text-base font-semibold text-amber-700">Time conflict</h2>
-          <p className="mt-1 text-sm text-gray-500">
+        <div className="w-full max-w-sm rounded-2xl border border-app-border bg-app-panel p-5 shadow-xl">
+          <h2 className="text-base font-semibold text-app-warning">Time conflict</h2>
+          <p className="mt-1 text-sm text-app-muted">
             This time overlaps {conflicts.length} existing{' '}
             {conflicts.length === 1 ? 'event' : 'events'}
             {googleChecked ? ' (incl. your Google calendar)' : ''}:
@@ -192,50 +195,53 @@ export function InterviewMovePrompt({
             {conflicts.map((c, i) => (
               <li
                 key={i}
-                className="rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1.5"
+                className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5"
               >
-                <p className="text-xs font-medium text-gray-800 truncate">{c.title}</p>
-                <p className="text-[11px] text-gray-500">{formatConflictRange(c.start, c.end)}</p>
+                <p className="text-xs font-medium text-app-ink truncate">{c.title}</p>
+                <p className="text-[11px] text-app-muted">{formatConflictRange(c.start, c.end)}</p>
               </li>
             ))}
           </ul>
 
           {!googleChecked && (
-            <p className="mt-2 text-[11px] text-gray-400">
+            <p className="mt-2 text-[11px] text-app-faint">
               Checked your in-app events only (Google Calendar not connected).
             </p>
           )}
 
-          {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+          {error && <p className="mt-3 text-xs text-app-danger">{error}</p>}
 
           <div className="mt-5 flex flex-col gap-2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => commit(pendingStartsAt, pendingEndsAt, 'confirmed')}
               disabled={busy}
-              className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+              className="h-auto w-auto rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
             >
               {saving ? 'Scheduling…' : 'Schedule anyway'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => commit(pendingStartsAt, pendingEndsAt, 'proposed')}
               disabled={busy}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              className="h-auto w-auto rounded-lg border border-app-border px-3 py-2 text-xs font-medium text-app-body hover:bg-app-bg disabled:opacity-50"
             >
               Keep in app only (don't add to Google)
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => {
                 setPhase('form')
                 setError(null)
               }}
               disabled={busy}
-              className="rounded-lg px-3 py-2 text-xs font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
+              className="h-auto w-auto rounded-lg px-3 py-2 text-xs font-medium text-app-muted hover:bg-app-bg disabled:opacity-50"
             >
               Change date &amp; time
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -281,15 +287,15 @@ export function OaMovePrompt({
     <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
+        className="w-full max-w-sm rounded-2xl border border-app-border bg-app-panel p-5 shadow-xl"
       >
-        <h2 className="text-base font-semibold">Set online assessment deadline</h2>
-        <p className="mt-1 text-sm text-gray-500">
+        <h2 className="text-base font-semibold text-app-ink">Set online assessment deadline</h2>
+        <p className="mt-1 text-sm text-app-muted">
           {application.company} · {application.role}
         </p>
 
         <label className="mt-4 block">
-          <span className="mb-1 block text-xs font-medium text-gray-600">OA deadline</span>
+          <span className="mb-1 block text-xs font-medium text-app-body">OA deadline</span>
           <input
             type="date"
             min={TODAY}
@@ -297,28 +303,30 @@ export function OaMovePrompt({
             onChange={(event) => setDeadline(event.target.value)}
             required
             autoFocus
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
           />
         </label>
 
-        {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+        {error && <p className="mt-3 text-xs text-app-danger">{error}</p>}
 
         <div className="mt-5 flex justify-end gap-2">
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={onCancel}
             disabled={saving}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            className="h-auto w-auto rounded-lg border border-app-border px-3 py-2 text-xs font-medium text-app-body hover:bg-app-bg disabled:opacity-50"
           >
             Cancel move
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
+            variant="ghost"
             disabled={saving || !deadline}
-            className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+            className="h-auto w-auto rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
           >
             {saving ? 'Moving…' : 'Set deadline & move'}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

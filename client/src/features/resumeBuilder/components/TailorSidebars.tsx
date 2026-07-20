@@ -5,6 +5,7 @@ import type { TailorChatMessage, TailorSuggestion, TailorTarget } from '@/featur
 import type { ReqItem, ResumeSectionKey, ScoringViewModel } from '@/features/resumeBuilder/scoringViewModel'
 import { SECTION_ORDER, SECTION_LABELS } from '@/features/resumeBuilder/scoringViewModel'
 import { ResumePreviewPane } from '@/features/resumeBuilder/components/ResumePreviewPane'
+import { Button } from '@/components/ui/button'
 
 /** Where an applied suggestion can be written within a multi-entry section. */
 export interface ApplyTarget {
@@ -158,7 +159,7 @@ export function TailorPanel({
   return (
     <>
       {/* MOBILE: full-width panel shown under the page's AI / Preview tabs. */}
-      <div className={`lg:hidden ${mobileVisible ? 'flex flex-1' : 'hidden'} min-w-0 flex-col bg-gray-50`}>
+      <div className={`lg:hidden ${mobileVisible ? 'flex flex-1' : 'hidden'} min-w-0 flex-col bg-app-bg`}>
         {mobileVisible === 'chat' && <div className="flex-1 min-h-0 flex flex-col">{chatEl}</div>}
         {mobileVisible === 'preview' && <div className="flex-1 min-h-0 overflow-y-auto">{previewEl}</div>}
       </div>
@@ -221,18 +222,19 @@ function VerticalTab({
   onClick: () => void
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
       onClick={onClick}
       title={active ? `Close ${label}` : `Open ${label}`}
-      className={`pointer-events-auto w-9 h-36 rounded-l-xl shadow-md flex items-center justify-center text-white transition-colors ${TAB_FILL[accent]} ${
-        active ? 'ring-2 ring-gray-800/40' : ''
+      className={`h-auto w-auto pointer-events-auto w-9 h-36 rounded-l-xl shadow-md flex items-center justify-center text-white transition-colors ${TAB_FILL[accent]} ${
+        active ? 'ring-2 ring-app-deep/40' : ''
       }`}
     >
       <span className="text-[11px] font-bold uppercase tracking-wider [writing-mode:vertical-rl] rotate-180">
         {label}
       </span>
-    </button>
+    </Button>
   )
 }
 
@@ -250,17 +252,18 @@ function SidePanel({
   children: ReactNode
 }) {
   return (
-    <div className="flex-1 min-w-0 flex flex-col border-l border-gray-200 bg-white overflow-hidden">
+    <div className="flex-1 min-w-0 flex flex-col border-l border-app-border bg-app-panel overflow-hidden">
       <div className={`flex items-center justify-between px-3 h-10 border-b shrink-0 ${ACCENT_HEADER[accent]}`}>
         <span className="text-[11px] font-semibold uppercase tracking-wide">{title}</span>
-        <button
+        <Button
           type="button"
+          variant="ghost"
           onClick={onClose}
-          className="opacity-70 hover:opacity-100 px-1.5 py-0.5 rounded hover:bg-black/5"
+          className="h-auto w-auto opacity-70 hover:opacity-100 px-1.5 py-0.5 rounded hover:bg-black/5"
           title="Close"
         >
           ✕
-        </button>
+        </Button>
       </div>
       {children}
     </div>
@@ -389,7 +392,7 @@ function TailorChat({
         <select
           value={section}
           onChange={(e) => onSectionChange(e.target.value as ResumeSectionKey)}
-          className="flex-1 border border-teal-200 rounded-lg px-2 py-1 text-[11px] bg-white text-teal-800 font-medium"
+          className="flex-1 border border-teal-200 rounded-lg px-2 py-1 text-[11px] bg-app-panel text-teal-800 font-medium"
         >
           {SECTION_ORDER.map((key) => {
             const n = (gapsBySection.get(key) ?? []).length
@@ -406,13 +409,13 @@ function TailorChat({
       {fixingTarget && (
         <div className="px-3 py-2 border-b border-teal-100 bg-teal-50 shrink-0">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-teal-600">Currently fixing</p>
-          <p className="text-[12px] font-medium text-gray-800">{fixingTarget.label}</p>
+          <p className="text-[12px] font-medium text-app-ink">{fixingTarget.label}</p>
         </div>
       )}
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
         {messages.length === 0 && !isBusy && (
-          <p className="text-xs leading-relaxed text-gray-500">
+          <p className="text-xs leading-relaxed text-app-muted">
             Describe how to tailor this section, or send the suggested prompt below. The AI only uses what’s
             truthfully in your résumé and rewrites existing lines in place.
           </p>
@@ -426,41 +429,43 @@ function TailorChat({
             </div>
           ) : (
             <div key={i} className="space-y-2">
-              <div className="max-w-[90%] rounded-lg rounded-tl-sm bg-white border border-teal-200 shadow-sm px-3 py-2.5">
+              <div className="max-w-[90%] rounded-lg rounded-tl-sm bg-app-panel border border-teal-200 shadow-sm px-3 py-2.5">
                 <p className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-teal-600">
                   <span aria-hidden>✨</span> AI
                 </p>
-                <p className="text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap">{m.content}</p>
+                <p className="text-[13px] leading-relaxed text-app-ink whitespace-pre-wrap">{m.content}</p>
               </div>
               {(m.suggestions ?? []).map((sug, j) => {
                 const key = `${section}-${i}-${j}`
                 const applied = appliedKeys[key]
                 return (
-                  <div key={key} className="ml-2 rounded-md border border-teal-200 bg-white p-2">
+                  <div key={key} className="ml-2 rounded-md border border-teal-200 bg-app-panel p-2">
                     {sug.replaces ? (
                       <div className="mb-1.5 space-y-1">
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">Rewrites your line</p>
-                        <p className="text-xs text-gray-400 line-through whitespace-pre-wrap">{sug.replaces}</p>
-                        <p className="text-[13px] leading-relaxed text-gray-800 whitespace-pre-wrap">{sug.text}</p>
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-app-faint">Rewrites your line</p>
+                        <p className="text-xs text-app-faint line-through whitespace-pre-wrap">{sug.replaces}</p>
+                        <p className="text-[13px] leading-relaxed text-app-ink whitespace-pre-wrap">{sug.text}</p>
                       </div>
                     ) : (
-                      <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-gray-800">{sug.text}</p>
+                      <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-app-ink">{sug.text}</p>
                     )}
                     <div className="mt-1.5 flex items-center gap-2">
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
                         onClick={() => void navigator.clipboard?.writeText(sug.text)}
-                        className="text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50"
+                        className="h-auto w-auto text-[11px] px-2 py-0.5 rounded border border-app-border text-app-body hover:bg-app-bg"
                       >
                         Copy
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="ghost"
                         disabled={applied}
                         onClick={() => void applySuggestion(sug, key)}
-                        className={`text-[11px] px-2 py-0.5 rounded ${
+                        className={`h-auto w-auto text-[11px] px-2 py-0.5 rounded ${
                           applied
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                            ? 'bg-app-success/10 text-app-success border border-app-success/20 cursor-default'
                             : 'bg-teal-600 text-white hover:bg-teal-700'
                         }`}
                         title={
@@ -476,19 +481,20 @@ function TailorChat({
                           : sug.replaces
                             ? 'Rewrite line'
                             : APPLY_LABEL[section] ?? 'Apply to résumé'}
-                      </button>
+                      </Button>
                       {section === 'summary' && (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
                           disabled={isBusy}
                           onClick={() =>
                             void sendChat('Give me a different version of the summary — same facts, different phrasing.')
                           }
-                          className="text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                          className="h-auto w-auto text-[11px] px-2 py-0.5 rounded border border-app-border text-app-body hover:bg-app-bg disabled:opacity-50"
                           title="Ask the AI for a different phrasing of this summary"
                         >
                           Try another version
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </div>
@@ -498,7 +504,7 @@ function TailorChat({
           )
         )}
         {isBusy && <p className="text-[11px] text-teal-600">Thinking…</p>}
-        {error && <p className="text-[11px] text-red-600">{error}</p>}
+        {error && <p className="text-[11px] text-app-danger">{error}</p>}
       </div>
 
       <div className="border-t border-teal-100 p-3 space-y-2 shrink-0 bg-teal-50/40">
@@ -515,18 +521,19 @@ function TailorChat({
             }}
             rows={3}
             placeholder="Tell the AI how to tailor this section…"
-            className="flex-1 resize-none min-h-[64px] max-h-44 overflow-y-auto border border-gray-200 rounded-lg px-3 py-2 text-[13px] leading-relaxed bg-white focus:outline-none focus:ring-1 focus:ring-teal-300"
+            className="flex-1 resize-none min-h-[64px] max-h-44 overflow-y-auto border border-app-border rounded-lg px-3 py-2 text-[13px] leading-relaxed bg-app-panel focus:outline-none focus:ring-1 focus:ring-teal-300"
           />
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => void sendChat()}
             disabled={isBusy || !input.trim()}
-            className="text-xs px-4 py-2.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-40 shrink-0 self-stretch"
+            className="h-auto text-xs px-4 py-2.5 rounded-lg bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-40 shrink-0 self-stretch"
           >
             Send
-          </button>
+          </Button>
         </div>
-        <p className="text-[10px] text-gray-400">Enter to send · Shift + Enter for a new line</p>
+        <p className="text-[10px] text-app-faint">Enter to send · Shift + Enter for a new line</p>
       </div>
     </div>
   )
