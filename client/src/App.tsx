@@ -31,9 +31,11 @@ export default function App() {
     () => getInitialPracticeApplicationId()
   )
   const [mainView, setMainView] = useState<MainView>(() =>
-    getInitialPracticeApplicationId() ? 'interviewPractice' : () =>
-    new URL(window.location.href).searchParams.has('gmail') ? 'notifications' : 'board'
-  
+    getInitialPracticeApplicationId()
+      ? 'interviewPractice'
+      : new URL(window.location.href).searchParams.has('gmail')
+      ? 'notifications'
+      : 'board'
   )
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null)
   const [analyticsApplications, setAnalyticsApplications] = useState<Application[]>([])
