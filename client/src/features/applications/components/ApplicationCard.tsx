@@ -27,6 +27,7 @@ interface Props {
   onEdit?: () => void
   onDelete?: () => void
   onMoveToGhosted?: () => void
+  onStartPractice?: () => void
   interviewEvent?: CalendarEvent
   documentCount?: number
 }
@@ -37,6 +38,7 @@ export function ApplicationCard({
   onEdit,
   onDelete,
   onMoveToGhosted,
+  onStartPractice,
   interviewEvent,
   documentCount = 0,
 }: Props) {
@@ -134,6 +136,20 @@ export function ApplicationCard({
         <p className="mt-1.5 truncate text-xs font-medium text-cyan-700">
           ◷ {formatInterviewDate(interviewEvent.startsAt)}
         </p>
+      )}
+
+      {application.status === 'interview' && onStartPractice && (
+        <button
+          type="button"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            onStartPractice()
+          }}
+          className="mt-2 w-full rounded-lg bg-cyan-700 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-cyan-800"
+        >
+          Start practice session
+        </button>
       )}
 
       <div className="mt-2 border-t border-gray-100 pt-2">

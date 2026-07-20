@@ -55,6 +55,11 @@ export async function generateContentGoverned(args: GenerateContentArgs): Promis
     if (wait > 0) await sleep(wait);
     lastCallAt.set(model, Date.now());
 
-    return getClient().models.generateContent(args);
+    try {
+      return await getClient().models.generateContent(args);
+    } catch (err) {
+      console.error("[aiGateway] Gemini SDK error:", err);
+      throw err;
+    }
   });
 }

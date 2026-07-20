@@ -60,6 +60,7 @@ interface Props {
   onOpenAnalytics?: (applications: Application[]) => void
   onOpenResumes?: () => void
   onOpenAIBuilder?: () => void
+  onOpenInterviewPractice?: (applicationId: string) => void
 }
 
 export function KanbanBoard({
@@ -69,6 +70,7 @@ export function KanbanBoard({
   onOpenAnalytics,
   onOpenResumes,
   onOpenAIBuilder,
+  onOpenInterviewPractice,
 }: Props) {
   const { applications, loading, error, refresh, create, update, remove } = useApplications(accessToken)
   const {
@@ -511,6 +513,20 @@ export function KanbanBoard({
     }
   }
 
+  function openPracticeSession(applicationId: string) {
+    if (onOpenInterviewPractice) {
+      onOpenInterviewPractice(applicationId)
+      return
+    }
+
+    const url = new URL(window.location.href)
+    url.search = ''
+    url.hash = ''
+    url.searchParams.set('view', 'interviewPractice')
+    url.searchParams.set('applicationId', applicationId)
+    window.open(url.toString(), '_blank', 'noopener,noreferrer')
+  }
+
   async function moveToGhosted(app: Application) {
     try {
       setSubmitError(null)
@@ -877,6 +893,7 @@ export function KanbanBoard({
                   setSubmitError(null)
                   void handleDelete(app)
                 }}
+                onStartPractice={(app) => openPracticeSession(app.id)}
                 interviewEventsByApplication={interviewEventsByApplication}
               />
             </div>
@@ -1164,6 +1181,7 @@ export function KanbanBoard({
                     void handleDelete(app)
                   }}
                   onMoveToGhosted={(app) => void moveToGhosted(app)}
+                  onStartPractice={(app) => openPracticeSession(app.id)}
                   interviewEventsByApplication={interviewEventsByApplication}
                 />
               ))}

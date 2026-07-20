@@ -9,16 +9,27 @@ import { AnalyticsDashboard } from '@/features/analytics/components/AnalyticsDas
 import { ResumeLibraryPage } from '@/features/resumes/components/ResumeLibraryPage'
 import { ResumeDetailPage } from '@/features/resumes/components/ResumeDetailPage'
 import { AIResumeBuilderPage } from '@/features/resumeBuilder/components/AIResumeBuilderPage'
+import { InterviewPracticePage } from '@/features/interviewPractice/components/InterviewPracticePage'
 import type { Application } from '@/features/applications/types'
 
 type AuthView = 'login' | 'signup'
-type MainView = 'board' | 'analytics' | 'resumes' | 'resumeDetail' | 'aiResumeBuilder'
+type MainView = 'board' | 'analytics' | 'resumes' | 'resumeDetail' | 'aiResumeBuilder' | 'interviewPractice'
+
+function getInitialPracticeApplicationId() {
+  const params = new URLSearchParams(window.location.search)
+  return params.get('view') === 'interviewPractice' ? params.get('applicationId') : null
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [loadingSession, setLoadingSession] = useState(true)
   const [view, setView] = useState<AuthView>('login')
-  const [mainView, setMainView] = useState<MainView>('board')
+  const [practiceApplicationId, setPracticeApplicationId] = useState<string | null>(
+    () => getInitialPracticeApplicationId()
+  )
+  const [mainView, setMainView] = useState<MainView>(() =>
+    getInitialPracticeApplicationId() ? 'interviewPractice' : 'board'
+  )
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null)
   const [analyticsApplications, setAnalyticsApplications] = useState<Application[]>([])
 
@@ -45,6 +56,23 @@ export default function App() {
 
   async function handleLogout() {
     await supabase.auth.signOut()
+  }
+
+  function openInterviewPracticeTab(applicationId: string) {
+    const url = new URL(window.location.href)
+    url.search = ''
+    url.hash = ''
+    url.searchParams.set('view', 'interviewPractice')
+    url.searchParams.set('applicationId', applicationId)
+    window.open(url.toString(), '_blank', 'noopener,noreferrer')
+  }
+
+  function returnToBoardFromPractice() {
+    setMainView('board')
+    setPracticeApplicationId(null)
+    if (new URLSearchParams(window.location.search).get('view') === 'interviewPractice') {
+      window.history.replaceState({}, '', window.location.pathname)
+    }
   }
 
   if (loadingSession) {
@@ -128,6 +156,16 @@ export default function App() {
     )
   }
 
+  if (mainView === 'interviewPractice' && practiceApplicationId) {
+    return (
+      <InterviewPracticePage
+        accessToken={session.access_token}
+        applicationId={practiceApplicationId}
+        onBack={returnToBoardFromPractice}
+      />
+    )
+  }
+
   return (
     <KanbanBoard
       accessToken={session.access_token}
@@ -142,6 +180,7 @@ export default function App() {
         setSelectedResumeId(null)
         setMainView('aiResumeBuilder')
       }}
+      onOpenInterviewPractice={openInterviewPracticeTab}
     />
   )
 }
