@@ -26,7 +26,7 @@ export function ResumeCard({ resume, onDelete, onOpen, onOpenInBuilder }: Resume
         )}
         {onOpenInBuilder && (
           <Button variant="outline" size="sm" onClick={onOpenInBuilder}>
-            Open in AI Builder
+            Open in Resume fit Analysis
           </Button>
         )}
         <Button variant="destructive" size="sm" onClick={onDelete}>

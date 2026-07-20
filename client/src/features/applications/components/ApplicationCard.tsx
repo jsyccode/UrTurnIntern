@@ -59,6 +59,7 @@ export function ApplicationCard({
   const isOverdue = application.deadline
     ? isLocalDateBefore(application.deadline)
     : false
+  const showOverdue = isOverdue && application.status !== 'ghosted'
 
   return (
     <motion.div
@@ -67,7 +68,7 @@ export function ApplicationCard({
       whileTap={{ scale: 0.97 }}
       transition={{ type: 'spring', stiffness: 420, damping: 28 }}
       className="group relative cursor-pointer rounded-xl border border-app-border/85 bg-[linear-gradient(145deg,var(--app-card-from),var(--app-card-to))] p-3 shadow-[0_10px_30px_-22px_rgba(0,0,0,0.35)] transition-colors duration-200 hover:border-app-accent/45 hover:shadow-[0_16px_38px_-22px_rgba(var(--app-accent-rgb),0.28)]"
-      style={isOverdue ? {
+      style={showOverdue ? {
         background: 'linear-gradient(145deg, var(--app-overdue-from), var(--app-overdue-to))',
         borderColor: 'rgba(251, 113, 133, 0.35)',
       } : undefined}
@@ -111,7 +112,7 @@ export function ApplicationCard({
                     Edit
                   </DropdownMenuItem>
                 )}
-                {isOverdue && canMoveToGhosted && onMoveToGhosted && (
+                {showOverdue && canMoveToGhosted && onMoveToGhosted && (
                   <DropdownMenuItem
                     onClick={(event) => {
                       event.stopPropagation()
@@ -162,9 +163,9 @@ export function ApplicationCard({
 
       {application.status !== 'interview' && application.deadline && (
         <div className="mt-1.5">
-          <p className={`flex items-center gap-1 text-[11px] font-semibold ${isOverdue ? 'text-app-danger' : 'text-app-muted'}`}>
+          <p className={`flex items-center gap-1 text-[11px] font-semibold ${showOverdue ? 'text-app-danger' : 'text-app-muted'}`}>
             <CalendarClock size={12} />
-            {isOverdue
+            {showOverdue
               ? `Overdue · ${formatLocalDate(application.deadline)}`
               : formatLocalDate(application.deadline)}
           </p>

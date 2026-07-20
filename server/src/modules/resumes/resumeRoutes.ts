@@ -9,6 +9,7 @@ import {
   listResumesHandler,
   matchAnalysisHandler,
   parseResumeHandler,
+  tailorChatHandler,
   updateResumeHandler,
 } from "./resumeController.js";
 
@@ -47,5 +48,4 @@ resumesRouter.get("/:id", wrap(getResumeHandler));
 resumesRouter.patch("/:id", wrap(updateResumeHandler));
 resumesRouter.delete("/:id", wrap(deleteResumeHandler));
 resumesRouter.post("/:id/match-analysis", wrap(matchAnalysisHandler));
-
-// Phase 4 adds: resumesRouter.post("/:id/tailor-section", wrap(tailorSectionHandler))
+resumesRouter.post("/:id/tailor-chat", wrap(tailorChatHandler));

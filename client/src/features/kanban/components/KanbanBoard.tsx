@@ -35,9 +35,17 @@ import { ApplicationDocumentsSection } from '@/features/applications/components/
 import { uploadDocuments } from '@/features/applications/hooks/useDocuments'
 import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
+import { InterviewMovePrompt, OaMovePrompt } from '@/features/calendar/components/MoveSchedulingPrompts'
 import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
-import { getAutomaticDeadline } from '@/features/applications/deadlineUtils'
-import { TodayPanel } from './TodayPanel'
+import {
+  checkInterviewConflicts,
+  formatConflictRange,
+  freeBusyNotice,
+  type Conflict,
+  type ConflictCheck,
+} from '@/features/calendar/conflicts'
+import type { CalendarEventStatus } from '@/features/calendar/types'
+import { formatLocalDate, getAutomaticDeadline, isLocalDateBefore } from '@/features/applications/deadlineUtils'
 import { useToast } from '@/components/toastContext'
 import { AnimatedModal } from '@/components/ui/animated-modal'
 import { AnimatedTabs } from '@/components/ui/tabs'
@@ -52,6 +60,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { BoardSidebar } from './BoardSidebar'
 import { BoardToolbar } from './BoardToolbar'
+import { TodayPanel } from './TodayPanel'
 import { BlurFade } from '@/components/ui/blur-fade'
 import { RippleButton } from '@/components/ui/ripple-button'
 import { Button } from '@/components/ui/button'
@@ -73,7 +82,7 @@ import {
 const STATUSES: ApplicationStatus[] = APPLICATION_STATUS_ORDER
 const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
 const PLATFORMS: Platform[] = APPLICATION_PLATFORMS
-const TODAY = toLocalDateKey(new Date())
+type SortBy = 'newest' | 'oldest' | 'company' | 'role'
 
 function formatDisplayDate(date: string) {
   return date.slice(0, 10)
@@ -86,6 +95,7 @@ interface Props {
   onOpenAnalytics?: (applications: Application[]) => void
   onOpenResumes?: () => void
   onOpenAIBuilder?: () => void
+  onOpenNotifications?: () => void
 }
 
 export function KanbanBoard({
@@ -95,6 +105,7 @@ export function KanbanBoard({
   onOpenAnalytics,
   onOpenResumes,
   onOpenAIBuilder,
+  onOpenNotifications,
 }: Props) {
   const boardScrollRef = useRef<HTMLDivElement>(null)
   const { applications, loading, error, refresh, create, update, remove } = useApplications(accessToken)
@@ -124,6 +135,10 @@ export function KanbanBoard({
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [showGhostedPanel, setShowGhostedPanel] = useState(false)
+  const [showGhostedFilterMenu, setShowGhostedFilterMenu] = useState(false)
+  const [ghostedStatusFilter, setGhostedStatusFilter] = useState<'all' | ApplicationStatus>('all')
+  const [ghostedPlatformFilter, setGhostedPlatformFilter] = useState<'all' | Platform>('all')
+  const [ghostedSortBy, setGhostedSortBy] = useState<SortBy>('newest')
   const [showCalendar, setShowCalendar] = useState(false)
   const [showToday, setShowToday] = useState(
     () => window.matchMedia('(min-width: 768px)').matches,
@@ -149,12 +164,24 @@ export function KanbanBoard({
   async function handleBoardLogout() {
     await onLogout()
   }
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'company' | 'role'>('newest')
+  const [sortBy, setSortBy] = useState<SortBy>('newest')
   const [draggingAppId, setDraggingAppId] = useState<string | null>(null)
   const [dragOverStatus, setDragOverStatus] = useState<ApplicationStatus | null>(null)
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
   const [pendingInterviewApp, setPendingInterviewApp] = useState<Application | null>(null)
   const [pendingOaApp, setPendingOaApp] = useState<Application | null>(null)
+  // Conflict warning for interviews scheduled via the Add/Edit form (the drag
+  // flow has its own in-modal warning). Holds the clashes + a resolver the dialog
+  // calls with the user's choice ('confirmed' = schedule + push, 'proposed' = in-app only).
+  const [interviewConflictPrompt, setInterviewConflictPrompt] = useState<{
+    conflicts: Conflict[]
+    googleChecked: boolean
+    resolve: (decision: 'confirmed' | 'proposed' | 'back') => void
+  } | null>(null)
+  // Whether scheduling will actually consult Google (reported up by CalendarPanel).
+  // Drives the live "your Google calendar is/isn't included" hint on schedule pop-ups.
+  const [googleWillCheck, setGoogleWillCheck] = useState(false)
+  const [showOverdueMoveModal, setShowOverdueMoveModal] = useState(false)
   const interviewEventsByApplication = new Map(
     calendarEvents
       .filter((event) => event.eventType === 'interview' && event.applicationId)
@@ -184,8 +211,18 @@ export function KanbanBoard({
   const sortedApplications = [...visibleApplications].sort((a, b) => {
     if (sortBy === 'company') return a.company.localeCompare(b.company)
     if (sortBy === 'role') return a.role.localeCompare(b.role)
-    if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    return compareByDeadline(a, b, sortBy)
+  })
+  const visibleGhostedApplications = displayApplications.filter((app) => {
+    const matchesGhostedColumn = app.status === 'ghosted'
+    const matchesStatus = ghostedStatusFilter === 'all' || app.status === ghostedStatusFilter
+    const matchesPlatform = ghostedPlatformFilter === 'all' || app.platform === ghostedPlatformFilter
+    return matchesGhostedColumn && matchesStatus && matchesPlatform
+  })
+  const sortedGhostedApplications = [...visibleGhostedApplications].sort((a, b) => {
+    if (ghostedSortBy === 'company') return a.company.localeCompare(b.company)
+    if (ghostedSortBy === 'role') return a.role.localeCompare(b.role)
+    return compareByDeadline(a, b, ghostedSortBy)
   })
   const draggingApp = draggingAppId
     ? displayApplications.find((application) => application.id === draggingAppId)
@@ -193,7 +230,10 @@ export function KanbanBoard({
   const selectedInterviewEvent = selectedApp
     ? interviewEventsByApplication.get(selectedApp.id)
     : undefined
-  
+  const overdueApplications = [...displayApplications]
+    .filter((app) => app.status !== 'ghosted' && Boolean(app.deadline) && isLocalDateBefore(app.deadline as string))
+    .sort((a, b) => compareByDeadline(a, b, 'oldest'))
+
   useEffect(() => {
     if (!addPrefill) return
 
@@ -223,12 +263,25 @@ export function KanbanBoard({
     try {
       setSubmitError(null)
       const { documents, jobDescription, interviewSchedule, ...appFields } = data
+
+      // Check interview conflicts BEFORE creating anything, so "Change date &
+      // time" can return the user to the form with nothing half-created.
+      let interviewStatus: 'confirmed' | 'proposed' = 'confirmed'
+      if (appFields.status === 'interview' && interviewSchedule) {
+        const decision = await resolveInterviewStatus(
+          interviewSchedule.startsAt,
+          interviewSchedule.endsAt ?? null,
+          null
+        )
+        if (decision === 'back') return // leave the form open to edit the time
+        interviewStatus = decision
+      }
+
       const newApp = await create({
         ...appFields,
         notes: appFields.notes,
         jobDescription,
       })
-      showToast(`${newApp.company} application added`, 'success')
 
       if (appFields.status === 'interview' && interviewSchedule) {
         try {
@@ -238,9 +291,9 @@ export function KanbanBoard({
             eventType: 'interview',
             applicationId: newApp.id,
             startsAt: interviewSchedule.startsAt,
-            endsAt: null,
+            endsAt: interviewSchedule.endsAt ?? null,
             allDay: false,
-            status: 'confirmed',
+            status: interviewStatus,
           })
         } catch (err) {
           setSubmitError(
@@ -316,32 +369,40 @@ export function KanbanBoard({
           : {}
         ),
       }
-      await update(editingApp.id, normalizedApplicationData)
-
+      // Calendar writes happen BEFORE the application update so the deadline
+      // change's refetch can't clobber a freshly-written interview event.
       if (normalizedApplicationData.status === 'interview' && interviewSchedule) {
-        const existingEvent = interviewEventsByApplication.get(editingApp.id)
+        const existingEvents = interviewEventsFor(editingApp.id)
+        const decision = await resolveInterviewStatus(
+          interviewSchedule.startsAt,
+          interviewSchedule.endsAt ?? null,
+          existingEvents[0]?.id ?? null
+        )
+        if (decision === 'back') return // leave the edit form open to change the time
         const eventInput = {
           title: `Interview: ${normalizedApplicationData.company} — ${normalizedApplicationData.role}`,
           description: interviewSchedule.description ?? null,
           eventType: 'interview' as const,
           applicationId: editingApp.id,
           startsAt: interviewSchedule.startsAt,
-          endsAt: null,
+          endsAt: interviewSchedule.endsAt ?? null,
           allDay: false,
-          status: 'confirmed' as const,
+          status: decision,
         }
-        if (existingEvent) {
-          await updateCalendarEvent(existingEvent.id, eventInput)
+        if (existingEvents.length > 0) {
+          await updateCalendarEvent(existingEvents[0].id, eventInput)
+          for (const dup of existingEvents.slice(1)) await removeCalendarEvent(dup.id)
         } else {
           await createCalendarEvent(eventInput)
         }
+      } else if (
+        editingApp.status === 'interview' &&
+        normalizedApplicationData.status !== 'interview'
+      ) {
+        await removeInterviewEvents(editingApp.id)
       }
-      if (editingApp.status === 'interview' && normalizedApplicationData.status !== 'interview') {
-        const existingEvent = interviewEventsByApplication.get(editingApp.id)
-        if (existingEvent) await removeCalendarEvent(existingEvent.id)
-      }
+      await update(editingApp.id, normalizedApplicationData)
       setEditingApp(null)
-      showToast('Application updated', 'success')
     } catch (err) {
       try {
         await update(editingApp.id, {
@@ -364,7 +425,6 @@ export function KanbanBoard({
     try {
       setSubmitError(null)
       await remove(app.id)
-      showToast('Application deleted', 'success')
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to delete')
     }
@@ -380,6 +440,54 @@ export function KanbanBoard({
   function handleDragOver(event: DragOverEvent) {
     const nextStatus = event.over?.id
     setDragOverStatus(isStatus(nextStatus) ? nextStatus : null)
+  }
+
+  // All interview events for an application (normally one). Returned as an array
+  // so callers can also clean up accidental duplicates, not just the first match.
+  function interviewEventsFor(appId: string) {
+    return calendarEvents.filter(
+      (e) => e.eventType === 'interview' && e.applicationId === appId
+    )
+  }
+
+  // Remove every interview event for an application (clears any stray duplicates).
+  async function removeInterviewEvents(appId: string) {
+    for (const event of interviewEventsFor(appId)) {
+      await removeCalendarEvent(event.id)
+    }
+  }
+
+  // Check a form-scheduled interview time for conflicts and decide its status.
+  // Returns 'confirmed' (no clash, or the user chose to schedule anyway) or
+  // 'proposed' (user chose to keep it in-app only). The check is advisory, so if
+  // it fails we proceed as 'confirmed' rather than block scheduling.
+  async function resolveInterviewStatus(
+    startsAt: string,
+    endsAt: string | null,
+    excludeEventId: string | null
+  ): Promise<'confirmed' | 'proposed' | 'back'> {
+    let result: ConflictCheck
+    try {
+      result = await checkInterviewConflicts(accessToken, { startsAt, endsAt, excludeEventId })
+    } catch {
+      showToast("Couldn't check for conflicts — scheduling anyway.", 'info')
+      return 'confirmed'
+    }
+    if (result.conflicts.length === 0) {
+      const notice = freeBusyNotice(result.googleChecked)
+      showToast(notice.message, notice.type)
+      return 'confirmed'
+    }
+    return new Promise<'confirmed' | 'proposed' | 'back'>((resolve) => {
+      setInterviewConflictPrompt({
+        conflicts: result.conflicts,
+        googleChecked: result.googleChecked,
+        resolve: (decision) => {
+          setInterviewConflictPrompt(null)
+          resolve(decision)
+        },
+      })
+    })
   }
 
   async function handleDragEnd(event: DragEndEvent) {
@@ -406,17 +514,16 @@ export function KanbanBoard({
       setSubmitError(null)
       setSelectedApp(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: nextStatus }))
+      // Remove interview events BEFORE the status/deadline update. The deadline
+      // change triggers a calendar refetch, so doing this first avoids a race
+      // where the refetch resurrects the just-removed event.
+      if (app.status === 'interview') await removeInterviewEvents(app.id)
       const automaticDeadline = getAutomaticDeadline(nextStatus)
       await update(app.id, {
         status: nextStatus,
         deadline: automaticDeadline,
       })
-      if (app.status === 'interview') {
-        const existingEvent = interviewEventsByApplication.get(app.id)
-        if (existingEvent) await removeCalendarEvent(existingEvent.id)
-      }
       clearStatusOverride(app.id)
-      showToast(`Moved to ${statusLabel(nextStatus)}`, 'success')
     } catch (err) {
       clearStatusOverride(app.id)
       try {
@@ -433,11 +540,8 @@ export function KanbanBoard({
       setSubmitError(null)
       setSelectedApp(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: 'ghosted' }))
+      if (app.status === 'interview') await removeInterviewEvents(app.id)
       await update(app.id, { status: 'ghosted', deadline: undefined })
-      if (app.status === 'interview') {
-        const existingEvent = interviewEventsByApplication.get(app.id)
-        if (existingEvent) await removeCalendarEvent(existingEvent.id)
-      }
       clearStatusOverride(app.id)
     } catch (err) {
       clearStatusOverride(app.id)
@@ -448,35 +552,92 @@ export function KanbanBoard({
       }
       setSubmitError(err instanceof Error ? err.message : 'Failed to move application')
     }
+
+    setShowOverdueMoveModal(false)
   }
 
-  async function confirmInterviewMove(startsAt: string) {
+  async function moveOverdueToGhosted(appsToMove: Application[]) {
+    if (appsToMove.length === 0) return
+
+    const failedApps: string[] = []
+    setSubmitError(null)
+    setSelectedApp(null)
+    setStatusOverrides((prev) => {
+      const next = { ...prev }
+      appsToMove.forEach((app) => {
+        next[app.id] = 'ghosted'
+      })
+      return next
+    })
+
+    for (const app of appsToMove) {
+      try {
+        await update(app.id, { status: 'ghosted', deadline: undefined })
+        if (app.status === 'interview') {
+          const existingEvent = interviewEventsByApplication.get(app.id)
+          if (existingEvent) await removeCalendarEvent(existingEvent.id)
+        }
+        clearStatusOverride(app.id)
+      } catch {
+        failedApps.push(`${app.company} (${app.role})`)
+        clearStatusOverride(app.id)
+        try {
+          await update(app.id, { status: app.status, deadline: app.deadline })
+        } catch {
+          // Keep the batch failure visible if rollback also fails.
+        }
+      }
+    }
+
+    if (failedApps.length > 0) {
+      setSubmitError(`Failed to move: ${failedApps.join(', ')}`)
+      throw new Error(`Failed to move ${failedApps.length} application${failedApps.length === 1 ? '' : 's'}`)
+    }
+
+    setShowOverdueMoveModal(false)
+  }
+
+  async function confirmInterviewMove(
+    startsAt: string,
+    endsAt: string | null,
+    status: CalendarEventStatus
+  ) {
     if (!pendingInterviewApp) return
 
     const app = pendingInterviewApp
-    const existingEvent = interviewEventsByApplication.get(app.id)
+    const existingEvents = interviewEventsFor(app.id)
 
     try {
       setSubmitError(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: 'interview' }))
-      await update(app.id, { status: 'interview', deadline: undefined })
 
       const eventInput = {
         title: `Interview: ${app.company} — ${app.role}`,
-        description: existingEvent?.description ?? null,
+        description: existingEvents[0]?.description ?? null,
         eventType: 'interview' as const,
         applicationId: app.id,
         startsAt,
-        endsAt: null,
+        endsAt,
         allDay: false,
-        status: 'confirmed' as const,
+        // 'confirmed' pushes to Google on the next sync; 'proposed' (user chose
+        // "keep in app only" on a conflict) stays in-app and is not pushed.
+        status,
       }
 
-      if (existingEvent) {
-        await updateCalendarEvent(existingEvent.id, eventInput)
+      // Write the event BEFORE clearing the deadline. Clearing it triggers a
+      // calendar refetch; doing the write first means the refetch sees the event
+      // instead of dropping it and letting the next move create a duplicate.
+      // Reuse one existing event and remove any accidental strays.
+      if (existingEvents.length > 0) {
+        await updateCalendarEvent(existingEvents[0].id, eventInput)
+        for (const dup of existingEvents.slice(1)) {
+          await removeCalendarEvent(dup.id)
+        }
       } else {
         await createCalendarEvent(eventInput)
       }
+
+      await update(app.id, { status: 'interview', deadline: undefined })
 
       clearStatusOverride(app.id)
       setPendingInterviewApp(null)
@@ -498,11 +659,10 @@ export function KanbanBoard({
     try {
       setSubmitError(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: 'oa' }))
+      // Remove interview events BEFORE setting the OA deadline (which triggers a
+      // calendar refetch), so the refetch can't re-add the deleted event.
+      if (app.status === 'interview') await removeInterviewEvents(app.id)
       await update(app.id, { status: 'oa', deadline })
-      if (app.status === 'interview') {
-        const existingEvent = interviewEventsByApplication.get(app.id)
-        if (existingEvent) await removeCalendarEvent(existingEvent.id)
-      }
       clearStatusOverride(app.id)
       setPendingOaApp(null)
     } catch (err) {
@@ -588,15 +748,26 @@ export function KanbanBoard({
         </div>
       </header>
 
+      {overdueApplications.length > 0 && !showOverdueMoveModal && (
+        <button
+          type="button"
+          onClick={() => setShowOverdueMoveModal(true)}
+          className="fixed bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-lg border border-app-border bg-app-panel px-4 py-2 text-sm font-semibold text-app-danger shadow-lg hover:bg-app-bg"
+        >
+          Move overdue cards
+        </button>
+      )}
+
       {/* Add form overlay */}
       {showForm && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
           <div>
             <AddApplicationForm
               key={addPrefill ? 'prefilled' : 'blank'}
               prefill={addPrefill}
               enableJobAndDocuments
               enableInterviewScheduling
+              googleWillCheck={googleWillCheck}
               onSubmit={handleAdd}
               onCancel={() => {
                 setShowForm(false)
@@ -612,7 +783,7 @@ export function KanbanBoard({
       )}
 
       {editingApp && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
+        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
           <div>
             <AddApplicationForm
               key={editingApp.id}
@@ -620,7 +791,9 @@ export function KanbanBoard({
               submitLabel="Update application"
               prefill={editingApp}
               enableInterviewScheduling
+              googleWillCheck={googleWillCheck}
               interviewEvent={interviewEventsByApplication.get(editingApp.id)}
+              allowPastGhostedDeadline={editingApp.status === 'ghosted'}
               onSubmit={handleUpdate}
               onCancel={() => {
                 setEditingApp(null)
@@ -637,8 +810,17 @@ export function KanbanBoard({
       {pendingInterviewApp && (
         <InterviewMovePrompt
           application={pendingInterviewApp}
+          googleWillCheck={googleWillCheck}
           onCancel={() => setPendingInterviewApp(null)}
           onConfirm={confirmInterviewMove}
+          onCheckConflicts={(startsAt, endsAt) =>
+            checkInterviewConflicts(accessToken, {
+              startsAt,
+              endsAt,
+              excludeEventId:
+                interviewEventsByApplication.get(pendingInterviewApp.id)?.id ?? null,
+            })
+          }
         />
       )}
 
@@ -647,6 +829,22 @@ export function KanbanBoard({
           application={pendingOaApp}
           onCancel={() => setPendingOaApp(null)}
           onConfirm={confirmOaMove}
+        />
+      )}
+
+      {interviewConflictPrompt && (
+        <InterviewConflictDialog
+          conflicts={interviewConflictPrompt.conflicts}
+          googleChecked={interviewConflictPrompt.googleChecked}
+          onResolve={interviewConflictPrompt.resolve}
+        />
+      )}
+
+      {showOverdueMoveModal && (
+        <OverdueMovePrompt
+          applications={overdueApplications}
+          onCancel={() => setShowOverdueMoveModal(false)}
+          onConfirm={moveOverdueToGhosted}
         />
       )}
 
@@ -770,6 +968,10 @@ export function KanbanBoard({
           error={calendarError}
           onRemoveEvent={removeCalendarEvent}
           onRefreshEvents={refreshCalendarEvents}
+          onResolveReview={async (id) => {
+            await updateCalendarEvent(id, { needsReview: false })
+          }}
+          onGoogleConnectedChange={setGoogleWillCheck}
         />
       </AnimatedDrawer>
 
@@ -779,10 +981,22 @@ export function KanbanBoard({
         title="Ghosted applications"
         subtitle="Roles that stopped responding after follow-up"
       >
+        <div className="mb-3 flex justify-end">
+          <FilterSortMenu
+            open={showGhostedFilterMenu}
+            onOpenChange={setShowGhostedFilterMenu}
+            onStatusFilterChange={setGhostedStatusFilter}
+            platformFilter={ghostedPlatformFilter}
+            onPlatformFilterChange={setGhostedPlatformFilter}
+            sortBy={ghostedSortBy}
+            onSortByChange={setGhostedSortBy}
+          />
+        </div>
         <div className="flex justify-center">
           <KanbanColumn
             status="ghosted"
-            applications={sortedApplications.filter((app) => app.status === 'ghosted')}
+            layout="grid"
+            applications={sortedGhostedApplications}
             onCardClick={(app) => {
               setShowGhostedPanel(false)
               setSelectedApp(app)
@@ -814,6 +1028,7 @@ export function KanbanBoard({
           }}
           onOpenResumes={onOpenResumes}
           onOpenAIBuilder={onOpenAIBuilder}
+          onOpenNotifications={onOpenNotifications}
           onOpenGhosted={() => setShowGhostedPanel(true)}
           onLogout={handleBoardLogout}
         />
@@ -963,6 +1178,110 @@ export function KanbanBoard({
   )
 }
 
+function FilterSortMenu({
+  open,
+  onOpenChange,
+  onStatusFilterChange,
+  platformFilter,
+  onPlatformFilterChange,
+  sortBy,
+  onSortByChange,
+  align = 'right',
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onStatusFilterChange: (status: 'all' | ApplicationStatus) => void
+  platformFilter: 'all' | Platform
+  onPlatformFilterChange: (platform: 'all' | Platform) => void
+  sortBy: SortBy
+  onSortByChange: (sortBy: SortBy) => void
+  align?: 'left' | 'right'
+}) {
+  const menuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+
+    function handlePointerDown(event: PointerEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        onOpenChange(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [onOpenChange, open])
+
+  return (
+    <div ref={menuRef} className="relative">
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => onOpenChange(!open)}
+        className="h-auto w-auto rounded-lg border border-app-border px-3 py-1.5 text-xs font-medium text-app-muted hover:bg-app-bg"
+      >
+        Filter &amp; sort
+      </Button>
+      {open && (
+        <div
+          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} mt-2 w-72 rounded-xl border border-app-border bg-app-panel p-3 shadow-xl z-30`}
+        >
+          <div className="space-y-3 text-xs text-app-body">
+            <label className="block">
+              <span className="mb-1 block font-medium text-app-muted">Platform</span>
+              <select
+                value={platformFilter}
+                onChange={(e) => onPlatformFilterChange(e.target.value as 'all' | Platform)}
+                className="w-full rounded-lg border border-app-border bg-app-panel px-2.5 py-2 text-sm"
+              >
+                <option value="all">All platforms</option>
+                {PLATFORMS.map((value) => (
+                  <option key={value} value={value}>{value}</option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="mb-1 block font-medium text-app-muted">Sort</span>
+              <select
+                value={sortBy}
+                onChange={(e) => onSortByChange(e.target.value as SortBy)}
+                className="w-full rounded-lg border border-app-border bg-app-panel px-2.5 py-2 text-sm"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="company">Company A-Z</option>
+                <option value="role">Role A-Z</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onStatusFilterChange('all')
+                onPlatformFilterChange('all')
+                onSortByChange('newest')
+              }}
+              className="text-xs text-gray-500 hover:text-gray-900"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenChange(false)}
+              className="text-xs rounded-lg border border-gray-200 px-3 py-1.5 hover:bg-gray-50"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function MobileStageSwitcher({
   applications,
   activeStatus,
@@ -1006,185 +1325,220 @@ function MobileStageSwitcher({
   )
 }
 
-function InterviewMovePrompt({
-  application,
+function OverdueMovePrompt({
+  applications,
   onCancel,
   onConfirm,
 }: {
-  application: Application
+  applications: Application[]
   onCancel: () => void
-  onConfirm: (startsAt: string) => Promise<void>
+  onConfirm: (applications: Application[]) => Promise<void>
 }) {
-  const [date, setDate] = useState('')
-  const [time, setTime] = useState('')
+  // `applications` is a new array reference on every parent render, so we track the actual set of
+  // ids (not the reference) to know when the overdue list itself changed vs. an unrelated re-render.
+  const applicationIdsKey = applications.map((app) => app.id).join(',')
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set(applications.map((app) => app.id)))
+  const [syncedIdsKey, setSyncedIdsKey] = useState(applicationIdsKey)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const selectedApplications = applications.filter((app) => selectedIds.has(app.id))
+
+  if (applicationIdsKey !== syncedIdsKey) {
+    setSyncedIdsKey(applicationIdsKey)
+    setSelectedIds(new Set(applications.map((app) => app.id)))
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    if (!date || !time) {
-      setError('Enter the interview date and start time.')
-      return
-    }
-    if (date < TODAY) {
-      setError('Interview date cannot be in the past.')
+    if (selectedApplications.length === 0) {
+      setError('Select at least one overdue card to move.')
       return
     }
 
     setSaving(true)
     setError(null)
     try {
-      await onConfirm(new Date(`${date}T${time}`).toISOString())
+      await onConfirm(selectedApplications)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to schedule interview')
+      setError(err instanceof Error ? err.message : 'Failed to move overdue cards')
     } finally {
       setSaving(false)
     }
   }
 
+  function toggleApplication(applicationId: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(applicationId)) {
+        next.delete(applicationId)
+      } else {
+        next.add(applicationId)
+      }
+      return next
+    })
+  }
+
+  function selectAll() {
+    setSelectedIds(new Set(applications.map((app) => app.id)))
+  }
+
+  function clearAll() {
+    setSelectedIds(new Set())
+  }
+
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-app-border bg-app-panel p-5 shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-app-border bg-app-panel shadow-xl"
       >
-        <h2 className="text-base font-semibold">Schedule interview</h2>
-        <p className="mt-1 text-sm text-app-muted">
-          {application.company} · {application.role}
-        </p>
+        <div className="border-b border-app-border p-5 pb-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-app-ink">Move overdue cards</h2>
+              <p className="mt-1 text-sm text-app-muted">
+                {applications.length} overdue {applications.length === 1 ? 'card' : 'cards'} found.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onCancel}
+              disabled={saving}
+              className="h-auto w-auto text-xs text-app-muted hover:text-app-ink disabled:opacity-50"
+            >
+              Close
+            </Button>
+          </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <label>
-            <span className="mb-1 block text-xs font-medium text-app-muted">Interview date</span>
-            <input
-              type="date"
-              min={TODAY}
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-              required
-              autoFocus
-              className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
-            />
-          </label>
-          <label>
-            <span className="mb-1 block text-xs font-medium text-app-muted">Start time</span>
-            <input
-              type="time"
-              value={time}
-              onChange={(event) => setTime(event.target.value)}
-              required
-              className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
-            />
-          </label>
+          <div className="mt-4 flex items-center justify-between gap-3 text-xs">
+            <span className="font-medium text-app-body">
+              {selectedApplications.length} selected
+            </span>
+            <div className="flex gap-3">
+              <button type="button" onClick={selectAll} className="text-app-accent hover:text-app-accent-strong">
+                Select all
+              </button>
+              <button type="button" onClick={clearAll} className="text-app-muted hover:text-app-ink">
+                Clear
+              </button>
+            </div>
+          </div>
         </div>
 
-        {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          <div className="space-y-2">
+            {applications.map((application) => (
+              <label
+                key={application.id}
+                className="flex cursor-pointer items-start gap-3 rounded-lg border border-app-border bg-app-panel p-3 transition-colors hover:bg-app-bg"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(application.id)}
+                  onChange={() => toggleApplication(application.id)}
+                  disabled={saving}
+                  className="mt-1 h-4 w-4 rounded border-app-border text-app-danger focus:ring-app-danger"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-app-ink">
+                    {application.role}
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs text-app-muted">
+                    {application.company} · {application.platform}
+                  </span>
+                </span>
+                <span className="shrink-0 rounded-full bg-app-danger/10 px-2 py-1 text-xs font-medium text-app-danger">
+                  {application.deadline ? formatLocalDate(application.deadline) : 'No date'}
+                </span>
+              </label>
+            ))}
+          </div>
 
-        <div className="mt-5 flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onCancel}
-            disabled={saving}
-            className="h-auto w-auto rounded-lg border border-app-border px-3 py-2 text-xs font-medium text-app-muted hover:bg-app-bg disabled:opacity-50"
-          >
-            Cancel move
-          </Button>
-          <Button
-            type="submit"
-            variant="ghost"
-            disabled={saving || !date || !time}
-            className="h-auto w-auto rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
-          >
-            {saving ? 'Moving…' : 'Schedule & move'}
-          </Button>
+          {error && <p className="mt-3 text-center text-xs text-app-danger">{error}</p>}
+        </div>
+
+        <div className="border-t border-app-border p-4">
+          <div className="flex justify-center">
+            <Button
+              type="submit"
+              variant="ghost"
+              disabled={saving || selectedApplications.length === 0}
+              className="h-auto w-auto rounded-lg bg-app-deep px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+            >
+              {saving ? 'Moving…' : 'Move to ghosted'}
+            </Button>
+          </div>
         </div>
       </form>
     </div>
   )
 }
 
-function OaMovePrompt({
-  application,
-  onCancel,
-  onConfirm,
+// Conflict warning shown for interviews scheduled via the Add/Edit form. Both
+// choices create the event (the application is already set to Interview); the
+// only difference is whether it also pushes to Google.
+function InterviewConflictDialog({
+  conflicts,
+  googleChecked,
+  onResolve,
 }: {
-  application: Application
-  onCancel: () => void
-  onConfirm: (deadline: string) => Promise<void>
+  conflicts: Conflict[]
+  googleChecked: boolean
+  onResolve: (decision: 'confirmed' | 'proposed' | 'back') => void
 }) {
-  const [deadline, setDeadline] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!deadline) {
-      setError('Enter the online assessment deadline.')
-      return
-    }
-    if (deadline < TODAY) {
-      setError('OA deadline cannot be in the past.')
-      return
-    }
-
-    setSaving(true)
-    setError(null)
-    try {
-      await onConfirm(deadline)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to set OA deadline')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-app-border bg-app-panel p-5 shadow-xl"
-      >
-        <h2 className="text-base font-semibold">Set online assessment deadline</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+      <div className="w-full max-w-sm rounded-2xl border border-app-border bg-app-panel p-5 shadow-xl">
+        <h2 className="text-base font-semibold text-app-warning">Time conflict</h2>
         <p className="mt-1 text-sm text-app-muted">
-          {application.company} · {application.role}
+          This interview overlaps {conflicts.length} existing{' '}
+          {conflicts.length === 1 ? 'event' : 'events'}
+          {googleChecked ? ' (incl. your Google calendar)' : ''}:
         </p>
 
-        <label className="mt-4 block">
-          <span className="mb-1 block text-xs font-medium text-app-muted">OA deadline</span>
-          <input
-            type="date"
-            min={TODAY}
-            value={deadline}
-            onChange={(event) => setDeadline(event.target.value)}
-            required
-            autoFocus
-            className="w-full rounded-lg border border-app-border px-3 py-2 text-sm"
-          />
-        </label>
+        <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto">
+          {conflicts.map((c, i) => (
+            <li key={i} className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5">
+              <p className="truncate text-xs font-medium text-app-ink">{c.title}</p>
+              <p className="text-[11px] text-app-muted">{formatConflictRange(c.start, c.end)}</p>
+            </li>
+          ))}
+        </ul>
 
-        {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+        {!googleChecked && (
+          <p className="mt-2 text-[11px] text-app-faint">
+            Checked your in-app events only (Google Calendar not connected).
+          </p>
+        )}
 
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex flex-col gap-2">
           <Button
             type="button"
             variant="ghost"
-            onClick={onCancel}
-            disabled={saving}
-            className="h-auto w-auto rounded-lg border border-app-border px-3 py-2 text-xs font-medium text-app-muted hover:bg-app-bg disabled:opacity-50"
+            onClick={() => onResolve('confirmed')}
+            className="h-auto w-auto rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700"
           >
-            Cancel move
+            Schedule anyway
           </Button>
           <Button
-            type="submit"
+            type="button"
             variant="ghost"
-            disabled={saving || !deadline}
-            className="h-auto w-auto rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+            onClick={() => onResolve('proposed')}
+            className="h-auto w-auto rounded-lg border border-app-border px-3 py-2 text-xs font-medium text-app-body hover:bg-app-bg"
           >
-            {saving ? 'Moving…' : 'Set deadline & move'}
+            Keep in app only (don't add to Google)
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => onResolve('back')}
+            className="h-auto w-auto rounded-lg px-3 py-2 text-xs font-medium text-app-muted hover:bg-app-bg"
+          >
+            Change date &amp; time
           </Button>
         </div>
-      </form>
+      </div>
     </div>
   )
 }
@@ -1197,11 +1551,23 @@ function isPlatform(value: string | null | undefined): value is Platform {
   return PLATFORMS.includes(value as Platform)
 }
 
-function toLocalDateKey(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+function compareByDeadline(a: Application, b: Application, sortBy: SortBy) {
+  const aDeadline = deadlineTime(a)
+  const bDeadline = deadlineTime(b)
+
+  if (aDeadline === null && bDeadline === null) {
+    return a.company.localeCompare(b.company) || a.role.localeCompare(b.role)
+  }
+  if (aDeadline === null) return 1
+  if (bDeadline === null) return -1
+
+  return sortBy === 'oldest'
+    ? aDeadline - bDeadline
+    : bDeadline - aDeadline
+}
+
+function deadlineTime(application: Application) {
+  return application.deadline ? new Date(application.deadline).getTime() : null
 }
 
 function isStatus(value: unknown): value is ApplicationStatus {

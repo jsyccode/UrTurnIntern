@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import {
   BarChart3,
+  Bell,
   Bot,
   CalendarDays,
   ClipboardList,
@@ -35,6 +36,7 @@ interface Props {
   onOpenAnalytics: () => void | Promise<void>
   onOpenResumes?: () => void
   onOpenAIBuilder?: () => void
+  onOpenNotifications?: () => void
   onOpenGhosted: () => void
   onLogout: () => void | Promise<void>
 }
@@ -48,6 +50,7 @@ export function BoardSidebar({
   onOpenAnalytics,
   onOpenResumes,
   onOpenAIBuilder,
+  onOpenNotifications,
   onOpenGhosted,
   onLogout,
 }: Props) {
@@ -83,6 +86,10 @@ export function BoardSidebar({
             <SidebarLink
               onClick={onOpenAIBuilder}
               link={{ label: 'AI Builder', icon: <Bot size={17} className="shrink-0" /> }}
+            />
+            <SidebarLink
+              onClick={onOpenNotifications}
+              link={{ label: 'Notifications', icon: <Bell size={17} className="shrink-0" /> }}
             />
 
             <SidebarSectionLabel>Archive</SidebarSectionLabel>
@@ -155,6 +162,10 @@ export function BoardSidebar({
             <DropdownMenuItem onClick={() => void onOpenAIBuilder?.()} className="gap-2 px-2.5 py-2 text-xs">
               <Bot size={15} />
               AI Builder
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void onOpenNotifications?.()} className="gap-2 px-2.5 py-2 text-xs">
+              <Bell size={15} />
+              Notifications
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onOpenGhosted} className="gap-2 px-2.5 py-2 text-xs">

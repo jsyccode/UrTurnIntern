@@ -8,9 +8,20 @@ import type {
 
 // Pure presentational renderer: turns a ResumeJson into a formatted resume
 // document. Shared by the resume detail page and the AI Builder Live Preview.
+
+/** Section keys, kept in sync with the builder's ResumeSectionKey, used to anchor scroll-sync. */
+export type PreviewSectionKey =
+  | 'summary'
+  | 'education'
+  | 'personalProjects'
+  | 'professionalExperience'
+  | 'skillsInterests'
+
 interface Props {
   resumeJson: ResumeJson
   className?: string
+  /** Optional: register each rendered section's DOM node so a parent can scroll-sync to it. */
+  registerSectionRef?: (key: PreviewSectionKey, el: HTMLDivElement | null) => void
 }
 
 function dateRange(start?: string, end?: string): string {
@@ -35,7 +46,8 @@ function SectionHeading({ children }: { children: string }) {
   )
 }
 
-export function ResumePreview({ resumeJson, className }: Props) {
+export function ResumePreview({ resumeJson, className, registerSectionRef }: Props) {
+  const sectionRef = (key: PreviewSectionKey) => (el: HTMLDivElement | null) => registerSectionRef?.(key, el)
   const { contact, summary, education, personalProjects, professionalExperience, skillsInterests } =
     resumeJson
 
@@ -62,14 +74,14 @@ export function ResumePreview({ resumeJson, className }: Props) {
       </div>
 
       {summary.text.trim() && (
-        <div>
+        <div ref={sectionRef('summary')} className="scroll-mt-2">
           <SectionHeading>Summary</SectionHeading>
           <p className="text-[13px] text-slate-700 whitespace-pre-wrap">{summary.text}</p>
         </div>
       )}
 
       {education.length > 0 && (
-        <div>
+        <div ref={sectionRef('education')} className="scroll-mt-2">
           <SectionHeading>Education</SectionHeading>
           {education.map((e: EducationEntry) => (
             <div key={e.id} className="mb-2">
@@ -87,7 +99,7 @@ export function ResumePreview({ resumeJson, className }: Props) {
       )}
 
       {includedProjects.length > 0 && (
-        <div>
+        <div ref={sectionRef('personalProjects')} className="scroll-mt-2">
           <SectionHeading>Personal Projects</SectionHeading>
           {includedProjects.map((p: ProjectEntry) => (
             <div key={p.id} className="mb-2">
@@ -109,7 +121,7 @@ export function ResumePreview({ resumeJson, className }: Props) {
       )}
 
       {includedExperience.length > 0 && (
-        <div>
+        <div ref={sectionRef('professionalExperience')} className="scroll-mt-2">
           <SectionHeading>Professional Experience</SectionHeading>
           {includedExperience.map((x: ExperienceEntry) => (
             <div key={x.id} className="mb-2">
@@ -127,7 +139,7 @@ export function ResumePreview({ resumeJson, className }: Props) {
       )}
 
       {hasSkills && (
-        <div>
+        <div ref={sectionRef('skillsInterests')} className="scroll-mt-2">
           <SectionHeading>Skills &amp; Interests</SectionHeading>
           <div className="text-[13px] text-slate-700 space-y-0.5">
             {skillsInterests.technicalSkills.length > 0 && (

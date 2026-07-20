@@ -30,6 +30,17 @@ export class GoogleTokenError extends Error {
   }
 }
 
+// Thrown when Google says the event we're patching no longer exists (404/410),
+// e.g. the user deleted it by hand or it lives in an old calendar from a
+// previous connection. Callers treat the stored google_event_id as stale and
+// re-create the event instead of failing the whole sync.
+export class StaleEventError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StaleEventError";
+  }
+}
+
 export function isGoogleConfigured(): boolean {
   return Boolean(
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REDIRECT_URI
@@ -54,8 +65,10 @@ function requireConfig(): {
 }
 
 // Build the Google consent URL the user is sent to. `access_type=offline` +
-// `prompt=consent` ensures we receive a refresh token.
-export function buildAuthUrl(state: string): string {
+// `prompt=consent` ensures we receive a refresh token; `select_account` forces
+// the account picker so a user with multiple Google sessions doesn't silently
+// connect the wrong one.
+export function buildAuthUrl(state: string, loginHint?: string): string {
   const { clientId, redirectUri } = requireConfig();
   const params = new URLSearchParams({
     client_id: clientId,
@@ -63,10 +76,12 @@ export function buildAuthUrl(state: string): string {
     response_type: "code",
     scope: GOOGLE_SCOPES.join(" "),
     access_type: "offline",
-    prompt: "consent",
-    include_granted_scopes: "true",
+    prompt: "select_account consent",
     state,
   });
+  // Omitted `include_granted_scopes`: each feature's token must stay scoped to
+  // ONLY what it asked for, not accumulate scopes granted to other features.
+  if (loginHint) params.set("login_hint", loginHint);
   return `${AUTH_ENDPOINT}?${params.toString()}`;
 }
 
@@ -211,9 +226,116 @@ export async function patchAllDayEvent(
       }),
     }
   );
+  if (res.status === 404 || res.status === 410) {
+    throw new StaleEventError(`Patch event failed: ${res.status} ${await res.text()}`);
+  }
   if (!res.ok) {
     throw new Error(`Patch event failed: ${res.status} ${await res.text()}`);
   }
+}
+
+// Insert a timed event (used for interviews). `startIso`/`endIso` are full
+// RFC3339 timestamps with a UTC `Z` offset, so Google stores the exact instant
+// and shows it in the viewer's timezone — no separate timeZone field needed.
+export async function insertTimedEvent(
+  accessToken: string,
+  calendarId: string,
+  summary: string,
+  startIso: string,
+  endIso: string,
+  description?: string
+): Promise<string> {
+  const res = await fetch(
+    `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        summary,
+        description,
+        start: { dateTime: startIso },
+        end: { dateTime: endIso },
+      }),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Insert timed event failed: ${res.status} ${await res.text()}`);
+  }
+  const data = (await res.json()) as { id: string };
+  return data.id;
+}
+
+export async function patchTimedEvent(
+  accessToken: string,
+  calendarId: string,
+  eventId: string,
+  summary: string,
+  startIso: string,
+  endIso: string
+): Promise<void> {
+  const res = await fetch(
+    `${CALENDAR_API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        summary,
+        start: { dateTime: startIso },
+        end: { dateTime: endIso },
+      }),
+    }
+  );
+  if (res.status === 404 || res.status === 410) {
+    throw new StaleEventError(
+      `Patch timed event failed: ${res.status} ${await res.text()}`
+    );
+  }
+  if (!res.ok) {
+    throw new Error(`Patch timed event failed: ${res.status} ${await res.text()}`);
+  }
+}
+
+export type BusyInterval = { start: string; end: string };
+
+// Query free/busy across the given calendars for a window. With the
+// `calendar.freebusy` scope this returns ONLY busy blocks (start/end) — never
+// event titles or details — so we learn when the user is busy without seeing
+// what they're doing. Calendars Google can't read are skipped silently.
+export async function queryFreeBusy(
+  accessToken: string,
+  calendarIds: string[],
+  timeMin: string,
+  timeMax: string
+): Promise<BusyInterval[]> {
+  const res = await fetch(`${CALENDAR_API}/freeBusy`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      timeMin,
+      timeMax,
+      items: calendarIds.map((id) => ({ id })),
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`FreeBusy query failed: ${res.status} ${await res.text()}`);
+  }
+  const data = (await res.json()) as {
+    calendars?: Record<string, { busy?: BusyInterval[] }>;
+  };
+  const busy: BusyInterval[] = [];
+  for (const cal of Object.values(data.calendars ?? {})) {
+    for (const b of cal.busy ?? []) busy.push({ start: b.start, end: b.end });
+  }
+  return busy;
 }
 
 export async function deleteEvent(

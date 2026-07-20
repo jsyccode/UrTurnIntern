@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -98,18 +99,39 @@ const COLUMN_STYLES: Record<ApplicationStatus, {
 }
 
 const COLUMN_GUIDANCE: Record<ApplicationStatus, string> = {
-  wishlist: 'Roles you want to apply for',
-  applied: 'Waiting for a response',
-  oa: 'Online assessments to complete',
-  interview: 'Interviews in progress',
-  offer: 'Offers received',
-  rejected: 'Closed applications',
-  ghosted: 'No response after follow-up',
+  wishlist: 'Roles you’re considering',
+  applied: 'Waiting to hear back',
+  oa: 'Assessments in progress',
+  interview: 'Upcoming conversations',
+  offer: 'Decisions to make',
+  rejected: 'Didn’t move forward',
+  ghosted: 'No response — archived',
+}
+
+function emptyStateText(status: ApplicationStatus) {
+  switch (status) {
+    case 'wishlist':
+      return 'Add a role you’re excited about.'
+    case 'applied':
+      return 'Applications you submit will show up here.'
+    case 'oa':
+      return 'No assessments right now.'
+    case 'interview':
+      return 'No interviews scheduled.'
+    case 'offer':
+      return 'Offers will appear here.'
+    case 'rejected':
+      return 'Nothing here — nice.'
+    case 'ghosted':
+    default:
+      return 'No ghosted applications.'
+  }
 }
 
 interface Props {
   status: ApplicationStatus
   applications: Application[]
+  layout?: 'stack' | 'grid'
   draggingApplicationId?: string | null
   dragOverStatus?: ApplicationStatus | null
   onCardClick?: (app: Application) => void
@@ -122,6 +144,7 @@ interface Props {
 export function KanbanColumn({
   status,
   applications,
+  layout = 'stack',
   draggingApplicationId,
   dragOverStatus,
   onCardClick,
@@ -134,7 +157,15 @@ export function KanbanColumn({
   const Icon = s.icon
   const { isOver, setNodeRef } = useDroppable({ id: status })
   const isDropTarget = dragOverStatus === status || isOver
-  const showsDraggedPlaceholder = applications.some((app) => app.id === draggingApplicationId)
+  const [searchCard, setSearchCard] = useState('')
+  const searchBarData = searchCard.toLowerCase().trim()
+  const filteredApplications = applications.filter((application) => {
+    const haystack = [application.company, application.role, application.platform]
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(searchBarData)
+  })
+  const showsDraggedPlaceholder = filteredApplications.some((app) => app.id === draggingApplicationId)
   const showFallbackPlaceholder = Boolean(isDropTarget && draggingApplicationId && !showsDraggedPlaceholder)
 
   return (
@@ -157,24 +188,41 @@ export function KanbanColumn({
             </span>
           </div>
           <span className={`min-w-6 rounded-full px-2 py-0.5 text-center text-[11px] font-bold ring-1 ${s.count}`}>
-            {applications.length}
+            {filteredApplications.length}
           </span>
         </div>
         <p className="mt-2 truncate text-[11px] font-medium text-app-muted">{COLUMN_GUIDANCE[status]}</p>
+        <div className="mt-2">
+          <input
+            type="search"
+            value={searchCard}
+            onChange={(e) => setSearchCard(e.target.value)}
+            placeholder="Search this column…"
+            className="w-full rounded-lg border border-app-border bg-app-input-bg px-2.5 py-1 text-[11px] text-app-ink shadow-sm outline-none transition placeholder:text-app-faint focus:border-app-accent focus:ring-1 focus:ring-app-accent/30"
+          />
+        </div>
       </header>
       <div className="relative min-h-0 flex-1">
         <div
           ref={setNodeRef}
-          className="flex h-full min-h-0 flex-col gap-2 overflow-y-auto overscroll-y-contain p-2.5 pb-8"
+          className={`h-full min-h-0 overflow-y-auto overscroll-y-contain p-2.5 pb-8 ${
+            layout === 'grid'
+              ? 'grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2'
+              : 'flex flex-col gap-2'
+          }`}
         >
           {applications.length === 0 && !showFallbackPlaceholder ? (
             <div className="rounded-xl border border-dashed border-app-border bg-app-deep/20 p-4 text-center text-[11px] font-medium leading-4 text-app-muted">
               {emptyStateText(status)}
             </div>
+          ) : filteredApplications.length === 0 && !showFallbackPlaceholder ? (
+            <div className="rounded-xl border border-dashed border-app-border bg-app-deep/20 p-4 text-center text-[11px] font-medium leading-4 text-app-muted">
+              No matching applications.
+            </div>
           ) : (
             <>
               <AnimatePresence mode="popLayout" initial={false}>
-                {applications.map((app) => (
+                {filteredApplications.map((app) => (
                   <DraggableApplicationCard
                     key={app.id}
                     application={app}
@@ -198,19 +246,6 @@ export function KanbanColumn({
       </div>
     </section>
   )
-}
-
-function emptyStateText(status: ApplicationStatus) {
-  const labels: Record<ApplicationStatus, string> = {
-    wishlist: 'Save roles you want to explore here.',
-    applied: 'Move cards here after applying.',
-    oa: 'Move a card here when you receive an assessment.',
-    interview: 'Move a card here when an interview is scheduled.',
-    offer: 'Your offers will appear here.',
-    rejected: 'Closed applications will appear here.',
-    ghosted: 'Applications without a response will appear here.',
-  }
-  return labels[status]
 }
 
 function DropPlaceholder() {

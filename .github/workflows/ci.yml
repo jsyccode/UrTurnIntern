@@ -1,0 +1,61 @@
+name: CI
+
+# Only re-run when something CI actually checks changed — skips the ~2min Supabase boot for
+# doc-only or unrelated changes.
+on:
+  pull_request:
+    paths: &ci-paths
+      - 'client/**'
+      - 'server/**'
+      - 'supabase/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ci.yml'
+  push:
+    branches: [main]
+    paths: *ci-paths
+
+jobs:
+  build:
+    name: Build & typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+            server/package-lock.json
+      - name: Install all deps
+        run: npm run install:all
+      - name: Lint client
+        run: npm --prefix client run lint
+      - name: Typecheck server
+        run: npm --prefix server run typecheck
+      - name: Build client
+        run: npm --prefix client run build
+        env:
+          # Vite needs these present at build time or it throws on the missing-env guards.
+          # Dummy values are fine here — CI only checks the build compiles, it doesn't run.
+          VITE_SUPABASE_URL: http://localhost:54321
+          VITE_SUPABASE_ANON_KEY: dummy-anon-key-for-build
+          VITE_API_URL: http://localhost:8000
+
+  migrations:
+    name: Migrations apply cleanly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          # Pinned to match deploy-supabase-migrations.yml so a passing PR check means the
+          # actual deploy-on-merge will run under the identical CLI version.
+          version: 2.104.0
+      # `supabase start` boots the full local stack and applies every migration in
+      # supabase/migrations/. Migrations reference auth.users and storage.buckets, which only
+      # exist in the full stack — a bare Postgres container would error on those.
+      - name: Start Supabase (applies all migrations)
+        run: supabase start

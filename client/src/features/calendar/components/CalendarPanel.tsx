@@ -26,6 +26,12 @@ interface Props {
   error: string | null
   onRemoveEvent: (id: string) => Promise<void>
   onRefreshEvents: () => Promise<CalendarEvent[]>
+  // Clear an interview's needs-review flag (set by the connect-time conflict
+  // sweep) once the user has dealt with it.
+  onResolveReview: (id: string) => Promise<void>
+  // Reports whether a conflict check will actually consult Google (connected and
+  // token healthy), so the board's schedule pop-ups can show a live hint.
+  onGoogleConnectedChange?: (willCheck: boolean) => void
 }
 
 // Embeddable calendar for the board's left sidebar. Items are coloured by their
@@ -39,21 +45,23 @@ export function CalendarPanel({
   error,
   onRemoveEvent,
   onRefreshEvents,
+  onResolveReview,
+  onGoogleConnectedChange,
 }: Props) {
   const { showToast } = useToast()
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
   const [selectedDate, setSelectedDate] = useState<string>(() => toDateKey(new Date()))
   const [detailsEvent, setDetailsEvent] = useState<CalendarDisplayEvent | null>(null)
+  const [resolvingId, setResolvingId] = useState<string | null>(null)
 
   // Google Calendar connection + automatic deadline sync.
-  const {
-    status: googleStatus,
-    error: googleError,
-    connect: googleConnect,
-    disconnect: googleDisconnect,
-    sync: googleSync,
-  } = useGoogleCalendar(accessToken)
+  const { status: googleStatus, error: googleError, sync: googleSync } = useGoogleCalendar(accessToken)
   const googleConnected = googleStatus?.connected ?? false
+  // A conflict check only consults Google when connected AND the token is healthy.
+  const googleWillCheck = googleConnected && !(googleStatus?.expired ?? false)
+  useEffect(() => {
+    onGoogleConnectedChange?.(googleWillCheck)
+  }, [googleWillCheck, onGoogleConnectedChange])
   // Stable signature of (application, deadline) pairs — changes when a deadline
   // is added, edited, or removed, which is exactly when we want to re-sync.
   const deadlineSignature = applications
@@ -61,9 +69,16 @@ export function CalendarPanel({
     .map((a) => `${a.id}:${a.deadline}`)
     .sort()
     .join('|')
+  // Confirmed interviews push to Google too; this signature changes when one is
+  // added, rescheduled, or flipped to/from confirmed, which is when to re-sync.
+  const interviewSignature = events
+    .filter((e) => e.eventType === 'interview' && e.status === 'confirmed')
+    .map((e) => `${e.id}:${e.startsAt}:${e.endsAt ?? ''}`)
+    .sort()
+    .join('|')
   useEffect(() => {
     if (googleConnected) void googleSync()
-  }, [googleConnected, deadlineSignature, googleSync])
+  }, [googleConnected, deadlineSignature, interviewSignature, googleSync])
 
   // Deadlines are materialised into calendar_events by a DB trigger, so when a
   // deadline is added/edited/removed on the board, re-pull events to show it
@@ -114,9 +129,25 @@ export function CalendarPanel({
     }
   })
   const dayEvents = displayEvents.filter((e) => eventDateKey(e) === selectedDate)
+  const todayKey = toDateKey(new Date())
   const upcomingEvents = displayEvents
-    .filter((event) => eventDateKey(event) >= toDateKey(new Date()))
+    .filter((e) => eventDateKey(e) >= todayKey)
+    .sort((a, b) => eventDateKey(a).localeCompare(eventDateKey(b)))
     .slice(0, 5)
+
+  // Interviews the connect-time sweep flagged as clashing with Google.
+  const reviewEvents = events.filter((e) => e.needsReview)
+
+  async function resolveReview(id: string) {
+    setResolvingId(id)
+    try {
+      await onResolveReview(id)
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update review', 'error')
+    } finally {
+      setResolvingId(null)
+    }
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -224,12 +255,47 @@ export function CalendarPanel({
         ))}
       </div>
 
-      {/* Google Calendar connect (Phase 2) — hidden until configured server-side */}
-      <GoogleConnect
-        status={googleStatus}
-        onConnect={googleConnect}
-        onDisconnect={googleDisconnect}
-      />
+      {/* Google Calendar status — read-only here; connect/disconnect happens
+          from the Notifications page (one combined Gmail + Calendar grant). */}
+      <GoogleConnect status={googleStatus} />
+
+      {/* Interviews flagged at connect time as clashing with the user's Google
+          calendar. Resolve by rescheduling from the board, or dismiss to keep. */}
+      {reviewEvents.length > 0 && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
+          <p className="text-xs font-semibold text-amber-800">
+            {reviewEvents.length} interview{reviewEvents.length > 1 ? 's' : ''} may clash with
+            your Google calendar
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {reviewEvents.map((e) => (
+              <li key={e.id} className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-app-ink">{e.title}</p>
+                  <p className="text-[11px] text-app-faint">
+                    {new Date(e.startsAt).toLocaleString('en-SG', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                </div>
+                <button
+                  onClick={() => void resolveReview(e.id)}
+                  disabled={resolvingId === e.id}
+                  className="shrink-0 text-[11px] font-medium text-amber-700 hover:text-amber-900 disabled:opacity-50"
+                >
+                  {resolvingId === e.id ? '…' : 'Dismiss'}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[11px] text-amber-700/80">
+            Reschedule from the board, or dismiss to keep as-is.
+          </p>
+        </div>
+      )}
 
       {detailsEvent && (
         <EventDetailsModal

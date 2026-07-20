@@ -1,0 +1,25 @@
+#!/usr/bin/env sh
+
+# Fires after `git pull` (or any `git merge`) completes. ORIG_HEAD/HEAD are set by git for this
+# hook: ORIG_HEAD = your commit before the pull, HEAD = your commit after it.
+changed_files=$(git diff-tree -r --name-only --no-commit-id ORIG_HEAD HEAD)
+
+# 1. Reinstall dependencies only if a package.json or lockfile actually changed.
+if echo "$changed_files" | grep -qE '(^|/)package(-lock)?\.json$'; then
+  echo "Dependencies changed - running npm run install:all"
+  npm run install:all || echo "Dependency install failed - please run 'npm run install:all' manually"
+fi
+
+# 2. Notify about new migrations. We develop against the cloud Supabase project now, not a local
+# DB, so we don't auto-apply anything here. Migrations deploy to the cloud project automatically
+# via CI (deploy-supabase-migrations.yml), but only on push to main -- so the right message
+# depends on which branch you're actually on.
+if echo "$changed_files" | grep -qE '^supabase/migrations/'; then
+  current_branch=$(git branch --show-current)
+  echo "New migrations detected in supabase/migrations/."
+  if [ "$current_branch" = "main" ]; then
+    echo "You're on main - CI already pushes these to the cloud DB on every push to main, so they're likely applied already. Check the Actions tab if you want to confirm."
+  else
+    echo "You're on '$current_branch' - these won't reach the shared cloud DB until merged to main. Run 'supabase db push' manually if you need them applied now to keep testing."
+  fi
+fi

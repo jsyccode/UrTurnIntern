@@ -7,21 +7,7 @@ export type JobSignal = {
   category: 'technical' | 'domain' | 'soft_skill' | 'responsibility' | 'qualification' | 'other'
   importance: 'high' | 'medium' | 'low'
   evidence: string
-}
-
-export type ResumeSignal = {
-  signal: string
-  reason: string
-  priority: 'high' | 'medium' | 'low'
-  evidence: string
-}
-
-export type TailoringStrategy = {
-  summaryFocus: string[]
-  projectFocus: string[]
-  experienceFocus: string[]
-  skillsToEmphasise: string[]
-  skillsToAvoidOveremphasising: string[]
+  isEligibility?: boolean // parser's semantic tag: self-confirm rule, not a résumé-provable skill
 }
 
 export type AnalyticsClassification = {
@@ -37,13 +23,9 @@ export type JobContext = {
     | 'frontend' | 'backend' | 'fullstack' | 'data'
     | 'ai_ml' | 'product' | 'operations' | 'other' | 'unknown'
   seniority: 'internship' | 'graduate' | 'junior' | 'unknown'
-  responsibilities: JobSignal[]
   requiredSkills: JobSignal[]
   preferredSkills: JobSignal[]
   technicalKeywords: JobSignal[]
-  softSkillKeywords: JobSignal[]
-  resumeSignalsWanted: ResumeSignal[]
-  tailoringStrategy: TailoringStrategy
   analyticsClassification: AnalyticsClassification
   confidence: number
   warnings: string[]

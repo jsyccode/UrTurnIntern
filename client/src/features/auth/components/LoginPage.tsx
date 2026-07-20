@@ -9,7 +9,9 @@ import {
 import { BlurFade } from '@/components/ui/blur-fade'
 import { RippleButton } from '@/components/ui/ripple-button'
 import { Button } from '@/components/ui/button'
+import { GoogleGlyph } from '@/components/GoogleGlyph'
 import { supabase } from '@/lib/supabase'
+import { signInWithGoogle } from '@/lib/googleAuth'
 import { AuthShell } from './AuthShell'
 
 interface Props {
@@ -22,6 +24,8 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [googleLoading, setGoogleLoading] = useState(false)
+  const [googleError, setGoogleError] = useState<string | null>(null)
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -32,6 +36,19 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
     if (error) setError(error.message)
 
     setLoading(false)
+  }
+
+  // Redirects the browser to Google's consent screen. On success the page
+  // navigates away, so there's no "logged in" state to set here — App.tsx's
+  // onAuthStateChange listener picks up the returning session.
+  async function handleGoogleSignIn() {
+    setGoogleLoading(true)
+    setGoogleError(null)
+    const { error } = await signInWithGoogle()
+    if (error) {
+      setGoogleError(error)
+      setGoogleLoading(false)
+    }
   }
 
   return (
@@ -52,6 +69,28 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
         </>
       }
     >
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => void handleGoogleSignIn()}
+        disabled={googleLoading}
+        className="h-auto w-full auth-google-button"
+      >
+        <GoogleGlyph />
+        {googleLoading ? 'Redirecting…' : 'Continue with Google'}
+      </Button>
+      {googleError && (
+        <p className="auth-google-error" role="alert">
+          {googleError}
+        </p>
+      )}
+
+      <div className="auth-divider-row">
+        <span className="auth-divider-line" />
+        <span className="auth-divider-text">or</span>
+        <span className="auth-divider-line" />
+      </div>
+
       <form onSubmit={handleSubmit} className="auth-form">
         <FieldLabel label="Email" htmlFor="login-email">
           <input
