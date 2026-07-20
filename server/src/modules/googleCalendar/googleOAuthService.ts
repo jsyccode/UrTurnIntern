@@ -65,8 +65,10 @@ function requireConfig(): {
 }
 
 // Build the Google consent URL the user is sent to. `access_type=offline` +
-// `prompt=consent` ensures we receive a refresh token.
-export function buildAuthUrl(state: string): string {
+// `prompt=consent` ensures we receive a refresh token; `select_account` forces
+// the account picker so a user with multiple Google sessions doesn't silently
+// connect the wrong one.
+export function buildAuthUrl(state: string, loginHint?: string): string {
   const { clientId, redirectUri } = requireConfig();
   const params = new URLSearchParams({
     client_id: clientId,
@@ -74,10 +76,12 @@ export function buildAuthUrl(state: string): string {
     response_type: "code",
     scope: GOOGLE_SCOPES.join(" "),
     access_type: "offline",
-    prompt: "consent",
-    include_granted_scopes: "true",
+    prompt: "select_account consent",
     state,
   });
+  // Omitted `include_granted_scopes`: each feature's token must stay scoped to
+  // ONLY what it asked for, not accumulate scopes granted to other features.
+  if (loginHint) params.set("login_hint", loginHint);
   return `${AUTH_ENDPOINT}?${params.toString()}`;
 }
 

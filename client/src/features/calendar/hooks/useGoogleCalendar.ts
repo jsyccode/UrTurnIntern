@@ -47,23 +47,6 @@ export function useGoogleCalendar(accessToken: string | null) {
     void refresh()
   }, [refresh])
 
-  // Start the OAuth flow: ask the backend for the consent URL, then send the
-  // browser to it. Google redirects back to the app when done.
-  const connect = useCallback(async () => {
-    if (!accessToken) throw new Error('Not authenticated')
-    const data = await api<{ url: string }>('/api/google-calendar/connect', {
-      method: 'POST',
-      accessToken,
-    })
-    window.location.href = data.url
-  }, [accessToken])
-
-  const disconnect = useCallback(async () => {
-    if (!accessToken) throw new Error('Not authenticated')
-    await api<void>('/api/google-calendar/connect', { method: 'DELETE', accessToken })
-    await refresh()
-  }, [accessToken, refresh])
-
   // Reconcile application deadlines into the Google calendar. Best-effort: the
   // server no-ops if the user isn't connected. If the token has died mid-use,
   // the server reports `expired` — refresh status (so the UI shows a Reconnect
@@ -99,5 +82,5 @@ export function useGoogleCalendar(accessToken: string | null) {
     }
   }, [accessToken, refresh, showToast])
 
-  return { status, loading, error, refresh, connect, disconnect, sync }
+  return { status, loading, error, refresh, sync }
 }

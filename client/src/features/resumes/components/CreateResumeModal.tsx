@@ -1,61 +1,38 @@
 import { useId, useState } from 'react'
-import type { CreateResumeRequest, ResumeJson } from '@/features/resumes/types'
+import type { CreateResumeRequest } from '@/features/resumes/types'
 import { createEmptyResume } from '@/features/resumes/types'
-import { parseResume } from '@/features/resumes/hooks/useResume'
 import { Button } from '@/components/ui/button'
 
 interface CreateResumeModalProps {
-  accessToken: string
   onClose: () => void
-  onCreate: (input: CreateResumeRequest) => Promise<void> | void
+  // Creates the resume immediately (empty, or with the given name) and, if a
+  // file was picked, hands it off to the caller to parse in the background —
+  // this call must resolve quickly so the modal never blocks on AI parsing.
+  onCreate: (input: CreateResumeRequest, file: File | null) => Promise<void> | void
 }
 
-export function CreateResumeModal({ accessToken, onClose, onCreate }: CreateResumeModalProps) {
+export function CreateResumeModal({ onClose, onCreate }: CreateResumeModalProps) {
   const [title, setTitle] = useState('')
   const [fullName, setFullName] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  // When a resume file is dropped, we parse it and create the resume populated
-  // from it instead of an empty one.
-  const [parsed, setParsed] = useState<ResumeJson | null>(null)
-  const [fileName, setFileName] = useState<string | null>(null)
-  const [parsing, setParsing] = useState(false)
-  const [parseError, setParseError] = useState<string | null>(null)
+  const [file, setFile] = useState<File | null>(null)
   const inputId = useId()
 
-  async function handleFile(files: FileList | null) {
-    const file = files?.[0]
-    if (!file) return
-    setParsing(true)
-    setParseError(null)
-    try {
-      const resumeJson = await parseResume([file], accessToken)
-      setParsed(resumeJson)
-      setFileName(file.name)
-      // Pre-fill the title from the parsed name if the user hasn't typed one.
-      if (!title.trim() && resumeJson.contact.fullName) {
-        setTitle(`${resumeJson.contact.fullName} — Resume`)
-      }
-    } catch (err) {
-      setParseError(err instanceof Error ? err.message : 'Failed to parse the file')
-    } finally {
-      setParsing(false)
-    }
+  function handleFile(files: FileList | null) {
+    const picked = files?.[0]
+    if (!picked) return
+    setFile(picked)
   }
 
-  function clearParsed() {
-    setParsed(null)
-    setFileName(null)
-    setParseError(null)
+  function clearFile() {
+    setFile(null)
   }
 
   async function handleCreate() {
     if (!title.trim()) return
     setSubmitting(true)
     try {
-      await onCreate({
-        title: title.trim(),
-        resumeJson: parsed ?? createEmptyResume(fullName.trim()),
-      })
+      await onCreate({ title: title.trim(), resumeJson: createEmptyResume(fullName.trim()) }, file)
       onClose()
     } finally {
       setSubmitting(false)
@@ -76,7 +53,7 @@ export function CreateResumeModal({ accessToken, onClose, onCreate }: CreateResu
           className="w-full border border-gray-200 rounded-lg px-3 py-2 mb-3 text-sm"
         />
 
-        {/* Drag-and-drop upload: parse an existing resume into the new one. */}
+        {/* File is parsed in the background after creating, so this never blocks the modal. */}
         <label className="block text-xs font-medium text-gray-500 mb-1">
           Import from a resume <span className="text-gray-400">(optional — PDF)</span>
         </label>
@@ -86,16 +63,16 @@ export function CreateResumeModal({ accessToken, onClose, onCreate }: CreateResu
           accept="application/pdf,text/plain"
           className="hidden"
           onChange={(e) => {
-            void handleFile(e.target.files)
+            handleFile(e.target.files)
             e.target.value = ''
           }}
         />
-        {parsed ? (
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
-            <span className="text-xs text-emerald-800 truncate">
-              Parsed “{fileName}” — review &amp; edit after creating.
+        {file ? (
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+            <span className="text-xs text-blue-800 truncate">
+              “{file.name}” will be parsed in the background after creating.
             </span>
-            <button type="button" onClick={clearParsed} className="text-xs text-gray-500 hover:text-red-600 shrink-0">
+            <button type="button" onClick={clearFile} className="text-xs text-gray-500 hover:text-red-600 shrink-0">
               Clear
             </button>
           </div>
@@ -105,34 +82,28 @@ export function CreateResumeModal({ accessToken, onClose, onCreate }: CreateResu
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault()
-              void handleFile(e.dataTransfer.files)
+              handleFile(e.dataTransfer.files)
             }}
             className="mb-3 block rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-500 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
           >
-            {parsing ? 'Parsing…' : 'Drop a PDF resume here or browse'}
+            Drop a PDF resume here or browse
           </label>
         )}
-        {parseError && <p className="mb-3 text-xs text-red-600">{parseError}</p>}
 
-        {/* Manual name only matters when not importing a file. */}
-        {!parsed && (
-          <>
-            <label className="block text-xs font-medium text-gray-500 mb-1">Full name (optional)</label>
-            <input
-              type="text"
-              placeholder="Your name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 mb-4 text-sm"
-            />
-          </>
-        )}
+        <label className="block text-xs font-medium text-gray-500 mb-1">Full name (optional)</label>
+        <input
+          type="text"
+          placeholder="Your name"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          className="w-full border border-gray-200 rounded-lg px-3 py-2 mb-4 text-sm"
+        />
 
         <div className="flex gap-2 justify-end">
-          <Button variant="outline" onClick={onClose} disabled={submitting || parsing}>
+          <Button variant="outline" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button onClick={handleCreate} disabled={!title.trim() || submitting || parsing}>
+          <Button onClick={handleCreate} disabled={!title.trim() || submitting}>
             {submitting ? 'Creating…' : 'Create'}
           </Button>
         </div>

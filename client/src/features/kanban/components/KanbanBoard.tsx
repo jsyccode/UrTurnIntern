@@ -20,19 +20,18 @@ import { ApplicationDocumentsSection } from '@/features/applications/components/
 import { uploadDocuments } from '@/features/applications/hooks/useDocuments'
 import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
+import { InterviewMovePrompt, OaMovePrompt } from '@/features/calendar/components/MoveSchedulingPrompts'
 import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
-import { checkInterviewConflicts, type Conflict, type ConflictCheck } from '@/features/calendar/conflicts'
+import {
+  checkInterviewConflicts,
+  formatConflictRange,
+  freeBusyNotice,
+  type Conflict,
+  type ConflictCheck,
+} from '@/features/calendar/conflicts'
 import type { CalendarEventStatus } from '@/features/calendar/types'
 import { formatLocalDate, getAutomaticDeadline, isLocalDateBefore } from '@/features/applications/deadlineUtils'
 import { useToast } from '@/components/toastContext'
-
-// Toast text after an interview's conflict check, so the user can tell whether
-// FreeBusy actually consulted their Google calendar (not just in-app events).
-function freeBusyNotice(googleChecked: boolean): { message: string; type: 'success' | 'info' } {
-  return googleChecked
-    ? { message: 'No conflicts — checked your Google calendar ✓', type: 'success' }
-    : { message: 'No conflicts — Google not connected, checked in-app events only', type: 'info' }
-}
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -44,7 +43,6 @@ function freeBusyNotice(googleChecked: boolean): { message: string; type: 'succe
 const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
 const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
 const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
-const TODAY = toLocalDateKey(new Date())
 const GHOSTED_PANEL_MIN_WIDTH = 300
 const GHOSTED_PANEL_MAX_WIDTH = 1100
 type SortBy = 'newest' | 'oldest' | 'company' | 'role'
@@ -60,6 +58,7 @@ interface Props {
   onOpenAnalytics?: (applications: Application[]) => void
   onOpenResumes?: () => void
   onOpenAIBuilder?: () => void
+  onOpenNotifications?: () => void
   onOpenInterviewPractice?: (applicationId: string) => void
 }
 
@@ -70,6 +69,7 @@ export function KanbanBoard({
   onOpenAnalytics,
   onOpenResumes,
   onOpenAIBuilder,
+  onOpenNotifications,
   onOpenInterviewPractice,
 }: Props) {
   const { applications, loading, error, refresh, create, update, remove } = useApplications(accessToken)
@@ -828,6 +828,12 @@ export function KanbanBoard({
             Resume fit Analysis
           </button>
           <button
+            onClick={() => onOpenNotifications?.()}
+            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+          >
+            Notifications
+          </button>
+          <button
             onClick={() => {
               setAddPrefill(undefined)
               setSubmitError(null)
@@ -1310,16 +1316,6 @@ function FilterSortMenu({
   )
 }
 
-// Format a conflicting busy block for display, e.g. "3 Jul, 2:00 pm – 3:00 pm".
-function formatConflictRange(startIso: string, endIso: string): string {
-  const start = new Date(startIso)
-  const timeOpts = { hour: 'numeric', minute: '2-digit' } as const
-  const day = start.toLocaleDateString('en-SG', { day: 'numeric', month: 'short' })
-  const from = start.toLocaleTimeString('en-SG', timeOpts)
-  const to = new Date(endIso).toLocaleTimeString('en-SG', timeOpts)
-  return `${day}, ${from} – ${to}`
-}
-
 function OverdueMovePrompt({
   applications,
   onCancel,
@@ -1468,229 +1464,6 @@ function OverdueMovePrompt({
   )
 }
 
-function InterviewMovePrompt({
-  application,
-  googleWillCheck,
-  onCancel,
-  onConfirm,
-  onCheckConflicts,
-}: {
-  application: Application
-  googleWillCheck: boolean
-  onCancel: () => void
-  onConfirm: (startsAt: string, endsAt: string | null, status: CalendarEventStatus) => Promise<void>
-  onCheckConflicts: (startsAt: string, endsAt: string | null) => Promise<ConflictCheck>
-}) {
-  const [date, setDate] = useState('')
-  const [time, setTime] = useState('')
-  const [endTime, setEndTime] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [checking, setChecking] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // 'form' = pick a time; 'conflicts' = clashes found, choose how to proceed.
-  const [phase, setPhase] = useState<'form' | 'conflicts'>('form')
-  const [conflicts, setConflicts] = useState<Conflict[]>([])
-  const [googleChecked, setGoogleChecked] = useState(false)
-  const [pendingStartsAt, setPendingStartsAt] = useState('')
-  const [pendingEndsAt, setPendingEndsAt] = useState<string | null>(null)
-  const { showToast } = useToast()
-
-  // Write the event, then close (parent unmounts this on success). Errors keep
-  // the modal open so they stay visible.
-  async function commit(startsAt: string, endsAt: string | null, status: CalendarEventStatus) {
-    setSaving(true)
-    setError(null)
-    try {
-      await onConfirm(startsAt, endsAt, status)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to schedule interview')
-      setSaving(false)
-    }
-  }
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!date || !time) {
-      setError('Enter the interview date and start time.')
-      return
-    }
-    if (date < TODAY) {
-      setError('Interview date cannot be in the past.')
-      return
-    }
-    if (endTime && endTime <= time) {
-      setError('End time must be after the start time.')
-      return
-    }
-
-    const startsAt = new Date(`${date}T${time}`).toISOString()
-    // Optional: if left blank the server defaults to a 1-hour event.
-    const endsAt = endTime ? new Date(`${date}T${endTime}`).toISOString() : null
-    setError(null)
-    setChecking(true)
-    try {
-      const result = await onCheckConflicts(startsAt, endsAt)
-      if (result.conflicts.length > 0) {
-        setConflicts(result.conflicts)
-        setGoogleChecked(result.googleChecked)
-        setPendingStartsAt(startsAt)
-        setPendingEndsAt(endsAt)
-        setPhase('conflicts')
-        return
-      }
-      const notice = freeBusyNotice(result.googleChecked)
-      showToast(notice.message, notice.type)
-      await commit(startsAt, endsAt, 'confirmed')
-    } catch {
-      // The availability check is advisory; if it fails (e.g. offline) don't
-      // block the user — just schedule it, but say the check didn't run.
-      showToast("Couldn't check for conflicts — scheduling anyway.", 'info')
-      await commit(startsAt, endsAt, 'confirmed')
-    } finally {
-      setChecking(false)
-    }
-  }
-
-  const busy = saving || checking
-
-  return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
-      {phase === 'form' ? (
-        <form
-          onSubmit={handleSubmit}
-          className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
-        >
-          <h2 className="text-base font-semibold">Schedule interview</h2>
-          <p className="mt-1 text-sm text-gray-500">
-            {application.company} · {application.role}
-          </p>
-
-          <label className="mt-4 block">
-            <span className="mb-1 block text-xs font-medium text-gray-600">Interview date</span>
-            <input
-              type="date"
-              min={TODAY}
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-              required
-              autoFocus
-              className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-            />
-          </label>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <label>
-              <span className="mb-1 block text-xs font-medium text-gray-600">Start time</span>
-              <input
-                type="time"
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
-                required
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-              />
-            </label>
-            <label>
-              <span className="mb-1 block text-xs font-medium text-gray-600">
-                End time <span className="font-normal text-gray-400">(optional)</span>
-              </span>
-              <input
-                type="time"
-                value={endTime}
-                onChange={(event) => setEndTime(event.target.value)}
-                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-              />
-            </label>
-          </div>
-
-          <p className={`mt-3 text-[11px] ${googleWillCheck ? 'text-emerald-600' : 'text-amber-600'}`}>
-            {googleWillCheck
-              ? '✓ Google connected — clashes with your calendar will be flagged'
-              : '⚠ Google not connected — only your in-app events are checked'}
-          </p>
-
-          {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-
-          <div className="mt-5 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={busy}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-            >
-              Cancel move
-            </button>
-            <button
-              type="submit"
-              disabled={busy || !date || !time}
-              className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
-            >
-              {checking ? 'Checking…' : 'Schedule & move'}
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl">
-          <h2 className="text-base font-semibold text-amber-700">Time conflict</h2>
-          <p className="mt-1 text-sm text-gray-500">
-            This time overlaps {conflicts.length} existing{' '}
-            {conflicts.length === 1 ? 'event' : 'events'}
-            {googleChecked ? ' (incl. your Google calendar)' : ''}:
-          </p>
-
-          <ul className="mt-3 space-y-1.5 max-h-40 overflow-y-auto">
-            {conflicts.map((c, i) => (
-              <li
-                key={i}
-                className="rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1.5"
-              >
-                <p className="text-xs font-medium text-gray-800 truncate">{c.title}</p>
-                <p className="text-[11px] text-gray-500">{formatConflictRange(c.start, c.end)}</p>
-              </li>
-            ))}
-          </ul>
-
-          {!googleChecked && (
-            <p className="mt-2 text-[11px] text-gray-400">
-              Checked your in-app events only (Google Calendar not connected).
-            </p>
-          )}
-
-          {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
-
-          <div className="mt-5 flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => commit(pendingStartsAt, pendingEndsAt, 'confirmed')}
-              disabled={busy}
-              className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
-            >
-              {saving ? 'Scheduling…' : 'Schedule anyway'}
-            </button>
-            <button
-              type="button"
-              onClick={() => commit(pendingStartsAt, pendingEndsAt, 'proposed')}
-              disabled={busy}
-              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-            >
-              Keep in app only (don't add to Google)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPhase('form')
-                setError(null)
-              }}
-              disabled={busy}
-              className="rounded-lg px-3 py-2 text-xs font-medium text-gray-500 hover:bg-gray-50 disabled:opacity-50"
-            >
-              Change date &amp; time
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
 // Conflict warning shown for interviews scheduled via the Add/Edit form. Both
 // choices create the event (the application is already set to Interview); the
 // only difference is whether it also pushes to Google.
@@ -1756,88 +1529,6 @@ function InterviewConflictDialog({
   )
 }
 
-function OaMovePrompt({
-  application,
-  onCancel,
-  onConfirm,
-}: {
-  application: Application
-  onCancel: () => void
-  onConfirm: (deadline: string) => Promise<void>
-}) {
-  const [deadline, setDeadline] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!deadline) {
-      setError('Enter the online assessment deadline.')
-      return
-    }
-    if (deadline < TODAY) {
-      setError('OA deadline cannot be in the past.')
-      return
-    }
-    setSaving(true)
-    setError(null)
-    try {
-      await onConfirm(deadline)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to set OA deadline')
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/30 p-4">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl"
-      >
-        <h2 className="text-base font-semibold">Set online assessment deadline</h2>
-        <p className="mt-1 text-sm text-gray-500">
-          {application.company} · {application.role}
-        </p>
-
-        <label className="mt-4 block">
-          <span className="mb-1 block text-xs font-medium text-gray-600">OA deadline</span>
-          <input
-            type="date"
-            min={TODAY}
-            value={deadline}
-            onChange={(event) => setDeadline(event.target.value)}
-            required
-            autoFocus
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-          />
-        </label>
-
-        {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
-
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={saving}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-          >
-            Cancel move
-          </button>
-          <button
-            type="submit"
-            disabled={saving || !deadline}
-            className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
-          >
-            {saving ? 'Moving…' : 'Set deadline & move'}
-          </button>
-        </div>
-      </form>
-    </div>
-  )
-}
-
 function isPlatform(value: string | null | undefined): value is Platform {
   return PLATFORMS.includes(value as Platform)
 }
@@ -1863,13 +1554,6 @@ function deadlineTime(application: Application) {
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max)
-}
-
-function toLocalDateKey(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
 }
 
 function isStatus(value: unknown): value is ApplicationStatus {

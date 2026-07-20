@@ -2,6 +2,10 @@
 -- Files live in the private 'application-documents' Storage bucket; this table
 -- holds the metadata. The server (service-role) mediates all access and serves
 -- files to the browser via short-lived signed URLs.
+-- Drop first: an earlier draft of this migration (since deleted/consolidated) already
+-- created this table on some remote environments before the ledger was repaired.
+drop table if exists public.documents cascade;
+
 create table public.documents (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,

@@ -10,9 +10,16 @@ if echo "$changed_files" | grep -qE '(^|/)package(-lock)?\.json$'; then
   npm run install:all || echo "Dependency install failed - please run 'npm run install:all' manually"
 fi
 
-# 2. Apply new migrations only if the migrations folder changed. Non-destructive: applies pending
-# migrations to your running local DB without touching existing local data.
+# 2. Notify about new migrations. We develop against the cloud Supabase project now, not a local
+# DB, so we don't auto-apply anything here. Migrations deploy to the cloud project automatically
+# via CI (deploy-supabase-migrations.yml), but only on push to main -- so the right message
+# depends on which branch you're actually on.
 if echo "$changed_files" | grep -qE '^supabase/migrations/'; then
-  echo "New migrations detected - applying to your local database"
-  supabase migration up || echo "Could not apply migrations. Is the local DB running? Try: npm run supabase:start"
+  current_branch=$(git branch --show-current)
+  echo "New migrations detected in supabase/migrations/."
+  if [ "$current_branch" = "main" ]; then
+    echo "You're on main - CI already pushes these to the cloud DB on every push to main, so they're likely applied already. Check the Actions tab if you want to confirm."
+  else
+    echo "You're on '$current_branch' - these won't reach the shared cloud DB until merged to main. Run 'supabase db push' manually if you need them applied now to keep testing."
+  fi
 fi

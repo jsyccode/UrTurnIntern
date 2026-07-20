@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useResumes } from '@/features/resumes/hooks/useResumes'
+import { parseResume } from '@/features/resumes/hooks/useResume'
 import { ResumeCard } from '@/features/resumes/components/ResumeCard'
 import { CreateResumeModal } from '@/features/resumes/components/CreateResumeModal'
 import { Button } from '@/components/ui/button'
+import { useToast } from '@/components/toastContext'
 
 interface ResumeLibraryPageProps {
   accessToken: string
@@ -22,9 +24,12 @@ export function ResumeLibraryPage({
   onOpenResume,
   onOpenInBuilder,
 }: ResumeLibraryPageProps) {
-  const { resumes, loading, error, createResume, deleteResume } = useResumes(accessToken)
+  const { resumes, loading, error, createResume, updateResume, deleteResume } = useResumes(accessToken)
+  const { showToast } = useToast()
   const [showCreate, setShowCreate] = useState(false)
   const [query, setQuery] = useState('')
+  // Resumes whose imported file is being parsed in the background (post-create).
+  const [parsingResumeIds, setParsingResumeIds] = useState<string[]>([])
 
   const q = query.trim().toLowerCase()
   const filtered = q
@@ -67,6 +72,16 @@ export function ResumeLibraryPage({
         </button>
       </div>
 
+      {/* Background resume-parse indicator (non-blocking). */}
+      {parsingResumeIds.length > 0 && (
+        <div className="px-5 py-2 text-xs text-blue-600 flex items-center gap-2">
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
+          {parsingResumeIds.length === 1
+            ? 'Parsing resume in the background — it will update once ready.'
+            : `Parsing ${parsingResumeIds.length} resumes in the background — they will update once ready.`}
+        </div>
+      )}
+
       <div className="p-8">
         <div className="flex flex-wrap items-center gap-4 mb-6">
           <h1 className="text-2xl font-bold shrink-0 text-blue-800">Resume library</h1>
@@ -79,7 +94,8 @@ export function ResumeLibraryPage({
               className="w-full max-w-sm rounded-md border border-gray-300 bg-white/90 px-2 py-1 text-xs text-gray-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
             />
           </div>
-          <Button onClick={() => setShowCreate(true)}>New resume</Button>
+          {/* Only show this once resumes exist — the empty state below has its own "Create resume" CTA. */}
+          {resumes.length > 0 && <Button onClick={() => setShowCreate(true)}>New resume</Button>}
         </div>
 
         {error && <div className="mb-4 p-3 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
@@ -111,10 +127,27 @@ export function ResumeLibraryPage({
 
       {showCreate && (
         <CreateResumeModal
-          accessToken={accessToken}
           onClose={() => setShowCreate(false)}
-          onCreate={async (input) => {
-            await createResume(input)
+          onCreate={async (input, file) => {
+            const resume = await createResume(input)
+            if (!file) return
+            // Parse in the background so the modal can close immediately and
+            // the user isn't stuck waiting on this page while it runs.
+            setParsingResumeIds((prev) => [...prev, resume.id])
+            void (async () => {
+              try {
+                const resumeJson = await parseResume([file], accessToken)
+                await updateResume(resume.id, { resumeJson })
+                showToast(`“${resume.title}” was parsed and updated.`, 'success')
+              } catch (err) {
+                showToast(
+                  err instanceof Error ? `Failed to parse “${file.name}”: ${err.message}` : `Failed to parse “${file.name}”`,
+                  'error'
+                )
+              } finally {
+                setParsingResumeIds((prev) => prev.filter((id) => id !== resume.id))
+              }
+            })()
           }}
         />
       )}
