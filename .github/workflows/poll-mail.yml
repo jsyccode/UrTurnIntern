@@ -1,0 +1,70 @@
+name: Scheduled Gmail poll
+
+# Free alternative to a Render Cron Job (Render's Cron Jobs aren't free — see
+# GOOGLE_OAUTH_HANDOFF.md §6 for the full history). Runs the exact same
+# npm run poll-mail script a Render Cron Job would have, unmodified.
+#
+# Hourly, not every-15-minutes: this is a private repo, so GitHub Actions
+# minutes are capped (~2,000 free/month) rather than unlimited. Every run
+# rebuilds from a fresh VM (checkout + npm ci + build), so the fixed
+# per-run overhead dominates at this app's current scale — hourly keeps
+# total usage comfortably inside the free budget. Tighten later only with
+# real usage data (this workflow's own run duration, visible in the Actions
+# tab) backing the decision, matching the same reasoning applied to what
+# the Render Cron Job's interval would have been.
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+# Prevents two runs of THIS workflow from executing at once (e.g. a manual
+# trigger overlapping the next scheduled hour). This is a partial mitigation
+# for the concurrency/overlap risk described in GOOGLE_OAUTH_HANDOFF.md
+# §5 #2 / §6 — it does not replace the still-pending Postgres advisory lock
+# (that would also guard against, say, someone running `npm run poll-mail`
+# locally at the same moment). cancel-in-progress: false queues the newer
+# run instead of killing an in-flight scan.
+concurrency:
+  group: poll-mail
+  cancel-in-progress: false
+
+jobs:
+  poll-mail:
+    name: Scan connected Gmail accounts for internship activity
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_REDIRECT_URI: ${{ secrets.GOOGLE_REDIRECT_URI }}
+      GOOGLE_GMAIL_REDIRECT_URI: ${{ secrets.GOOGLE_GMAIL_REDIRECT_URI }}
+      TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        run: npm ci
+        working-directory: server
+
+      - name: Build server
+        run: npm run build
+        working-directory: server
+
+      - name: Run scheduled Gmail poll
+        run: npm run poll-mail
+        working-directory: server
