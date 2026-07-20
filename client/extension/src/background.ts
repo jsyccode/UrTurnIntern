@@ -1,4 +1,4 @@
-const TRACKER_BASE_URL = 'http://localhost:3000/'
+const TRACKER_BASE_URL = 'https://internship-tracker-green-seven.vercel.app/'
 const TRACKER_TAB_URL_PATTERN = `${TRACKER_BASE_URL}*`
 
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
