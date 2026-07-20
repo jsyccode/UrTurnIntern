@@ -1,4 +1,5 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { AnimatePresence, motion } from 'motion/react'
 import {
   ArchiveX,
   Bookmark,
@@ -172,19 +173,21 @@ export function KanbanColumn({
             </div>
           ) : (
             <>
-              {applications.map((app) => (
-                <DraggableApplicationCard
-                  key={app.id}
-                  application={app}
-                  showPlaceholder={app.id === draggingApplicationId}
-                  onClick={() => onCardClick?.(app)}
-                  onEdit={() => onEdit?.(app)}
-                  onDelete={() => onDelete?.(app)}
-                  onMoveToGhosted={() => onMoveToGhosted?.(app)}
-                  interviewEvent={interviewEventsByApplication?.get(app.id)}
-                  documentCount={app.documentCount ?? 0}
-                />
-              ))}
+              <AnimatePresence mode="popLayout" initial={false}>
+                {applications.map((app) => (
+                  <DraggableApplicationCard
+                    key={app.id}
+                    application={app}
+                    showPlaceholder={app.id === draggingApplicationId}
+                    onClick={() => onCardClick?.(app)}
+                    onEdit={() => onEdit?.(app)}
+                    onDelete={() => onDelete?.(app)}
+                    onMoveToGhosted={() => onMoveToGhosted?.(app)}
+                    interviewEvent={interviewEventsByApplication?.get(app.id)}
+                    documentCount={app.documentCount ?? 0}
+                  />
+                ))}
+              </AnimatePresence>
               {showFallbackPlaceholder && <DropPlaceholder />}
             </>
           )}
@@ -240,13 +243,15 @@ function DraggableApplicationCard({
   })
 
   return (
-    <div
+    <motion.div
       ref={setNodeRef}
-      style={{
-        opacity: isDragging ? 0.35 : 1,
-        cursor: isDragging ? 'grabbing' : 'grab',
-      }}
-      className="touch-pan-y rounded-xl transition-opacity duration-150 md:touch-none"
+      layout
+      initial={{ opacity: 0, y: -10, scale: 0.94 }}
+      animate={{ opacity: isDragging ? 0.35 : 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.15 } }}
+      transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+      style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+      className="touch-pan-y rounded-xl md:touch-none"
       {...listeners}
       {...attributes}
     >
@@ -263,6 +268,6 @@ function DraggableApplicationCard({
           documentCount={documentCount}
         />
       )}
-    </div>
+    </motion.div>
   )
 }

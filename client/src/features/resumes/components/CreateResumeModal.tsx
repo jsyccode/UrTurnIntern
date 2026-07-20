@@ -95,9 +95,9 @@ export function CreateResumeModal({ accessToken, onClose, onCreate }: CreateResu
             <span className="text-xs text-app-success truncate">
               Parsed “{fileName}” — review &amp; edit after creating.
             </span>
-            <button type="button" onClick={clearParsed} className="text-xs text-app-muted hover:text-red-600 shrink-0">
+            <Button type="button" variant="ghost" onClick={clearParsed} className="h-auto w-auto text-xs text-app-muted hover:text-red-600 shrink-0">
               Clear
-            </button>
+            </Button>
           </div>
         ) : (
           <label

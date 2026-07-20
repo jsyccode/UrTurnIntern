@@ -1,4 +1,5 @@
 import type { Document, DocumentKind } from '../types'
+import { Button } from '@/components/ui/button'
 
 const KIND_STYLES: Record<DocumentKind, { bg: string; color: string; label: string }> = {
   resume:       { bg: '#E1F5EE', color: '#085041', label: 'Resume' },
@@ -57,18 +58,20 @@ export function DocumentCard({ document, onView, onDelete }: Props) {
           {formatSize(document.sizeBytes)} · {formatDate(document.uploadedAt)}
         </span>
         <div className="flex items-center gap-1.5">
-          <button
+          <Button
+            variant="ghost"
             onClick={onView}
-            className="text-xs px-2.5 py-1 border border-app-border rounded-lg hover:bg-app-bg transition-colors text-app-muted"
+            className="h-auto w-auto text-xs px-2.5 py-1 border border-app-border rounded-lg hover:bg-app-bg transition-colors text-app-muted"
           >
             View
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="ghost"
             onClick={onDelete}
-            className="text-xs px-2.5 py-1 border border-app-border rounded-lg hover:bg-red-400/10 hover:border-red-200 hover:text-red-600 transition-colors text-app-muted"
+            className="h-auto w-auto text-xs px-2.5 py-1 border border-app-border rounded-lg hover:bg-red-400/10 hover:border-red-200 hover:text-red-600 transition-colors text-app-muted"
           >
             Delete
-          </button>
+          </Button>
         </div>
       </div>
     </div>

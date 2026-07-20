@@ -1,4 +1,5 @@
 import { CalendarClock, Edit3, EyeOff, MoreHorizontal, Paperclip, Trash2 } from 'lucide-react'
+import { motion } from 'motion/react'
 import type { Application, ApplicationStatus } from '../types'
 import type { CalendarEvent } from '@/features/calendar/types'
 import { formatLocalDate, isLocalDateBefore } from '../deadlineUtils'
@@ -9,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
 
 const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; color: string }> = {
   wishlist:  { border: '#fbbf24', bg: 'rgba(251, 191, 36, 0.10)', color: 'var(--app-wishlist)' },
@@ -59,9 +61,12 @@ export function ApplicationCard({
     : false
 
   return (
-    <div
+    <motion.div
       onClick={onClick}
-      className="group relative cursor-pointer rounded-xl border border-app-border/85 bg-[linear-gradient(145deg,var(--app-card-from),var(--app-card-to))] p-3 shadow-[0_10px_30px_-22px_rgba(0,0,0,0.35)] transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300/45 hover:shadow-[0_16px_38px_-22px_rgba(16,185,129,0.28)]"
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.97 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+      className="group relative cursor-pointer rounded-xl border border-app-border/85 bg-[linear-gradient(145deg,var(--app-card-from),var(--app-card-to))] p-3 shadow-[0_10px_30px_-22px_rgba(0,0,0,0.35)] transition-colors duration-200 hover:border-app-accent/45 hover:shadow-[0_16px_38px_-22px_rgba(var(--app-accent-rgb),0.28)]"
       style={isOverdue ? {
         background: 'linear-gradient(145deg, var(--app-overdue-from), var(--app-overdue-to))',
         borderColor: 'rgba(251, 113, 133, 0.35)',
@@ -83,9 +88,10 @@ export function ApplicationCard({
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
-                  <button
+                  <Button
                     type="button"
-                    className="rounded-lg p-1.5 text-app-muted transition hover:bg-app-soft hover:text-app-ink"
+                    variant="ghost"
+                    className="h-auto w-auto rounded-lg p-1.5 text-app-muted transition hover:bg-app-soft hover:text-app-ink"
                     aria-label={`Actions for ${application.company} application`}
                   />
                 }
@@ -171,6 +177,6 @@ export function ApplicationCard({
           {formatInterviewDate(interviewEvent.startsAt)}
         </p>
       )}
-    </div>
+    </motion.div>
   )
 }

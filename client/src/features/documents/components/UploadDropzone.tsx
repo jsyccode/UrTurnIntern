@@ -10,6 +10,8 @@ const KINDS: { value: DocumentKind; label: string }[] = [
   { value: 'other', label: 'Other' },
 ]
 
+const fieldClass = 'w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-app-accent'
+
 export interface UploadInput {
   name: string
   kind: DocumentKind
@@ -67,7 +69,7 @@ export function UploadDropzone({ onUpload }: Props) {
           selectFile(e.dataTransfer.files?.[0] ?? null)
         }}
         className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${
-          dragging ? 'border-emerald-400 bg-emerald-400/10' : 'border-app-border hover:bg-app-bg'
+          dragging ? 'border-app-accent bg-app-accent-soft' : 'border-app-border hover:bg-app-bg'
         }`}
       >
         <input
@@ -94,7 +96,7 @@ export function UploadDropzone({ onUpload }: Props) {
           <div>
             <label className="text-xs text-app-muted mb-1 block">Display name</label>
             <input
-              className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
+              className={fieldClass}
               value={name}
               onChange={e => setName(e.target.value)}
               placeholder="e.g. SWE Resume"
@@ -103,7 +105,7 @@ export function UploadDropzone({ onUpload }: Props) {
           <div>
             <label className="text-xs text-app-muted mb-1 block">Type</label>
             <select
-              className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
+              className={fieldClass}
               value={kind}
               onChange={e => setKind(e.target.value as DocumentKind)}
             >

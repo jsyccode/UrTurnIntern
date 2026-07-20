@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, MailCheck } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { AuthShell } from './AuthShell'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   onSwitchToLogin: () => void
@@ -48,13 +49,14 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
         title="Check your email"
         subtitle={`We sent a confirmation link to ${email}.`}
         footer={
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={onSwitchToLogin}
-            className="auth-text-button"
+            className="h-auto w-auto auth-text-button"
           >
             Back to sign in
-          </button>
+          </Button>
         }
       >
         <div className="auth-confirmation">
@@ -77,13 +79,14 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
       footer={
         <>
           Already have an account?{' '}
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={onSwitchToLogin}
-            className="auth-text-button"
+            className="h-auto w-auto auth-text-button"
           >
             Sign in
-          </button>
+          </Button>
         </>
       }
     >
@@ -130,10 +133,10 @@ export function SignUpPage({ onSwitchToLogin }: Props) {
             {error}
           </p>
         )}
-        <button type="submit" disabled={loading} className="auth-submit">
+        <Button type="submit" variant="ghost" disabled={loading} className="h-auto auth-submit">
           <span>{loading ? 'Creating account…' : 'Create account'}</span>
           {!loading && <ArrowRight size={16} aria-hidden="true" />}
-        </button>
+        </Button>
       </form>
     </AuthShell>
   )

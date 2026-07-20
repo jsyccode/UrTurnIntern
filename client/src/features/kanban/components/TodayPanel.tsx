@@ -2,6 +2,7 @@ import { AlertTriangle, CalendarClock, ChevronDown, ChevronRight, ChevronUp } fr
 import { useState } from 'react'
 import type { Application } from '@/features/applications/types'
 import type { CalendarEvent } from '@/features/calendar/types'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   applications: Application[]
@@ -52,14 +53,15 @@ export function TodayPanel({ applications, events, onOpenApplication }: Props) {
           </div>
         </div>
         {actions.length > 1 && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => setExpanded((current) => !current)}
-            className="mr-3 flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-app-muted transition hover:bg-app-soft hover:text-app-ink"
+            className="h-auto w-auto mr-3 flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-app-muted transition hover:bg-app-soft hover:text-app-ink"
           >
             {expanded ? 'Show less' : `Show ${actions.length - 1} more`}
             {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -72,11 +74,12 @@ export function TodayPanel({ applications, events, onOpenApplication }: Props) {
           {visibleActions.map(({ id, application, daysAway, interview }) => {
             const overdue = daysAway < 0
             return (
-              <button
+              <Button
                 key={id}
                 type="button"
+                variant="ghost"
                 onClick={() => onOpenApplication(application)}
-                className={`group flex items-center gap-3 rounded-xl border bg-app-panel px-3 py-2.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                className={`h-auto w-full group flex items-center gap-3 rounded-xl border bg-app-panel px-3 py-2.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
                   overdue
                     ? 'border-red-200'
                     : 'border-amber-200'
@@ -94,7 +97,7 @@ export function TodayPanel({ applications, events, onOpenApplication }: Props) {
                   </span>
                 </span>
                 <ChevronRight size={14} className="shrink-0 text-app-faint transition group-hover:translate-x-0.5" />
-              </button>
+              </Button>
             )
           })}
         </div>

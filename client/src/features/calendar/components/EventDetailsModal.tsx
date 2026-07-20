@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { CalendarEvent } from '../types'
 import { formatDateLong, formatTime, toDateKey } from '../dateUtils'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   event: CalendarEvent
@@ -25,9 +26,9 @@ export function EventDetailsModal({ event, onClose, onDelete }: Props) {
             <h2 className="text-base font-semibold">{event.title}</h2>
             <p className="text-sm text-app-muted capitalize">{event.eventType}</p>
           </div>
-          <button onClick={onClose} className="text-xs text-app-muted hover:text-app-ink">
+          <Button variant="ghost" onClick={onClose} className="h-auto w-auto text-xs text-app-muted hover:text-app-ink">
             Close
-          </button>
+          </Button>
         </div>
 
         <div className="p-5 space-y-2 text-sm overflow-y-auto">
@@ -44,7 +45,8 @@ export function EventDetailsModal({ event, onClose, onDelete }: Props) {
 
         {onDelete && (
           <div className="p-4 border-t border-app-border flex justify-end">
-            <button
+            <Button
+              variant="ghost"
               onClick={async () => {
                 setDeleting(true)
                 try {
@@ -54,10 +56,10 @@ export function EventDetailsModal({ event, onClose, onDelete }: Props) {
                 }
               }}
               disabled={deleting}
-              className="text-xs px-3 py-1.5 border border-red-200 text-red-600 rounded-lg hover:bg-red-400/10 transition-colors disabled:opacity-50"
+              className="h-auto w-auto text-xs px-3 py-1.5 border border-red-200 text-red-600 rounded-lg hover:bg-red-400/10 transition-colors disabled:opacity-50"
             >
               {deleting ? 'Deleting…' : 'Delete event'}
-            </button>
+            </Button>
           </div>
         )}
       </div>

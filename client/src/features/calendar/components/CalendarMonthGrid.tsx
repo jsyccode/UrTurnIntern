@@ -1,6 +1,7 @@
 import type { CalendarDisplayEvent } from '../types'
 import { WEEKDAYS, eventDateKey, startOfMonth, toDateKey } from '../dateUtils'
 import { statusColor } from '../eventColors'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   month: Date
@@ -52,11 +53,12 @@ export function CalendarMonthGrid({ month, events, selectedDate, onSelectDate }:
           const isToday = cell.key === todayKey
           const isSelected = cell.key === selectedDate
           return (
-            <button
+            <Button
               key={cell.key}
+              variant="ghost"
               onClick={() => onSelectDate(cell.key)}
               className={[
-                'relative aspect-square rounded-lg flex items-center justify-center text-sm transition-colors',
+                'h-auto w-full relative aspect-square rounded-lg flex items-center justify-center text-sm transition-colors',
                 isSelected
                   ? 'bg-emerald-500 text-white font-medium'
                   : 'hover:bg-app-soft text-app-body',
@@ -84,7 +86,7 @@ export function CalendarMonthGrid({ month, events, selectedDate, onSelectDate }:
                   )}
                 </span>
               )}
-            </button>
+            </Button>
           )
         })}
       </div>

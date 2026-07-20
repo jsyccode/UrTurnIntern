@@ -2,9 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, apiUpload } from '@/lib/api'
 import type { DocumentDto } from '@/features/applications/documentTypes'
 
-// Plain functions (no hook) so callers without a mounted hook — e.g. the
-// "Add application" flow, which uploads right after creating the app — can
-// reuse the exact same network logic.
 export async function uploadDocuments(
   applicationId: string,
   files: File[],
@@ -28,8 +25,6 @@ export async function listDocuments(
   return data.documents
 }
 
-// Hook: loads, uploads and deletes documents for a single application. Mirrors
-// useJobContext (load on mount, expose async actions that update local state).
 export function useDocuments(applicationId: string, accessToken: string | null, onDocumentsChanged?: () => void) {
   const [documents, setDocuments] = useState<DocumentDto[]>([])
   const [loading, setLoading] = useState(false)
@@ -74,7 +69,7 @@ export function useDocuments(applicationId: string, accessToken: string | null, 
         setUploading(false)
       }
     },
-    [applicationId, accessToken]
+    [applicationId, accessToken, onDocumentsChanged]
   )
 
   const remove = useCallback(
@@ -93,7 +88,7 @@ export function useDocuments(applicationId: string, accessToken: string | null, 
         throw err
       }
     },
-    [applicationId, accessToken]
+    [applicationId, accessToken, onDocumentsChanged]
   )
 
   return { documents, loading, uploading, error, upload, remove }

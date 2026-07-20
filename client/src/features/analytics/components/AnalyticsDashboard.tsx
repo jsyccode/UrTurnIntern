@@ -20,16 +20,13 @@ import { NumberTicker } from '@/components/ui/number-ticker'
 import { AnimatedTabs } from '@/components/ui/tabs'
 import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
 import { AppLogo } from '@/components/AppLogo'
+import { Button } from '@/components/ui/button'
+import {
+  APPLICATION_STATUS_LABELS,
+  APPLICATION_STATUS_ORDER,
+} from '@/features/applications/uiOptions'
 
-const STATUS_LABELS: Record<ApplicationStatus, string> = {
-  wishlist: 'Wishlist',
-  applied: 'Applied',
-  oa: 'OA',
-  interview: 'Interview',
-  offer: 'Offer',
-  rejected: 'Rejected',
-  ghosted: 'Ghosted',
-}
+const STATUS_LABELS = APPLICATION_STATUS_LABELS
 
 const STATUS_COLORS: Record<ApplicationStatus, string> = {
   wishlist: '#7c3aed',
@@ -41,7 +38,7 @@ const STATUS_COLORS: Record<ApplicationStatus, string> = {
   ghosted: '#64748b',
 }
 
-const STATUS_ORDER: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
+const STATUS_ORDER: ApplicationStatus[] = APPLICATION_STATUS_ORDER
 
 type TreemapGroup = 'role' | 'industry' | 'platform'
 
@@ -89,15 +86,16 @@ export function AnalyticsDashboard({
     <div className="min-h-screen overflow-x-hidden app-page">
       <div className="sticky top-0 z-30 flex h-14 min-w-0 items-center justify-between gap-3 border-b border-app-border/80 bg-app-panel/85 px-5 backdrop-blur-xl">
         <div className="flex min-w-0 items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={onBack}
-            className="p-1.5 rounded-md hover:bg-app-soft text-app-muted hover:text-app-ink"
+            className="h-auto w-auto p-1.5 rounded-md hover:bg-app-soft text-app-muted hover:text-app-ink"
             aria-label="Back to board"
             title="Back to board"
           >
             <ArrowLeft size={16} />
-          </button>
+          </Button>
           <AppLogo size={32} />
           <div className="min-w-0">
             <span className="block text-sm font-semibold text-app-ink">Intern analytics</span>
@@ -107,29 +105,32 @@ export function AnalyticsDashboard({
         <div className="flex shrink-0 items-center gap-2">
           <ThemeSwitcher />
           <span className="text-xs text-app-muted hidden sm:inline">{userEmail}</span>
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={onOpenBoard}
-            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors"
+            className="h-auto w-auto inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors"
           >
             <LayoutDashboard size={14} />
             Board
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
             onClick={onOpenResumes}
-            className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors"
+            className="h-auto w-auto inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors"
           >
             <FileText size={14} />
             Resumes
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => onLogout()}
-            className="text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors text-app-muted"
+            className="h-auto w-auto text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors text-app-muted"
           >
             Sign out
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -139,7 +140,7 @@ export function AnalyticsDashboard({
           animate={{ opacity: 1, y: 0 }}
           className="relative overflow-hidden rounded-3xl border border-app-border bg-app-deep px-6 py-7 text-white shadow-[0_24px_70px_-36px_rgba(15,23,42,0.8)]"
         >
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.13)_1px,transparent_0)] bg-[size:22px_22px]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.13)_1px,transparent_0)] bg-size-[22px_22px]" />
           <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
           <div className="relative grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
             <div>
@@ -148,7 +149,7 @@ export function AnalyticsDashboard({
                 Live board intelligence
               </div>
               <h1 className="max-w-2xl text-3xl font-semibold tracking-tight">
-                See where your search is moving—and where it is stuck.
+                See where your search is moving and where it is stuck.
               </h1>
               <p className="mt-2 max-w-xl text-sm leading-6 text-slate-300">
                 Every chart is calculated from the applications currently saved on your board.
@@ -261,14 +262,15 @@ function AnalyticsEmptyState({ onOpenBoard }: { onOpenBoard: () => void }) {
             Add a role and keep its status current. This page will turn that history into clear,
             board-driven signals instead of showing empty charts.
           </p>
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={onOpenBoard}
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-app-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-app-accent-strong"
+            className="h-auto w-auto mt-6 inline-flex items-center gap-2 rounded-xl bg-app-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-app-accent-strong"
           >
             <LayoutDashboard size={16} aria-hidden="true" />
             Go to application board
-          </button>
+          </Button>
         </div>
         <div className="grid min-w-0 gap-3">
           {previews.map(({ icon: Icon, title, detail }, index) => (
@@ -436,7 +438,7 @@ function StatusDonut({ statusCounts, total }: { statusCounts: Record<Application
   return (
     <div className="flex flex-col sm:flex-row items-center gap-5">
       <div
-        className="relative grid h-40 w-40 flex-shrink-0 place-items-center"
+        className="relative grid h-40 w-40 shrink-0 place-items-center"
         role="img"
         aria-label={`Status breakdown for ${total} applications`}
       >
@@ -515,7 +517,7 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
         />
         <p className="text-xs text-app-muted">Hover or focus a box for details</p>
       </div>
-      <div className="relative h-80 overflow-hidden rounded-2xl bg-app-soft ring-1 ring-app-border">
+      <div className="relative h-80 overflow-hidden rounded-2xl bg-app-deep/25 p-1 ring-1 ring-app-border/80 shadow-[inset_0_0_32px_rgba(6,16,31,0.18)]">
         {rects.map(({ stat, rect }) => {
           const color = getPerformanceColor(stat.score)
           const isCompact = rect.height < 18 || rect.width < 18
@@ -523,7 +525,7 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
           return (
             <motion.div
               key={stat.category}
-              className={`absolute flex flex-col justify-start overflow-hidden rounded-xl border-2 border-white text-white shadow-sm transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-slate-950 ${
+              className={`absolute flex flex-col justify-start overflow-hidden rounded-lg border border-app-border/35 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_28px_-20px_rgba(0,0,0,0.6)] transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-app-accent/70 ${
                 isCompact ? 'p-2' : 'p-3'
               }`}
               initial={{ opacity: 0, scale: 0.96 }}
@@ -535,10 +537,10 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
               tabIndex={0}
               style={{
                 backgroundColor: color,
-                left: `${rect.x}%`,
-                top: `${rect.y}%`,
-                width: `${rect.width}%`,
-                height: `${rect.height}%`,
+                left: `calc(${rect.x}% + 2px)`,
+                top: `calc(${rect.y}% + 2px)`,
+                width: `calc(${rect.width}% - 4px)`,
+                height: `calc(${rect.height}% - 4px)`,
               }}
               title={`${stat.category}: ${stat.count} applications, ${stat.interviewCount} interviews, ${stat.offerCount} offers`}
             >
@@ -559,13 +561,13 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
           <span>Performance color:</span>
           <span
             className="h-2 w-40 rounded-full"
-            style={{ background: 'linear-gradient(90deg, #b91c1c, #4b5563, #15803d)' }}
+            style={{ background: 'linear-gradient(90deg, #991b1b, #475569, #15803d)' }}
           />
           <span>low</span>
           <span>strong</span>
         </div>
         {activeStat && (
-          <div className="mt-3 rounded-lg border border-app-border bg-app-bg p-3">
+          <div className="mt-3 rounded-lg border border-app-border/80 bg-app-deep/20 p-3">
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
               <div>
                 <p className="text-sm font-semibold text-app-ink">{activeStat.category}</p>
@@ -591,7 +593,7 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
 
 function TreemapDetail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md bg-app-panel px-3 py-2">
+    <div className="rounded-md bg-app-panel/70 px-3 py-2 ring-1 ring-app-border/60">
       <span className="block text-app-muted">{label}</span>
       <span className="block font-semibold text-app-ink">{value}</span>
     </div>
@@ -624,25 +626,27 @@ function ActivityHeatmap({ applications }: { applications: Application[] }) {
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(12rem,1fr)_auto_minmax(15rem,1fr)] lg:items-stretch">
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
         <div className="flex min-h-20 items-center justify-center gap-2 rounded-xl border border-app-border bg-app-bg px-3 py-3">
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => changeMonth(-1)}
-            className="grid h-7 w-7 place-items-center rounded-md border border-app-border text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
+            className="h-7 w-7 grid place-items-center rounded-md border border-app-border text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
             aria-label="Previous month"
           >
             <ChevronLeft size={14} />
-          </button>
+          </Button>
           <p className="min-w-32 text-center text-xs font-semibold text-app-ink">
             {monthLabel}
           </p>
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => changeMonth(1)}
-            className="grid h-7 w-7 place-items-center rounded-md border border-app-border text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
+            className="h-7 w-7 grid place-items-center rounded-md border border-app-border text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
             aria-label="Next month"
           >
             <ChevronRight size={14} />
-          </button>
+          </Button>
         </div>
         <ActivitySummaryTile
           label="This month"
@@ -689,7 +693,7 @@ function ActivityHeatmap({ applications }: { applications: Application[] }) {
               onFocus={() => setActiveDate(cell.date)}
               whileHover={{ scale: 1.12, zIndex: 2 }}
               transition={{ duration: 0.15 }}
-              className={`size-6 rounded-[4px] ring-1 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+              className={`size-6 rounded-sm ring-1 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
                 cell.inMonth ? 'ring-app-border' : 'opacity-35 ring-transparent'
               }`}
               style={{ backgroundColor: getActivityColor(cell.count, max) }}
@@ -872,8 +876,8 @@ function findBalancedSplitIndex(stats: TreemapGroupStat[]) {
 }
 
 function getPerformanceColor(score: number) {
-  if (score >= 50) return interpolateHexColor('#4b5563', '#15803d', (score - 50) / 50)
-  return interpolateHexColor('#b91c1c', '#4b5563', score / 50)
+  if (score >= 50) return interpolateHexColor('#475569', '#15803d', (score - 50) / 50)
+  return interpolateHexColor('#991b1b', '#475569', score / 50)
 }
 
 function getTreemapCategory(application: Application, groupBy: TreemapGroup) {

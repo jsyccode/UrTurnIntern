@@ -4,17 +4,14 @@ import {
   CalendarClock,
   CheckCircle2,
   FileText,
-  Sparkles,
 } from 'lucide-react'
-import { AnimatedGridPattern } from '@/components/ui/animated-grid-pattern'
-import { AnimatedShinyText } from '@/components/ui/animated-shiny-text'
 import { BlurFade } from '@/components/ui/blur-fade'
 import { MagicCard } from '@/components/ui/magic-card'
 import { MorphingText } from '@/components/ui/morphing-text'
 import { ProgressiveBlur } from '@/components/ui/progressive-blur'
-import { cn } from '@/lib/utils'
 import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
 import { AppLogo } from '@/components/AppLogo'
+import mascotFull from '@/assets/mascot-full.webp'
 import './auth.css'
 
 interface Props {
@@ -37,7 +34,7 @@ const pipeline = [
   {
     label: 'Interview',
     count: 2,
-    accent: '#34d399',
+    accent: '#22d3ee',
     cards: [
       { company: 'Stripe', role: 'Software Engineer Intern', meta: 'Tue, 10:30' },
     ],
@@ -58,18 +55,6 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
   return (
     <main className="auth-page">
       <ThemeSwitcher className="auth-theme-switcher" showLabel />
-      <AnimatedGridPattern
-        width={44}
-        height={44}
-        numSquares={28}
-        maxOpacity={0.08}
-        duration={5}
-        repeatDelay={1.5}
-        className={cn(
-          'auth-grid',
-          '[mask-image:radial-gradient(ellipse_at_center,white,transparent_78%)]',
-        )}
-      />
 
       <section className="auth-layout">
         <div className="auth-preview">
@@ -82,10 +67,7 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
           <div className="auth-preview-copy">
             <BlurFade delay={0.12} direction="right">
               <div className="auth-kicker">
-                <Sparkles size={14} aria-hidden="true" />
-                <AnimatedShinyText className="auth-kicker-shine">
-                  Your application command center
-                </AnimatedShinyText>
+                Your application command center
               </div>
               <h2>
                 Make your internship search
@@ -96,7 +78,7 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
                     'tailored to every role.',
                     'always moving forward.',
                   ]}
-                  className="auth-morphing-text"
+                  className="auth-headline-accent"
                 />
               </h2>
               <p>
@@ -192,6 +174,20 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
               Built for the messy middle between applying and getting the offer.
             </p>
           </BlurFade>
+
+          <BlurFade delay={0.4} direction="up" className="auth-mascot-wrap">
+            <motion.img
+              src={mascotFull}
+              alt=""
+              aria-hidden="true"
+              className="auth-mascot"
+              animate={reducedMotion ? undefined : {
+                y: [0, -14, 0],
+                rotate: [-2, 2, -2],
+              }}
+              transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
+            />
+          </BlurFade>
         </div>
 
         <div className="auth-form-area">
@@ -202,10 +198,10 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
             <MagicCard
               className="auth-magic-card"
               gradientSize={240}
-              gradientColor="#34d399"
+              gradientColor="#8b5cf6"
               gradientOpacity={0.1}
-              gradientFrom="#6ee7b7"
-              gradientTo="#0f766e"
+              gradientFrom="#c4b5fd"
+              gradientTo="#5b21b6"
             >
               <div className="auth-card">
                 <header className="auth-card-header">

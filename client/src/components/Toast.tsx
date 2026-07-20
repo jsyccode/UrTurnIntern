@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { ToastContext, type ToastType } from './toastContext'
+import { Button } from '@/components/ui/button'
 
 // Lightweight app-wide toast system. Wrap the app in <ToastProvider> once, then
 // call `useToast().showToast(message, type)` from anywhere (see toastContext) to
@@ -37,14 +38,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed bottom-4 right-4 z-50 flex w-72 flex-col gap-2">
         {toasts.map((t) => (
-          <button
+          <Button
             key={t.id}
             type="button"
+            variant="ghost"
             onClick={() => dismiss(t.id)}
-            className={`rounded-xl border px-3 py-2 text-left text-xs shadow-sm transition hover:opacity-90 ${TOAST_STYLES[t.type]}`}
+            className={`h-auto w-full block rounded-xl border px-3 py-2 text-left text-xs shadow-sm transition hover:opacity-90 ${TOAST_STYLES[t.type]}`}
           >
             {t.message}
-          </button>
+          </Button>
         ))}
       </div>
     </ToastContext.Provider>

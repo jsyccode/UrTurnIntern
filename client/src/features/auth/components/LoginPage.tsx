@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { BlurFade } from '@/components/ui/blur-fade'
 import { RippleButton } from '@/components/ui/ripple-button'
+import { Button } from '@/components/ui/button'
 import { supabase } from '@/lib/supabase'
 import { AuthShell } from './AuthShell'
 
@@ -40,13 +41,14 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
       footer={
         <>
           New to InternshipTracker?{' '}
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={onSwitchToSignUp}
-            className="auth-text-button"
+            className="h-auto w-auto auth-text-button"
           >
             Create an account
-          </button>
+          </Button>
         </>
       }
     >
@@ -75,8 +77,9 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
               placeholder="Enter your password"
               className="auth-input"
             />
-            <button
+            <Button
               type="button"
+              variant="ghost"
               className="auth-password-toggle"
               onClick={() => setShowPassword((visible) => !visible)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
@@ -87,7 +90,7 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
               ) : (
                 <Eye size={16} aria-hidden="true" />
               )}
-            </button>
+            </Button>
           </div>
         </FieldLabel>
         {error && (
@@ -101,7 +104,7 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
           type="submit"
           disabled={loading}
           className="auth-submit"
-          rippleColor="#6ee7b7"
+          rippleColor="#ddd6fe"
         >
           <span>{loading ? 'Signing in…' : 'Sign in'}</span>
           {loading ? (

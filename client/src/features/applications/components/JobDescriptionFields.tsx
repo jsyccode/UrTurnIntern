@@ -3,15 +3,13 @@ interface Props {
   onJobDescriptionChange: (value: string) => void
   sourceUrl?: string
   onSourceUrlChange?: (value: string) => void
-  // When false, the optional Job URL input is hidden. The Add page hides it
-  // because it already has a "Listing URL" field that doubles as the source URL.
   showUrl?: boolean
   rows?: number
   disabled?: boolean
 }
 
-// Presentational Job-URL + Job-description inputs, shared by the Add form and the
-// Job Context tab so the paste-and-analyze UI stays consistent.
+const fieldClass = 'w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-app-accent'
+
 export function JobDescriptionFields({
   jobDescription,
   onJobDescriptionChange,
@@ -32,7 +30,7 @@ export function JobDescriptionFields({
             value={sourceUrl}
             onChange={(e) => onSourceUrlChange?.(e.target.value)}
             disabled={disabled}
-            className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
+            className={fieldClass}
           />
         </div>
       )}
@@ -44,7 +42,7 @@ export function JobDescriptionFields({
           onChange={(e) => onJobDescriptionChange(e.target.value)}
           rows={rows}
           disabled={disabled}
-          className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400 resize-none"
+          className={`${fieldClass} resize-none`}
         />
       </div>
     </div>

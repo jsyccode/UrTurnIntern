@@ -1,8 +1,6 @@
 import { useId, useState } from 'react'
+import { Button } from '@/components/ui/button'
 
-// A single item to display in the list. Works for both persisted documents
-// (signed `url`, server `mimeType`) and not-yet-uploaded files selected on the
-// Add page (object-URL `url`, the File's `type`).
 export type DocumentDisplayItem = {
   id: string
   name: string
@@ -17,9 +15,6 @@ interface Props {
   busy?: boolean
 }
 
-// Presentational drag-and-drop document zone. Stateless except for the local
-// image preview. Parents decide where the files go (upload immediately in the
-// detail panel, or hold locally on the Add page).
 export function DocumentUploadSection({ documents, onAddDocuments, onRemove, busy }: Props) {
   const inputId = useId()
   const [previewDocument, setPreviewDocument] = useState<DocumentDisplayItem | null>(null)
@@ -50,7 +45,7 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
           event.preventDefault()
           handleFiles(event.dataTransfer.files)
         }}
-        className="block rounded-lg border border-dashed border-app-border px-3 py-4 text-center text-xs text-app-muted hover:border-emerald-300 hover:bg-app-bg cursor-pointer"
+        className="block rounded-lg border border-dashed border-app-border px-3 py-4 text-center text-xs text-app-muted hover:border-app-accent hover:bg-app-bg cursor-pointer"
       >
         {busy ? 'Uploading…' : 'Drop files here or browse'}
       </label>
@@ -58,25 +53,27 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
         <div className="mt-2 space-y-1">
           {documents.map((document) => (
             <div key={document.id} className="flex items-center justify-between gap-2">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => setPreviewDocument(document)}
-                className="flex-1 text-left text-sm text-app-accent hover:underline truncate"
+                className="h-auto w-auto justify-start flex-1 text-left text-sm text-app-accent hover:underline truncate"
               >
                 {document.name}
-              </button>
+              </Button>
               {onRemove && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => {
                     if (previewDocument?.id === document.id) setPreviewDocument(null)
                     onRemove(document.id)
                   }}
-                  className="text-xs text-app-faint hover:text-red-600 flex-shrink-0"
+                  className="h-auto w-auto text-xs text-app-faint hover:text-red-600 flex-shrink-0"
                   aria-label={`Remove ${document.name}`}
                 >
                   Remove
-                </button>
+                </Button>
               )}
             </div>
           ))}

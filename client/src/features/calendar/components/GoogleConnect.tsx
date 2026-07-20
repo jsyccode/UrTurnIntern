@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { GoogleStatus } from '../hooks/useGoogleCalendar'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   status: GoogleStatus | null
@@ -42,13 +43,14 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
             <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
             Google connection expired
           </span>
-          <button
+          <Button
+            variant="ghost"
             onClick={() => run(onConnect)}
             disabled={busy}
-            className="font-medium text-app-accent hover:text-app-accent-strong disabled:opacity-50"
+            className="h-auto w-auto font-medium text-app-accent hover:text-app-accent-strong disabled:opacity-50"
           >
             {busy ? 'Reconnecting…' : 'Reconnect'}
-          </button>
+          </Button>
         </div>
         {error && <p className="mt-1 text-[11px] text-red-600">{error}</p>}
       </div>
@@ -63,22 +65,24 @@ export function GoogleConnect({ status, onConnect, onDisconnect }: Props) {
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             Google Calendar connected
           </span>
-          <button
+          <Button
+            variant="ghost"
             onClick={() => run(onDisconnect)}
             disabled={busy}
-            className="text-app-faint hover:text-app-body disabled:opacity-50"
+            className="h-auto w-auto text-app-faint hover:text-app-body disabled:opacity-50"
           >
             Disconnect
-          </button>
+          </Button>
         </div>
       ) : (
-        <button
+        <Button
+          variant="ghost"
           onClick={() => run(onConnect)}
           disabled={busy}
-          className="w-full rounded-lg border border-app-border px-2.5 py-1.5 text-xs text-app-body hover:bg-app-bg disabled:opacity-50"
+          className="h-auto w-full rounded-lg border border-app-border px-2.5 py-1.5 text-xs text-app-body hover:bg-app-bg disabled:opacity-50"
         >
           {busy ? 'Connecting…' : 'Connect Google Calendar'}
-        </button>
+        </Button>
       )}
       {error && <p className="mt-1 text-[11px] text-red-600">{error}</p>}
     </div>

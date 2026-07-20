@@ -52,20 +52,21 @@
 }
 
 :root {
-  --app-bg: #f5f8f6;
+  --app-bg: #f4f7fb;
   --app-panel: #ffffff;
-  --app-soft: #eaf1ed;
-  --app-border: #cbd9d2;
-  --app-input: #bccfc5;
-  --app-ink: #14241d;
-  --app-body: #385047;
-  --app-muted: #587067;
-  --app-faint: #71877e;
-  --app-deep: #15352a;
-  --app-accent: #059669;
-  --app-accent-strong: #047857;
-  --app-accent-soft: #dff5ea;
+  --app-soft: #e7eef8;
+  --app-border: #c7d4e5;
+  --app-input: #b7c7dc;
+  --app-ink: #111f35;
+  --app-body: #354a66;
+  --app-muted: #53677f;
+  --app-faint: #6b7f97;
+  --app-deep: #0f2b4f;
+  --app-accent: #5b3df0;
+  --app-accent-strong: #4527d1;
+  --app-accent-soft: #ece7fd;
   --app-accent-foreground: #ffffff;
+  --app-accent-rgb: 91, 61, 240;
   --app-success: #047857;
   --app-warning: #b45309;
   --app-danger: #be123c;
@@ -77,33 +78,34 @@
   --app-offer: #047857;
   --app-rejected: #be123c;
   --app-input-bg: rgba(255, 255, 255, 0.9);
-  --app-grid-line: rgba(5, 150, 105, 0.045);
-  --app-page-glow: rgba(16, 185, 129, 0.12);
-  --app-page-blue-glow: rgba(14, 165, 233, 0.07);
+  --app-grid-line: rgba(var(--app-accent-rgb), 0.045);
+  --app-page-glow: rgba(var(--app-accent-rgb), 0.12);
+  --app-page-blue-glow: rgba(14, 165, 233, 0.08);
   --app-page-sheen: rgba(255, 255, 255, 0.52);
   --app-column-surface: rgba(255, 255, 255, 0.94);
   --app-card-from: rgba(255, 255, 255, 0.98);
-  --app-card-to: rgba(238, 246, 242, 0.98);
+  --app-card-to: rgba(238, 244, 252, 0.98);
   --app-overdue-from: rgba(255, 241, 242, 0.98);
   --app-overdue-to: rgba(255, 247, 247, 0.98);
   --app-progress-track: rgba(203, 217, 210, 0.8);
 }
 
 .dark {
-  --app-bg: #101c18;
-  --app-panel: #182a23;
-  --app-soft: #21372f;
-  --app-border: #36594c;
-  --app-input: #40685a;
-  --app-ink: #edf8f3;
-  --app-body: #c9ddd4;
-  --app-muted: #bfd1c9;
-  --app-faint: #a3bab0;
-  --app-deep: #0a1411;
-  --app-accent: #10b981;
-  --app-accent-strong: #34d399;
-  --app-accent-soft: #1b4435;
-  --app-accent-foreground: #04100c;
+  --app-bg: #081320;
+  --app-panel: #0e1d31;
+  --app-soft: #16283f;
+  --app-border: #29415f;
+  --app-input: #335072;
+  --app-ink: #eef6ff;
+  --app-body: #cadbf0;
+  --app-muted: #b9cbe2;
+  --app-faint: #99aec9;
+  --app-deep: #06101f;
+  --app-accent: #8b7cf6;
+  --app-accent-strong: #a78bfa;
+  --app-accent-soft: #2a1b54;
+  --app-accent-foreground: #140d29;
+  --app-accent-rgb: 139, 124, 246;
   --app-success: #6ee7b7;
   --app-warning: #fcd34d;
   --app-danger: #fda4af;
@@ -114,17 +116,17 @@
   --app-interview: #a5f3fc;
   --app-offer: #a7f3d0;
   --app-rejected: #fecdd3;
-  --app-input-bg: rgba(12, 27, 22, 0.78);
-  --app-grid-line: rgba(110, 231, 183, 0.025);
-  --app-page-glow: rgba(16, 185, 129, 0.18);
-  --app-page-blue-glow: rgba(14, 165, 233, 0.1);
+  --app-input-bg: rgba(9, 22, 38, 0.78);
+  --app-grid-line: rgba(var(--app-accent-rgb), 0.05);
+  --app-page-glow: rgba(var(--app-accent-rgb), 0.2);
+  --app-page-blue-glow: rgba(14, 165, 233, 0.11);
   --app-page-sheen: rgba(255, 255, 255, 0.018);
-  --app-column-surface: rgba(31, 48, 42, 0.92);
-  --app-card-from: rgba(42, 64, 55, 0.97);
-  --app-card-to: rgba(25, 44, 36, 0.97);
+  --app-column-surface: rgba(18, 35, 56, 0.92);
+  --app-card-from: rgba(23, 43, 68, 0.97);
+  --app-card-to: rgba(12, 28, 48, 0.97);
   --app-overdue-from: rgba(64, 20, 27, 0.72);
   --app-overdue-to: rgba(24, 16, 17, 0.96);
-  --app-progress-track: rgba(54, 89, 76, 0.62);
+  --app-progress-track: rgba(41, 65, 95, 0.62);
 }
 
 html,
@@ -136,8 +138,15 @@ body,
   min-height: 100vh;
   background: var(--app-bg);
   color: var(--app-ink);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2 {
+  font-family: 'Fraunces Variable', ui-serif, Georgia, serif;
+  font-weight: 500;
+  font-optical-sizing: auto;
 }
 
 body {
@@ -146,7 +155,7 @@ body {
 
 ::selection {
   color: #ffffff;
-  background: #059669;
+  background: var(--app-accent);
 }
 
 .app-page {
@@ -170,7 +179,7 @@ body {
   content: '';
   background:
     linear-gradient(115deg, var(--app-page-sheen), transparent 28%),
-    radial-gradient(circle at 50% 110%, rgba(16, 185, 129, 0.065), transparent 34rem);
+    radial-gradient(circle at 50% 110%, rgba(var(--app-accent-rgb), 0.07), transparent 34rem);
 }
 
 .app-page input,
@@ -193,8 +202,8 @@ body {
 .app-page input:focus,
 .app-page select:focus,
 .app-page textarea:focus {
-  border-color: rgba(52, 211, 153, 0.75);
-  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.11);
+  border-color: rgba(var(--app-accent-rgb), 0.75);
+  box-shadow: 0 0 0 3px rgba(var(--app-accent-rgb), 0.12);
 }
 
 @media (prefers-reduced-motion: reduce) {

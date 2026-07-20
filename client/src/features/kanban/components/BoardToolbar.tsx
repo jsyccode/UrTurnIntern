@@ -2,15 +2,20 @@ import { Filter, Search } from 'lucide-react'
 
 import { AnimatedShinyText } from '@/components/ui/animated-shiny-text'
 import { NumberTicker } from '@/components/ui/number-ticker'
+import { Button } from '@/components/ui/button'
 import type { ApplicationStatus, Platform } from '@/features/applications/types'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  APPLICATION_PLATFORMS,
+  APPLICATION_STATUS_ORDER,
+  formatApplicationStatus,
+} from '@/features/applications/uiOptions'
 
-const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected']
-const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
+const STATUSES: ApplicationStatus[] = APPLICATION_STATUS_ORDER.filter((status) => status !== 'ghosted')
 
 interface Props {
   totalCount: number
@@ -54,7 +59,7 @@ export function BoardToolbar({
             </p>
           </div>
           <div
-            className="hidden items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/8 px-3 py-1.5 shadow-[0_8px_26px_-18px_rgba(52,211,153,0.7)] sm:flex"
+            className="hidden items-center gap-2 rounded-xl border border-app-accent-strong/20 bg-app-accent-soft px-3 py-1.5 shadow-[0_8px_26px_-18px_rgba(var(--app-accent-rgb),0.45)] sm:flex"
             aria-label={`${submittedCount} applications submitted so far`}
           >
             <NumberTicker
@@ -82,19 +87,20 @@ export function BoardToolbar({
               value={searchQuery}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Search applications"
-              className="w-full rounded-xl border border-app-border bg-app-bg py-2 pl-9 pr-3 text-xs text-app-ink outline-none transition placeholder:text-app-faint focus:border-emerald-400 focus:bg-app-panel focus:ring-2 focus:ring-emerald-100"
+              className="w-full rounded-xl border border-app-border bg-app-bg py-2 pl-9 pr-3 text-xs text-app-ink outline-none transition placeholder:text-app-faint focus:border-app-accent focus:bg-app-panel focus:ring-2 focus:ring-app-accent/20"
             />
           </label>
 
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   aria-label="Filter and sort applications"
-                  className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                  className={`h-auto w-auto flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
                     status !== 'all' || platform !== 'all'
-                      ? 'border-emerald-200 bg-app-accent-soft text-app-accent-strong'
+                      ? 'border-app-accent-strong/30 bg-app-accent-soft text-app-accent-strong'
                       : 'border-app-border text-app-muted hover:bg-app-bg'
                   }`}
                 />
@@ -150,7 +156,7 @@ function FilterControls({
           onChange={(value) => onPlatformChange(value as 'all' | Platform)}
           options={[
             { value: 'all', label: 'All platforms' },
-            ...PLATFORMS.map((value) => ({ value, label: value })),
+            ...APPLICATION_PLATFORMS.map((value) => ({ value, label: value })),
           ]}
         />
         <FilterSelect
@@ -166,17 +172,18 @@ function FilterControls({
         />
       </div>
       <div className="mt-3 flex items-center justify-between">
-        <button
+        <Button
           type="button"
+          variant="ghost"
           onClick={() => {
             onStatusChange('all')
             onPlatformChange('all')
             onSortChange('newest')
           }}
-          className="text-xs text-app-muted hover:text-app-ink"
+          className="h-auto w-auto text-xs text-app-muted hover:text-app-ink"
         >
           Reset
-        </button>
+        </Button>
         <span className="text-[10px] text-app-faint">Updates instantly</span>
       </div>
     </div>
@@ -211,6 +218,5 @@ function FilterSelect({
 }
 
 function statusLabel(status: ApplicationStatus) {
-  if (status === 'oa') return 'OA'
-  return status.charAt(0).toUpperCase() + status.slice(1)
+  return formatApplicationStatus(status)
 }

@@ -13,15 +13,13 @@ import {
 } from '@/features/resumes/types'
 import { Button } from '@/components/ui/button'
 
-// Controlled structured editor for a ResumeJson. The parent owns the draft state
-// and the Save/Cancel actions; this component only emits the next value.
 interface Props {
   value: ResumeJson
   onChange: (next: ResumeJson) => void
 }
 
 const inputClass =
-  'w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400'
+  'w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-app-accent'
 const labelClass = 'block text-xs font-medium text-app-muted mb-1'
 
 function Field({
@@ -74,8 +72,6 @@ function CommaList({
   )
 }
 
-// Editable list of bullet texts (existing tags/technologies/metrics metadata is
-// preserved on edit so AI matching keeps working).
 function BulletsEditor({
   bullets,
   onChange,
@@ -95,24 +91,26 @@ function BulletsEditor({
               placeholder="Describe an achievement…"
               onChange={(e) => onChange(bullets.map((x) => (x.id === b.id ? { ...x, text: e.target.value } : x)))}
             />
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => onChange(bullets.filter((x) => x.id !== b.id))}
-              className="text-xs text-app-faint hover:text-red-600 shrink-0 px-1"
+              className="h-auto w-auto text-xs text-app-faint hover:text-red-600 shrink-0 px-1"
               aria-label="Remove bullet"
             >
               ✕
-            </button>
+            </Button>
           </div>
         ))}
       </div>
-      <button
+      <Button
         type="button"
+        variant="ghost"
         onClick={() => onChange([...bullets, createEmptyResumeBullet('')])}
-        className="mt-1.5 text-xs text-app-accent hover:underline"
+        className="h-auto w-auto mt-1.5 text-xs text-app-accent hover:underline"
       >
         + Add bullet
-      </button>
+      </Button>
     </div>
   )
 }
@@ -129,13 +127,14 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function EntryCard({ children, onRemove }: { children: React.ReactNode; onRemove: () => void }) {
   return (
     <div className="border border-app-border rounded-lg p-3 mb-3 relative">
-      <button
+      <Button
         type="button"
+        variant="ghost"
         onClick={onRemove}
-        className="absolute top-2 right-2 text-xs text-app-faint hover:text-red-600"
+        className="h-auto w-auto absolute top-2 right-2 text-xs text-app-faint hover:text-red-600"
       >
         Remove
-      </button>
+      </Button>
       {children}
     </div>
   )

@@ -5,10 +5,13 @@ import type { CalendarEvent } from '@/features/calendar/types'
 import { formatLocalDate, getAutomaticDeadline, hasAutomaticDeadline } from '../deadlineUtils'
 import { DocumentUploadSection, type DocumentDisplayItem } from './DocumentUploadSection'
 import { JobDescriptionFields } from './JobDescriptionFields'
+import {
+  APPLICATION_PLATFORMS,
+  APPLICATION_STATUS_ORDER,
+  formatApplicationStatus,
+} from '@/features/applications/uiOptions'
 
-const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
-const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
-const TODAY = toLocalDateValue(new Date().toISOString())
+const fieldClass = 'w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-app-accent'
 
 function toDateInputValue(value?: string) {
   return value?.slice(0, 10) ?? ''
@@ -57,8 +60,6 @@ export function AddApplicationForm({
   const [notes, setNotes]       = useState(prefill?.notes ?? '')
   const [error, setError]       = useState('')
   const [submitting, setSubmitting] = useState(false)
-  // Files chosen before the application exists. Held locally with object-URL
-  // previews and uploaded by the parent once the application is created.
   const [pendingDocs, setPendingDocs] = useState<{ id: string; file: File; url: string }[]>([])
   const [jobDescription, setJobDescription] = useState(prefill?.jobDescription ?? '')
   const [interviewDate, setInterviewDate] = useState(
@@ -68,6 +69,7 @@ export function AddApplicationForm({
     toLocalTimeValue(interviewEvent?.startsAt)
   )
   const [interviewNotes, setInterviewNotes] = useState(interviewEvent?.description ?? '')
+  const today = toLocalDateValue(new Date().toISOString())
 
   function handleAddFiles(files: FileList) {
     const added = Array.from(files).map((file, i) => ({
@@ -106,7 +108,7 @@ export function AddApplicationForm({
       setError('Enter both the interview date and start time.')
       return
     }
-    if (status === 'interview' && interviewDate && interviewDate < TODAY) {
+    if (status === 'interview' && interviewDate && interviewDate < today) {
       setError('Interview date cannot be in the past.')
       return
     }
@@ -118,7 +120,7 @@ export function AddApplicationForm({
       status !== 'interview' &&
       !hasAutomaticDeadline(status) &&
       deadline &&
-      deadline < TODAY
+      deadline < today
     ) {
       setError('Deadline cannot be in the past.')
       return
@@ -168,7 +170,7 @@ export function AddApplicationForm({
         <div>
           <label className="text-xs text-app-muted mb-1 block">Company *</label>
           <input
-            className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
+            className={fieldClass}
             value={company}
             onChange={e => setCompany(e.target.value)}
             placeholder="e.g. Grab"
@@ -177,7 +179,7 @@ export function AddApplicationForm({
         <div>
           <label className="text-xs text-app-muted mb-1 block">Role *</label>
           <input
-            className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
+            className={fieldClass}
             value={role}
             onChange={e => setRole(e.target.value)}
             placeholder="e.g. SWE Intern"
@@ -188,30 +190,31 @@ export function AddApplicationForm({
       <div className="mb-3">
         <label className="text-xs text-app-muted mb-1 block">Platform</label>
         <select
-          className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
+          className={fieldClass}
           value={platform}
           onChange={e => setPlatform(e.target.value as Platform)}
         >
-          {PLATFORMS.map(p => <option key={p}>{p}</option>)}
+          {APPLICATION_PLATFORMS.map((p) => <option key={p}>{p}</option>)}
         </select>
       </div>
 
       <div className="mb-3">
         <label className="text-xs text-app-muted mb-1 block">Status</label>
         <div className="flex flex-wrap gap-2">
-          {STATUSES.map(s => (
-            <button
+          {APPLICATION_STATUS_ORDER.map((s) => (
+            <Button
               type="button"
+              variant="ghost"
               key={s}
               onClick={() => setStatus(s)}
-              className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+              className={`h-auto w-auto px-3 py-1 rounded-full text-xs border transition-colors ${
                 status === s
-                  ? 'bg-emerald-400/10 border-emerald-400 text-app-success font-medium'
+                  ? 'bg-app-accent-soft border-app-accent text-app-accent-strong font-medium'
                   : 'border-app-border text-app-muted hover:bg-app-bg'
               }`}
             >
-              {s.charAt(0).toUpperCase() + s.slice(1)}
-            </button>
+              {formatApplicationStatus(s)}
+            </Button>
           ))}
         </div>
       </div>
@@ -224,8 +227,8 @@ export function AddApplicationForm({
             </label>
             <input
               type="date"
-              min={TODAY}
-              className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
+              min={today}
+              className={fieldClass}
               value={deadline}
               onChange={e => setDeadline(e.target.value)}
             />
@@ -248,7 +251,7 @@ export function AddApplicationForm({
         <div>
           <label className="text-xs text-app-muted mb-1 block">Listing URL</label>
           <input
-            className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400"
+            className={fieldClass}
             value={url}
             onChange={e => setUrl(e.target.value)}
             placeholder="https://..."
@@ -259,7 +262,7 @@ export function AddApplicationForm({
       <div className="mb-4">
         <label className="text-xs text-app-muted mb-1 block">Notes</label>
         <textarea
-          className="w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-emerald-400 resize-none"
+          className={`${fieldClass} resize-none`}
           rows={3}
           value={notes}
           onChange={e => setNotes(e.target.value)}
@@ -275,10 +278,10 @@ export function AddApplicationForm({
               <span className="mb-1 block text-xs text-app-muted">Interview date</span>
               <input
                 type="date"
-                min={TODAY}
+                min={today}
                 value={interviewDate}
                 onChange={(e) => setInterviewDate(e.target.value)}
-                className="w-full rounded-lg border border-app-border bg-app-panel px-3 py-2 text-sm"
+                className={fieldClass}
               />
             </label>
             <label>
@@ -287,7 +290,7 @@ export function AddApplicationForm({
                 type="time"
                 value={interviewTime}
                 onChange={(e) => setInterviewTime(e.target.value)}
-                className="w-full rounded-lg border border-app-border bg-app-panel px-3 py-2 text-sm"
+                className={fieldClass}
               />
             </label>
           </div>
@@ -297,7 +300,7 @@ export function AddApplicationForm({
               value={interviewNotes}
               onChange={(e) => setInterviewNotes(e.target.value)}
               placeholder="Meeting link or preparation note"
-              className="w-full rounded-lg border border-app-border bg-app-panel px-3 py-2 text-sm"
+              className={fieldClass}
             />
           </label>
         </div>

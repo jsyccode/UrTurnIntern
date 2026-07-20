@@ -11,6 +11,7 @@ import type { MatchAnalysis } from '@/features/resumeBuilder/types'
 import type { ResumeJson } from '@/features/resumes/types'
 import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
 import { AppLogo } from '@/components/AppLogo'
+import { Button } from '@/components/ui/button'
 
 interface AIResumeBuilderPageProps {
   accessToken: string
@@ -38,9 +39,9 @@ function TailorButton({ variant = 'plain', label = 'Tailor' }: { variant?: 'plai
       ? 'bg-app-accent text-white border-app-accent'
       : 'border-app-border text-app-muted'
   return (
-    <button type="button" disabled title="AI tailoring — coming in a later phase" className={`${base} ${styles}`}>
+    <Button type="button" variant="ghost" disabled title="AI tailoring — coming in a later phase" className={`h-auto w-auto ${base} ${styles}`}>
       {label}
-    </button>
+    </Button>
   )
 }
 
@@ -97,29 +98,31 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
   const topbarActions = (
     <div className="flex items-center gap-2">
       <ThemeSwitcher />
-      <button
+      <Button
         type="button"
+        variant="ghost"
         onClick={onOpenResumes}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-1.5 text-xs text-app-body transition-colors hover:bg-app-soft"
+        className="h-auto w-auto inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-1.5 text-xs text-app-body transition-colors hover:bg-app-soft"
       >
         <Files size={14} />
         <span className="hidden sm:inline">Resume library</span>
         <span className="sm:hidden">Resumes</span>
-      </button>
+      </Button>
     </div>
   )
 
   const topbarTitle = (title: string, subtitle: string) => (
     <div className="flex min-w-0 items-center gap-2">
-      <button
+      <Button
         type="button"
+        variant="ghost"
         onClick={onBack}
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
+        className="h-8 w-8 grid shrink-0 place-items-center rounded-lg text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
         aria-label="Back to applications"
         title="Back to applications"
       >
         <ArrowLeft size={16} />
-      </button>
+      </Button>
       <AppLogo size={28} />
       <div className="min-w-0">
         <span className="block truncate text-sm font-semibold text-app-ink">{title}</span>
@@ -201,9 +204,13 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
                     activeSection === s.key ? 'bg-app-accent-soft border border-emerald-200' : 'hover:bg-app-bg'
                   }`}
                 >
-                  <button onClick={() => setActiveSection(s.key)} className="text-sm text-left flex-1 truncate">
+                  <Button
+                    variant="ghost"
+                    onClick={() => setActiveSection(s.key)}
+                    className="h-auto w-auto justify-start text-sm text-left flex-1 truncate"
+                  >
                     {s.label}
-                  </button>
+                  </Button>
                   <TailorButton />
                 </div>
               ))}

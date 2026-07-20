@@ -32,15 +32,16 @@ export function ResumeLibraryPage({
     <div className="min-h-screen app-page">
       <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-app-border bg-app-panel/90 px-5 backdrop-blur-xl">
         <div className="flex min-w-0 items-center gap-2">
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={onBack}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
+            className="h-8 w-8 grid shrink-0 place-items-center rounded-lg text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
             aria-label="Back to applications"
             title="Back to applications"
           >
             <ArrowLeft size={16} />
-          </button>
+          </Button>
           <AppLogo size={28} />
           <div className="min-w-0">
             <span className="block truncate text-sm font-semibold text-app-ink">Resumes</span>
@@ -49,15 +50,16 @@ export function ResumeLibraryPage({
         </div>
         <div className="flex items-center gap-2">
           <ThemeSwitcher />
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={onOpenAIBuilder}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-1.5 text-xs text-app-body transition-colors hover:bg-app-soft"
+            className="h-auto w-auto inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-1.5 text-xs text-app-body transition-colors hover:bg-app-soft"
           >
             <Sparkles size={14} />
             <span className="hidden sm:inline">AI Resume Builder</span>
             <span className="sm:hidden">AI Builder</span>
-          </button>
+          </Button>
         </div>
       </div>
 

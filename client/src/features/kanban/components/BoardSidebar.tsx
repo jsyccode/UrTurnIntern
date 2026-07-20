@@ -24,6 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   calendarOpen: boolean
@@ -131,9 +132,10 @@ export function BoardSidebar({
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <button
+              <Button
                 type="button"
-                className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[10px] font-medium text-app-muted transition hover:bg-app-soft hover:text-app-ink"
+                variant="ghost"
+                className="h-auto w-auto flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[10px] font-medium text-app-muted transition hover:bg-app-soft hover:text-app-ink"
               />
             }
           >
@@ -178,11 +180,12 @@ function MobileNavButton({
   onClick?: () => void | Promise<void>
 }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
       onClick={() => void onClick?.()}
       title={label}
-      className={`flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[10px] font-medium transition ${
+      className={`h-auto w-auto flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[10px] font-medium transition ${
         active
           ? 'bg-app-deep text-white shadow-inner'
           : 'text-app-muted hover:bg-app-soft hover:text-app-ink'
@@ -190,6 +193,6 @@ function MobileNavButton({
     >
       {icon}
       <span className="truncate">{label}</span>
-    </button>
+    </Button>
   )
 }

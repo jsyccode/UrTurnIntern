@@ -5,6 +5,7 @@ import { DocumentDetailsModal } from './DocumentDetailsModal'
 import { UploadDropzone, type UploadInput } from './UploadDropzone'
 import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
 import { AppLogo } from '@/components/AppLogo'
+import { Button } from '@/components/ui/button'
 
 type Filter = 'all' | DocumentKind
 
@@ -51,12 +52,13 @@ export function DocumentLibrary({
     <div className="min-h-screen app-page">
       <div className="bg-app-panel border-b border-app-border px-5 h-12 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button
+          <Button
+            variant="ghost"
             onClick={() => onBack?.()}
-            className="text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors text-app-muted"
+            className="h-auto w-auto text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors text-app-muted"
           >
             ← Back
-          </button>
+          </Button>
           <div className="flex items-center gap-2">
             <AppLogo size={28} />
             <span className="text-sm font-semibold">Documents</span>
@@ -73,17 +75,18 @@ export function DocumentLibrary({
 
         <div className="flex flex-wrap gap-2">
           {FILTERS.map(f => (
-            <button
+            <Button
               key={f.value}
+              variant="ghost"
               onClick={() => setFilter(f.value)}
-              className={`px-3 py-1 rounded-full text-xs border transition-colors ${
+              className={`h-auto w-auto px-3 py-1 rounded-full text-xs border transition-colors ${
                 filter === f.value
                   ? 'bg-emerald-400/10 border-emerald-400 text-app-success font-medium'
                   : 'border-app-border text-app-muted hover:bg-app-bg'
               }`}
             >
               {f.label}
-            </button>
+            </Button>
           ))}
         </div>
 
