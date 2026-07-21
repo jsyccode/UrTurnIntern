@@ -37,6 +37,7 @@ interface Props {
   onOpenResumes?: () => void
   onOpenAIBuilder?: () => void
   onOpenNotifications?: () => void
+  notificationUnreadCount?: number
   onOpenGhosted: () => void
   onLogout: () => void | Promise<void>
 }
@@ -51,9 +52,11 @@ export function BoardSidebar({
   onOpenResumes,
   onOpenAIBuilder,
   onOpenNotifications,
+  notificationUnreadCount = 0,
   onOpenGhosted,
   onLogout,
 }: Props) {
+  const hasUnreadNotifications = notificationUnreadCount > 0
   return (
     <>
       <Sidebar>
@@ -89,7 +92,17 @@ export function BoardSidebar({
             />
             <SidebarLink
               onClick={onOpenNotifications}
-              link={{ label: 'Notifications', icon: <Bell size={17} className="shrink-0" /> }}
+              link={{
+                label: 'Notifications',
+                icon: (
+                  <span className="relative inline-flex shrink-0">
+                    <Bell size={17} className="shrink-0" />
+                    {hasUnreadNotifications && (
+                      <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-app-panel" />
+                    )}
+                  </span>
+                ),
+              }}
             />
 
             <SidebarSectionLabel>Archive</SidebarSectionLabel>
@@ -146,7 +159,12 @@ export function BoardSidebar({
               />
             }
           >
-            <MoreHorizontal size={18} />
+            <span className="relative inline-flex shrink-0">
+              <MoreHorizontal size={18} />
+              {hasUnreadNotifications && (
+                <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-app-panel" />
+              )}
+            </span>
             <span>More</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -164,7 +182,12 @@ export function BoardSidebar({
               AI Builder
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void onOpenNotifications?.()} className="gap-2 px-2.5 py-2 text-xs">
-              <Bell size={15} />
+              <span className="relative inline-flex shrink-0">
+                <Bell size={15} />
+                {hasUnreadNotifications && (
+                  <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-red-500" />
+                )}
+              </span>
               Notifications
             </DropdownMenuItem>
             <DropdownMenuSeparator />

@@ -5,7 +5,9 @@ import {
   callbackMailHandler,
   connectMailHandler,
   disconnectMailHandler,
+  getUnreadMailNotificationCountHandler,
   listMailNotificationsHandler,
+  markAllMailNotificationsReadHandler,
   markMailNotificationReadHandler,
   resolveMailSuggestionHandler,
   scanMailHandler,
@@ -31,6 +33,16 @@ googleMailRouter.get("/status", requireAuth, wrap(statusMailHandler));
 googleMailRouter.delete("/connect", requireAuth, wrap(disconnectMailHandler));
 googleMailRouter.post("/scan", requireAuth, wrap(scanMailHandler));
 googleMailRouter.get("/notifications", requireAuth, wrap(listMailNotificationsHandler));
+googleMailRouter.get(
+  "/notifications/unread-count",
+  requireAuth,
+  wrap(getUnreadMailNotificationCountHandler)
+);
+googleMailRouter.patch(
+  "/notifications/read-all",
+  requireAuth,
+  wrap(markAllMailNotificationsReadHandler)
+);
 googleMailRouter.patch(
   "/notifications/:id/read",
   requireAuth,

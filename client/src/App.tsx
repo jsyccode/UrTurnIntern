@@ -13,6 +13,7 @@ import { ResumeLibraryPage } from '@/features/resumes/components/ResumeLibraryPa
 import { ResumeDetailPage } from '@/features/resumes/components/ResumeDetailPage'
 import { AIResumeBuilderPage } from '@/features/resumeBuilder/components/AIResumeBuilderPage'
 import { NotificationsPage } from '@/features/notifications/components/NotificationsPage'
+import { useUnreadNotificationCount } from '@/features/notifications/hooks/useUnreadNotificationCount'
 import { InterviewPracticePage } from '@/features/interviewPractice/components/InterviewPracticePage'
 import type { Application } from '@/features/applications/types'
 
@@ -42,6 +43,8 @@ export default function App() {
   const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null)
   const [analyticsApplications, setAnalyticsApplications] = useState<Application[]>([])
   const { showToast } = useToast()
+  const { unreadCount: notificationUnreadCount, setUnreadCount: setNotificationUnreadCount } =
+    useUnreadNotificationCount(session?.access_token ?? '')
   // Supabase only attaches `provider_refresh_token` to the session on the
   // FIRST post-redirect auth event after a "Continue with Google" sign-in
   // (absent on later restored/refreshed sessions). Guards against double-
@@ -245,7 +248,11 @@ export default function App() {
             setSelectedResumeId(null)
             setMainView('aiResumeBuilder')
           }}
-          onOpenNotifications={() => setMainView('notifications')}
+          onOpenNotifications={() => {
+            setNotificationUnreadCount(0)
+            setMainView('notifications')
+          }}
+          notificationUnreadCount={notificationUnreadCount}
           onOpenInterviewPractice={openInterviewPracticeTab}
         />
       ),
