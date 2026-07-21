@@ -58,9 +58,10 @@ Return JSON with exactly this shape:
 
 Create 6 questions. Make them specific enough that a generic answer would feel weak.`;
 
-  // Try the dedicated parse model first, falling back to the general model on transient
-  // failures (but not on quota exhaustion). Use the same thinking-level tuning as the job
-  // description parser so both features share quality/latency characteristics.
+  // GEMINI_MODEL (gemini-3.1-flash-lite) runs first for latency/cost; GEMINI_PARSE_MODEL
+  // is the fallback on transient failures (but not on quota exhaustion). Use the same
+  // thinking-level tuning as the job description parser so both features share
+  // quality/latency characteristics.
   const callModel = (model: string, temperature: number) =>
     withAiRetry(async () => {
       const response = await generateContentGoverned({
@@ -81,14 +82,14 @@ Create 6 questions. Make them specific enough that a generic answer would feel w
 
   let parsed: unknown;
   try {
-    parsed = await callModel(env.GEMINI_PARSE_MODEL, 0.35);
+    parsed = await callModel(env.GEMINI_MODEL, 0.35);
   } catch (err) {
     const isQuota = err instanceof AiServiceError && (err.code === "ai_daily_quota" || err.code === "ai_minute_quota");
     if (isQuota || env.GEMINI_PARSE_MODEL === env.GEMINI_MODEL) throw err;
     console.error(
-      `[interviewPracticeAi] primary model ${env.GEMINI_PARSE_MODEL} failed after retries (${(err as Error).message}); falling back to ${env.GEMINI_MODEL}`
+      `[interviewPracticeAi] primary model ${env.GEMINI_MODEL} failed after retries (${(err as Error).message}); falling back to ${env.GEMINI_PARSE_MODEL}`
     );
-    parsed = await callModel(env.GEMINI_MODEL, 0.35);
+    parsed = await callModel(env.GEMINI_PARSE_MODEL, 0.35);
   }
 
   return parseAiResponse(interviewPracticeSessionSchema, parsed, "interview practice");
@@ -158,14 +159,14 @@ Return JSON with exactly this shape:
 
   let parsed: unknown;
   try {
-    parsed = await callEvalModel(env.GEMINI_PARSE_MODEL, 0.25);
+    parsed = await callEvalModel(env.GEMINI_MODEL, 0.25);
   } catch (err) {
     const isQuota = err instanceof AiServiceError && (err.code === "ai_daily_quota" || err.code === "ai_minute_quota");
     if (isQuota || env.GEMINI_PARSE_MODEL === env.GEMINI_MODEL) throw err;
     console.error(
-      `[interviewPracticeAi] primary model ${env.GEMINI_PARSE_MODEL} failed after retries (${(err as Error).message}); falling back to ${env.GEMINI_MODEL}`
+      `[interviewPracticeAi] primary model ${env.GEMINI_MODEL} failed after retries (${(err as Error).message}); falling back to ${env.GEMINI_PARSE_MODEL}`
     );
-    parsed = await callEvalModel(env.GEMINI_MODEL, 0.25);
+    parsed = await callEvalModel(env.GEMINI_PARSE_MODEL, 0.25);
   }
 
   return parseAiResponse(interviewPracticeFeedbackSchema, parsed, "interview feedback");

@@ -118,13 +118,15 @@ export default function App() {
     await supabase.auth.signOut()
   }
 
-  function openInterviewPracticeTab(applicationId: string) {
+  function openInterviewPractice(applicationId: string) {
     const url = new URL(window.location.href)
     url.search = ''
     url.hash = ''
     url.searchParams.set('view', 'interviewPractice')
     url.searchParams.set('applicationId', applicationId)
-    window.open(url.toString(), '_blank', 'noopener,noreferrer')
+    window.history.pushState({}, '', url.toString())
+    setPracticeApplicationId(applicationId)
+    setMainView('interviewPractice')
   }
 
   function returnToBoardFromPractice() {
@@ -253,7 +255,7 @@ export default function App() {
             setMainView('notifications')
           }}
           notificationUnreadCount={notificationUnreadCount}
-          onOpenInterviewPractice={openInterviewPracticeTab}
+          onOpenInterviewPractice={openInterviewPractice}
         />
       ),
     }
