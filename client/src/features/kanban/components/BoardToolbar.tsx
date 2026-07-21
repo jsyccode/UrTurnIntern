@@ -1,9 +1,10 @@
-import { Filter, Search } from 'lucide-react'
+import { useState } from 'react'
+import { CalendarClock, Filter, Search } from 'lucide-react'
 
-import { AnimatedShinyText } from '@/components/ui/animated-shiny-text'
 import { NumberTicker } from '@/components/ui/number-ticker'
 import { Button } from '@/components/ui/button'
-import type { ApplicationStatus, Platform } from '@/features/applications/types'
+import type { Application, ApplicationStatus, Platform } from '@/features/applications/types'
+import type { CalendarEvent } from '@/features/calendar/types'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +15,8 @@ import {
   APPLICATION_STATUS_ORDER,
   formatApplicationStatus,
 } from '@/features/applications/uiOptions'
+import { TodayPanel } from './TodayPanel'
+import { getTodayActions } from '../todayActions'
 
 const STATUSES: ApplicationStatus[] = APPLICATION_STATUS_ORDER.filter((status) => status !== 'ghosted')
 
@@ -25,10 +28,13 @@ interface Props {
   status: 'all' | ApplicationStatus
   platform: 'all' | Platform
   sort: 'newest' | 'oldest' | 'company' | 'role'
+  applications: Application[]
+  calendarEvents: CalendarEvent[]
   onSearchChange: (value: string) => void
   onStatusChange: (value: 'all' | ApplicationStatus) => void
   onPlatformChange: (value: 'all' | Platform) => void
   onSortChange: (value: 'newest' | 'oldest' | 'company' | 'role') => void
+  onOpenApplication: (application: Application) => void
 }
 
 export function BoardToolbar({
@@ -39,12 +45,18 @@ export function BoardToolbar({
   status,
   platform,
   sort,
+  applications,
+  calendarEvents,
   onSearchChange,
   onStatusChange,
   onPlatformChange,
   onSortChange,
+  onOpenApplication,
 }: Props) {
   const filtered = visibleCount !== totalCount
+  const [todayOpen, setTodayOpen] = useState(false)
+  const todayActions = getTodayActions(applications, calendarEvents)
+  const overdueCount = todayActions.filter((action) => action.daysAway < 0).length
 
   return (
     <div className="border-b border-app-border bg-app-panel/75 px-4 py-3 backdrop-blur-xl">
@@ -66,12 +78,9 @@ export function BoardToolbar({
               value={submittedCount}
               className="text-lg font-bold tracking-tight text-app-success"
             />
-            <AnimatedShinyText
-              shimmerWidth={80}
-              className="bg-linear-to-r from-app-success via-app-ink to-app-success text-[10px] font-semibold uppercase tracking-[0.14em] text-transparent"
-            >
+            <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-app-success">
               submitted
-            </AnimatedShinyText>
+            </span>
           </div>
         </div>
 
@@ -90,6 +99,47 @@ export function BoardToolbar({
               className="w-full rounded-xl border border-app-border bg-app-bg py-2 pl-9 pr-3 text-xs text-app-ink outline-none transition placeholder:text-app-faint focus:border-app-accent focus:bg-app-panel focus:ring-2 focus:ring-app-accent/20"
             />
           </label>
+
+          <DropdownMenu open={todayOpen} onOpenChange={setTodayOpen}>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label="Today's deadlines and interviews"
+                  className={`h-auto w-auto relative flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                    overdueCount > 0
+                      ? 'border-red-400/30 bg-red-400/10 text-app-danger'
+                      : todayActions.length > 0
+                        ? 'border-amber-400/30 bg-amber-400/10 text-app-warning'
+                        : 'border-app-border text-app-muted hover:bg-app-bg'
+                  }`}
+                />
+              }
+            >
+              <CalendarClock size={14} />
+              <span className="hidden sm:inline">Today</span>
+              {todayActions.length > 0 && (
+                <span
+                  className={`grid h-4 min-w-4 place-items-center rounded-full px-1 text-[10px] font-semibold text-white ${
+                    overdueCount > 0 ? 'bg-red-600' : 'bg-amber-600'
+                  }`}
+                >
+                  {todayActions.length}
+                </span>
+              )}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-80 rounded-xl border border-app-border bg-app-panel p-3 shadow-xl">
+              <TodayPanel
+                applications={applications}
+                events={calendarEvents}
+                onOpenApplication={(application) => {
+                  setTodayOpen(false)
+                  onOpenApplication(application)
+                }}
+              />
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <DropdownMenu>
             <DropdownMenuTrigger

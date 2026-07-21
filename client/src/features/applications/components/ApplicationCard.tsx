@@ -80,7 +80,7 @@ export function ApplicationCard({
           <p className="truncate text-[10px] font-semibold uppercase tracking-[0.13em] text-app-muted">
             {application.company}
           </p>
-          <p className="mt-1 truncate text-sm font-semibold leading-5 text-app-ink">{application.role}</p>
+          <p className="mt-1 line-clamp-2 text-sm font-semibold leading-5 text-app-ink">{application.role}</p>
         </div>
         {(onEdit || onDelete) && (
           <div
@@ -189,7 +189,7 @@ export function ApplicationCard({
             event.stopPropagation()
             onStartPractice()
           }}
-          className="mt-2 w-full rounded-lg bg-cyan-700 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-cyan-800"
+          className="mt-2 w-full rounded-lg bg-app-accent px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-app-accent-strong"
         >
           Start practice session
         </button>

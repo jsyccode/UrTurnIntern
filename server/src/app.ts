@@ -66,8 +66,6 @@ app.use(
       return;
     }
     console.error(error);
-    res.status(error instanceof Error ? 500 : 500).json({
-      error: error instanceof Error ? error.message : "Something went wrong"
-    });
+    res.status(500).json({ error: "Something went wrong. Please try again." });
   }
 );

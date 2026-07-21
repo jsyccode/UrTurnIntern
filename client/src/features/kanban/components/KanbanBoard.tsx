@@ -60,8 +60,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { BoardSidebar } from './BoardSidebar'
 import { BoardToolbar } from './BoardToolbar'
-import { TodayPanel } from './TodayPanel'
-import { BlurFade } from '@/components/ui/blur-fade'
 import { RippleButton } from '@/components/ui/ripple-button'
 import { Button } from '@/components/ui/button'
 import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
@@ -144,9 +142,6 @@ export function KanbanBoard({
   const [ghostedPlatformFilter, setGhostedPlatformFilter] = useState<'all' | Platform>('all')
   const [ghostedSortBy, setGhostedSortBy] = useState<SortBy>('newest')
   const [showCalendar, setShowCalendar] = useState(false)
-  const [showToday, setShowToday] = useState(
-    () => window.matchMedia('(min-width: 768px)').matches,
-  )
   const [mobileStatus, setMobileStatus] = useState<ApplicationStatus>('wishlist')
 
   const handleBoardWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
@@ -1015,6 +1010,7 @@ export function KanbanBoard({
             status="ghosted"
             layout="grid"
             applications={sortedGhostedApplications}
+            hasUnfilteredApplications={displayApplications.some(a => a.status === 'ghosted')}
             onCardClick={(app) => {
               setShowGhostedPanel(false)
               setSelectedApp(app)
@@ -1036,10 +1032,8 @@ export function KanbanBoard({
       <div className="relative flex min-h-0 flex-1">
         <BoardSidebar
           calendarOpen={showCalendar}
-          todayOpen={showToday}
           userEmail={userEmail}
           onToggleCalendar={() => setShowCalendar((current) => !current)}
-          onToggleToday={() => setShowToday((current) => !current)}
           onOpenAnalytics={() => {
             onOpenAnalytics?.(applications)
             void refresh()
@@ -1061,6 +1055,8 @@ export function KanbanBoard({
             status={statusFilter}
             platform={platformFilter}
             sort={sortBy}
+            applications={applications}
+            calendarEvents={calendarEvents}
             onSearchChange={setSearchQuery}
             onStatusChange={(status) => {
               setStatusFilter(status)
@@ -1068,6 +1064,7 @@ export function KanbanBoard({
             }}
             onPlatformChange={setPlatformFilter}
             onSortChange={setSortBy}
+            onOpenApplication={setSelectedApp}
           />
 
           {((loading && applications.length > 0) || error || submitError || analyzingAppIds.length > 0) && (
@@ -1084,18 +1081,6 @@ export function KanbanBoard({
                 </p>
               )}
             </div>
-          )}
-
-          {showToday && (
-            <BlurFade duration={0.28} direction="down">
-              <div className="px-3 pt-3 sm:px-4 sm:pt-4">
-                <TodayPanel
-                  applications={applications}
-                  events={calendarEvents}
-                  onOpenApplication={setSelectedApp}
-                />
-              </div>
-            </BlurFade>
           )}
 
           {!loading && applications.length === 0 && (
@@ -1160,6 +1145,7 @@ export function KanbanBoard({
                     <KanbanColumn
                       status={status}
                       applications={sortedApplications.filter(a => a.status === status)}
+                      hasUnfilteredApplications={displayApplications.some(a => a.status === status)}
                       draggingApplicationId={draggingAppId}
                       dragOverStatus={dragOverStatus}
                       onCardClick={(app) => setSelectedApp(app)}
