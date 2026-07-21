@@ -56,6 +56,25 @@ export async function markEmailNotificationRead(
   return toDto(data as EmailNotificationRow);
 }
 
+export async function markAllEmailNotificationsRead(userId: string): Promise<void> {
+  const { error } = await supabaseAdmin
+    .from("email_notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .is("read_at", null);
+  if (error) throw new Error(error.message);
+}
+
+export async function getUnreadEmailNotificationCount(userId: string): Promise<number> {
+  const { count, error } = await supabaseAdmin
+    .from("email_notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .is("read_at", null);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 export async function scanGoogleMail(userId: string): Promise<EmailScanResult> {
   const connection = await getMailConnection(userId);
   if (!connection) {

@@ -16,7 +16,9 @@ import {
 } from "./googleMailConnectionService.js";
 import {
   establishMailConnection,
+  getUnreadEmailNotificationCount,
   listEmailNotifications,
+  markAllEmailNotificationsRead,
   markEmailNotificationRead,
   resolveEmailSuggestion,
   scanGoogleMail,
@@ -162,6 +164,31 @@ export async function markMailNotificationReadHandler(
   try {
     const { id } = markReadSchema.parse(req.params);
     res.json(await markEmailNotificationRead(req.user.id, id));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function markAllMailNotificationsReadHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    await markAllEmailNotificationsRead(req.user.id);
+    res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getUnreadMailNotificationCountHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    res.json({ count: await getUnreadEmailNotificationCount(req.user.id) });
   } catch (err) {
     next(err);
   }

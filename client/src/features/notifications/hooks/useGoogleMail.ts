@@ -65,6 +65,17 @@ export function useGoogleMail(accessToken: string) {
     setNotifications((prev) => prev.map((item) => (item.id === id ? updated : item)))
   }
 
+  // Persists read state for every currently-unread notification without
+  // touching local `notifications` state — callers that want the "new"
+  // highlight to stay visible for this viewing session (see
+  // NotificationsPage) rely on that local state staying untouched here.
+  const markAllRead = useCallback(async () => {
+    await api<void>('/api/google-mail/notifications/read-all', {
+      method: 'PATCH',
+      accessToken,
+    })
+  }, [accessToken])
+
   async function resolveSuggestion(id: string, action: SuggestionAction) {
     try {
       const updated = await api<EmailNotification>(`/api/google-mail/notifications/${id}/suggestion`, {
@@ -94,6 +105,7 @@ export function useGoogleMail(accessToken: string) {
     refresh,
     scan,
     markRead,
+    markAllRead,
     resolveSuggestion,
   }
 }

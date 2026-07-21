@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ExternalLink, Inbox, MailCheck, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useToast } from '@/components/toastContext'
 import { disconnectGoogleConnections, signInWithGoogle } from '@/lib/googleAuth'
@@ -49,6 +49,7 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
     refresh,
     scan,
     markRead,
+    markAllRead,
     resolveSuggestion,
   } = useGoogleMail(accessToken)
   const [googleConnectLoading, setGoogleConnectLoading] = useState(false)
@@ -120,6 +121,18 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
     () => notifications.filter((notification) => !notification.readAt).length,
     [notifications]
   )
+
+  // Marks everything read the moment this page is actually viewed, once the
+  // initial notifications fetch has resolved — this only persists read state
+  // to the server (resets the sidebar badge for next time) and deliberately
+  // does not touch local `notifications` state, so the "new" highlight below
+  // stays visible for the rest of this viewing session.
+  const markedAllReadRef = useRef(false)
+  useEffect(() => {
+    if (loading || markedAllReadRef.current) return
+    markedAllReadRef.current = true
+    void markAllRead().catch(() => undefined)
+  }, [loading, markAllRead])
 
   useEffect(() => {
     const url = new URL(window.location.href)

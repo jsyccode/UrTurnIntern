@@ -96,6 +96,7 @@ interface Props {
   onOpenResumes?: () => void
   onOpenAIBuilder?: () => void
   onOpenNotifications?: () => void
+  notificationUnreadCount?: number
   onOpenInterviewPractice?: (applicationId: string) => void
 }
 
@@ -107,6 +108,7 @@ export function KanbanBoard({
   onOpenResumes,
   onOpenAIBuilder,
   onOpenNotifications,
+  notificationUnreadCount = 0,
   onOpenInterviewPractice,
 }: Props) {
   const boardScrollRef = useRef<HTMLDivElement>(null)
@@ -1045,6 +1047,7 @@ export function KanbanBoard({
           onOpenResumes={onOpenResumes}
           onOpenAIBuilder={onOpenAIBuilder}
           onOpenNotifications={onOpenNotifications}
+          notificationUnreadCount={notificationUnreadCount}
           onOpenGhosted={() => setShowGhostedPanel(true)}
           onLogout={handleBoardLogout}
         />
