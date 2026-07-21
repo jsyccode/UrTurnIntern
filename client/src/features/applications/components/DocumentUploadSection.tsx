@@ -1,8 +1,6 @@
 import { useId, useState } from 'react'
+import { Button } from '@/components/ui/button'
 
-// A single item to display in the list. Works for both persisted documents
-// (signed `url`, server `mimeType`) and not-yet-uploaded files selected on the
-// Add page (object-URL `url`, the File's `type`).
 export type DocumentDisplayItem = {
   id: string
   name: string
@@ -17,9 +15,6 @@ interface Props {
   busy?: boolean
 }
 
-// Presentational drag-and-drop document zone. Stateless except for the local
-// image preview. Parents decide where the files go (upload immediately in the
-// detail panel, or hold locally on the Add page).
 export function DocumentUploadSection({ documents, onAddDocuments, onRemove, busy }: Props) {
   const inputId = useId()
   const [previewDocument, setPreviewDocument] = useState<DocumentDisplayItem | null>(null)
@@ -32,7 +27,7 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
 
   return (
     <div className="pt-2">
-      <p className="text-xs font-medium text-gray-500 mb-1">Documents</p>
+      <p className="text-xs font-medium text-app-muted mb-1">Documents</p>
       <input
         id={inputId}
         type="file"
@@ -50,7 +45,7 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
           event.preventDefault()
           handleFiles(event.dataTransfer.files)
         }}
-        className="block rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-500 hover:border-gray-300 hover:bg-gray-50 cursor-pointer"
+        className="block rounded-lg border border-dashed border-app-border px-3 py-4 text-center text-xs text-app-muted hover:border-app-accent hover:bg-app-bg cursor-pointer"
       >
         {busy ? 'Uploading…' : 'Drop files here or browse'}
       </label>
@@ -58,40 +53,42 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
         <div className="mt-2 space-y-1">
           {documents.map((document) => (
             <div key={document.id} className="flex items-center justify-between gap-2">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => setPreviewDocument(document)}
-                className="flex-1 text-left text-sm text-blue-600 hover:underline truncate"
+                className="h-auto w-auto justify-start flex-1 text-left text-sm text-app-accent hover:underline truncate"
               >
                 {document.name}
-              </button>
+              </Button>
               {onRemove && (
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => {
                     if (previewDocument?.id === document.id) setPreviewDocument(null)
                     onRemove(document.id)
                   }}
-                  className="text-xs text-gray-400 hover:text-red-600 flex-shrink-0"
+                  className="h-auto w-auto text-xs text-app-faint hover:text-red-600 flex-shrink-0"
                   aria-label={`Remove ${document.name}`}
                 >
                   Remove
-                </button>
+                </Button>
               )}
             </div>
           ))}
         </div>
       )}
       {previewDocument && (
-        <div className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-2">
+        <div className="mt-3 rounded-lg border border-app-border bg-app-bg p-2">
           <div className="flex items-center justify-between gap-3 mb-2">
-            <p className="text-xs font-medium text-gray-600 truncate">{previewDocument.name}</p>
+            <p className="text-xs font-medium text-app-muted truncate">{previewDocument.name}</p>
             {previewDocument.url && (
               <a
                 href={previewDocument.url}
                 target="_blank"
                 rel="noreferrer"
-                className="text-xs text-blue-600 hover:underline flex-shrink-0"
+                className="text-xs text-app-accent hover:underline flex-shrink-0"
               >
                 Open file
               </a>
@@ -101,10 +98,10 @@ export function DocumentUploadSection({ documents, onAddDocuments, onRemove, bus
             <img
               src={previewDocument.url}
               alt={previewDocument.name}
-              className="max-h-64 w-full rounded-md object-contain bg-white"
+              className="max-h-64 w-full rounded-md object-contain bg-app-panel"
             />
           ) : (
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-app-muted">
               Preview is only available for images. Use Open file to view this document.
             </p>
           )}

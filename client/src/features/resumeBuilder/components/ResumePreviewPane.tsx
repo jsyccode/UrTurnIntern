@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { jsPDF } from 'jspdf'
 import type { ResumeBullet, ResumeJson } from '@/features/resumes/types'
 import { ResumePreview, type PreviewSectionKey } from '@/features/resumes/components/ResumePreview'
+import { Button } from '@/components/ui/button'
 
 interface Props {
   /** The current (draft) résumé shown in the preview. */
@@ -59,45 +60,48 @@ export function ResumePreviewPane({ resumeJson, originalJson, dirty, saving, onS
   return (
     <div className="p-4">
       {/* Sticky toolbar — stays pinned to the top of the pane as the résumé preview scrolls. */}
-      <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 px-4 pt-4 pb-2 bg-white border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Live Preview</p>
+      <div className="sticky top-0 z-10 -mx-4 -mt-4 mb-3 px-4 pt-4 pb-2 bg-app-panel border-b border-app-border flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-app-faint">Live Preview</p>
         <div className="flex flex-wrap gap-1.5">
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => setShowChanges((v) => !v)}
-            className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
-              showChanges ? 'bg-orange-500 text-white border-orange-500' : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+            className={`h-auto w-auto text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
+              showChanges ? 'bg-app-accent text-white border-app-accent' : 'border-app-border text-app-body hover:bg-app-bg'
             }`}
           >
             Changes{changes.length > 0 ? ` (${changes.length})` : ''}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => void handleSave()}
             disabled={saving || (!dirty && !justSaved)}
-            className={`text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
+            className={`h-auto w-auto text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
               dirty
                 ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
-                : 'border-gray-200 text-gray-400 cursor-default'
+                : 'border-app-border text-app-faint cursor-default'
             }`}
           >
             {saveLabel}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => handleExport()}
             disabled={exporting}
-            className="text-[11px] px-2.5 py-1 rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="h-auto w-auto text-[11px] px-2.5 py-1 rounded-md border border-app-border text-app-body hover:bg-app-bg disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {exporting ? 'Exporting…' : 'Export as PDF'}
-          </button>
+          </Button>
         </div>
       </div>
 
       {showChanges ? (
         <ChangesView changes={changes} />
       ) : (
-        <div className="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+        <div className="bg-app-panel border border-app-border rounded-lg shadow-sm overflow-hidden">
           <ResumePreview resumeJson={resumeJson} registerSectionRef={registerPreviewRef} />
         </div>
       )}
@@ -145,7 +149,7 @@ function wordDiff(before: string, after: string): DiffToken[] {
 function InlineDiff({ before, after }: { before: string; after: string }) {
   const tokens = useMemo(() => wordDiff(before, after), [before, after])
   return (
-    <p className="text-xs leading-relaxed text-gray-800">
+    <p className="text-xs leading-relaxed text-app-ink">
       {tokens.map((t, idx) => {
         if (t.kind === 'same') return <span key={idx}>{t.text}</span>
         if (t.kind === 'added')
@@ -159,9 +163,9 @@ function InlineDiff({ before, after }: { before: string; after: string }) {
 function ChangesView({ changes }: { changes: Change[] }) {
   if (changes.length === 0) {
     return (
-      <div className="bg-white border border-gray-200 rounded-lg p-6 text-center">
-        <p className="text-sm font-medium text-gray-700">No changes yet</p>
-        <p className="mt-1 text-xs text-gray-500">
+      <div className="bg-app-panel border border-app-border rounded-lg p-6 text-center">
+        <p className="text-sm font-medium text-app-body">No changes yet</p>
+        <p className="mt-1 text-xs text-app-muted">
           Edits and applied AI suggestions appear here so you can review what changed since you opened this résumé.
         </p>
       </div>
@@ -172,10 +176,10 @@ function ChangesView({ changes }: { changes: Change[] }) {
       {changes.map((c, i) => {
         const cfg = KIND_CONFIG[c.kind]
         return (
-          <div key={i} className={`bg-white border border-gray-200 border-l-4 ${cfg.accent} rounded-lg p-3`}>
+          <div key={i} className={`bg-app-panel border border-app-border border-l-4 ${cfg.accent} rounded-lg p-3`}>
             <div className="flex items-center gap-2 mb-1.5">
               <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${cfg.badge}`}>{cfg.label}</span>
-              <span className="text-[11px] text-gray-500">{c.section}</span>
+              <span className="text-[11px] text-app-muted">{c.section}</span>
             </div>
             {c.before !== undefined
               ? <InlineDiff before={c.before} after={c.detail} />

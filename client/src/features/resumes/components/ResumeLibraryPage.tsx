@@ -1,9 +1,12 @@
 import { useState } from 'react'
+import { ArrowLeft, FilePlus2, FileText, Sparkles } from 'lucide-react'
 import { useResumes } from '@/features/resumes/hooks/useResumes'
 import { parseResume } from '@/features/resumes/hooks/useResume'
 import { ResumeCard } from '@/features/resumes/components/ResumeCard'
 import { CreateResumeModal } from '@/features/resumes/components/CreateResumeModal'
 import { Button } from '@/components/ui/button'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
+import { AppLogo } from '@/components/AppLogo'
 import { useToast } from '@/components/toastContext'
 
 interface ResumeLibraryPageProps {
@@ -41,41 +44,44 @@ export function ResumeLibraryPage({
     : resumes
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-blue-50/50 via-gray-50 to-gray-50">
-      <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button
+    <div className="min-h-screen app-page">
+      <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-app-border bg-app-panel/90 px-5 backdrop-blur-xl">
+        <div className="flex min-w-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
             onClick={onBack}
-            title="Back to applications"
+            className="h-8 w-8 grid shrink-0 place-items-center rounded-lg text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
             aria-label="Back to applications"
-            className="shrink-0 -ml-1 flex items-center justify-center w-8 h-8 rounded-lg text-gray-600 hover:bg-gray-100"
+            title="Back to applications"
           >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <line x1="19" y1="12" x2="5" y2="12" />
-              <polyline points="12 19 5 12 12 5" />
-            </svg>
-          </button>
-          <span className="text-sm font-semibold">Resumes</span>
+            <ArrowLeft size={16} />
+          </Button>
+          <AppLogo size={28} />
+          <div className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-app-ink">Resumes</span>
+            <span className="hidden text-[10px] text-app-faint sm:block">Your resume library</span>
+          </div>
         </div>
-        <button onClick={onOpenAIBuilder} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">
-          Resume fit Analysis
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeSwitcher />
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onOpenAIBuilder}
+            className="h-auto w-auto inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-1.5 text-xs text-app-body transition-colors hover:bg-app-soft"
+          >
+            <Sparkles size={14} />
+            <span className="hidden sm:inline">AI Resume Builder</span>
+            <span className="sm:hidden">AI Builder</span>
+          </Button>
+        </div>
       </div>
 
       {/* Background resume-parse indicator (non-blocking). */}
       {parsingResumeIds.length > 0 && (
-        <div className="px-5 py-2 text-xs text-blue-600 flex items-center gap-2">
-          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
+        <div className="px-5 py-2 text-xs text-app-accent flex items-center gap-2">
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-app-accent/25 border-t-app-accent" />
           {parsingResumeIds.length === 1
             ? 'Parsing resume in the background — it will update once ready.'
             : `Parsing ${parsingResumeIds.length} resumes in the background — they will update once ready.`}
@@ -84,31 +90,61 @@ export function ResumeLibraryPage({
 
       <div className="p-8">
         <div className="flex flex-wrap items-center gap-4 mb-6">
-          <h1 className="text-2xl font-bold shrink-0 text-blue-800">Resume library</h1>
+          <h1 className="text-2xl font-bold shrink-0">Resume library</h1>
           <div className="flex-1 flex justify-center min-w-[200px]">
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="🔍 Search resumes..."
-              className="w-full max-w-sm rounded-md border border-gray-300 bg-white/90 px-2 py-1 text-xs text-gray-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
+              placeholder="Search resumes…"
+              className="w-full max-w-sm rounded-lg border border-app-border bg-app-input-bg px-3 py-1.5 text-xs text-app-ink shadow-sm outline-none transition placeholder:text-app-faint focus:border-app-accent focus:ring-1 focus:ring-app-accent/30"
             />
           </div>
           {/* Only show this once resumes exist — the empty state below has its own "Create resume" CTA. */}
-          {resumes.length > 0 && <Button onClick={() => setShowCreate(true)}>New resume</Button>}
+          {!loading && resumes.length > 0 && <Button onClick={() => setShowCreate(true)}>New resume</Button>}
         </div>
 
-        {error && <div className="mb-4 p-3 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
-        {loading && <div className="text-sm text-gray-500">Loading resumes…</div>}
+        {error && <div className="mb-4 p-3 bg-red-400/10 text-app-danger rounded text-sm">{error}</div>}
+        {loading && <div className="text-sm text-app-muted">Loading resumes…</div>}
 
         {!loading && resumes.length === 0 ? (
-          <div className="text-center py-12 bg-white border border-gray-300 rounded-xl shadow-sm">
-            <p className="text-gray-600 mb-4">No resumes yet. Create one to get started.</p>
-            <Button onClick={() => setShowCreate(true)}>Create resume</Button>
+          <div className="overflow-hidden rounded-3xl border border-app-border bg-app-panel">
+            <div className="grid gap-8 px-8 py-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-center lg:px-12 lg:py-14">
+              <div>
+                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-app-accent-soft text-app-accent-strong">
+                  <FilePlus2 size={22} aria-hidden="true" />
+                </span>
+                <h2 className="mt-5 text-2xl font-semibold tracking-tight text-app-ink">
+                  Create one strong base resume.
+                </h2>
+                <p className="mt-3 max-w-xl text-sm leading-6 text-app-muted">
+                  Start from a blank resume or import a PDF. Once it is saved, you can keep versions organized here and open them in the builder when you are ready.
+                </p>
+                <Button className="mt-6" onClick={() => setShowCreate(true)}>
+                  Create your first resume
+                </Button>
+              </div>
+              <div className="rounded-2xl border border-app-border bg-app-bg p-5">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-app-soft text-app-accent-strong">
+                    <FileText size={18} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-app-ink">Your resume library keeps</p>
+                    <p className="text-xs text-app-muted">the working files behind each application.</p>
+                  </div>
+                </div>
+                <ul className="mt-5 space-y-3 text-sm text-app-body">
+                  <li className="rounded-xl border border-app-border bg-app-panel px-4 py-3">A reusable master resume</li>
+                  <li className="rounded-xl border border-app-border bg-app-panel px-4 py-3">Role-specific versions and edits</li>
+                  <li className="rounded-xl border border-app-border bg-app-panel px-4 py-3">A clear path back to each saved file</li>
+                </ul>
+              </div>
+            </div>
           </div>
         ) : !loading && filtered.length === 0 ? (
-          <div className="text-center py-12 bg-white border border-gray-300 rounded-xl shadow-sm">
-            <p className="text-gray-600">No resumes match “{query}”.</p>
+          <div className="text-center py-12 bg-app-panel border border-app-border rounded-xl shadow-sm">
+            <p className="text-app-muted">No resumes match "{query}".</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

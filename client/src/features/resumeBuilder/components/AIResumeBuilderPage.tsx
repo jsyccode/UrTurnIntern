@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { api, ApiError } from '@/lib/api'
 import { useResume } from '@/features/resumes/hooks/useResume'
 import { useResumes } from '@/features/resumes/hooks/useResumes'
@@ -373,11 +374,13 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
 
   // Back to the applications/kanban board — pinned to the very top-left as a clean arrow icon.
   const backButton = (
-    <button
+    <Button
+      type="button"
+      variant="ghost"
       onClick={onBack}
       title="Back to applications"
       aria-label="Back to applications"
-      className="shrink-0 -ml-1 flex items-center justify-center w-8 h-8 rounded-lg text-gray-600 hover:bg-gray-100"
+      className="h-auto w-auto shrink-0 -ml-1 flex items-center justify-center w-8 h-8 rounded-lg text-app-muted hover:bg-app-soft hover:text-app-ink"
     >
       <svg
         width="18"
@@ -393,56 +396,65 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
         <line x1="19" y1="12" x2="5" y2="12" />
         <polyline points="12 19 5 12 12 5" />
       </svg>
-    </button>
+    </Button>
   )
 
   const topbarRight = (
     <div className="flex items-center gap-3">
-      <button onClick={onOpenResumes} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">Resumes</button>
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={onOpenResumes}
+        className="h-auto w-auto text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg"
+      >
+        Resumes
+      </Button>
     </div>
   )
 
   const canReanalyse = Boolean(applicationId && jobReady && !fitLoading)
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-gray-50 flex flex-col">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-app-bg flex flex-col">
       {/* Top bar */}
-      <div className="bg-white border-b border-gray-100 px-5 py-2 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-app-panel border-b border-app-border px-5 py-2 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 min-w-0">
           {backButton}
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-600 shrink-0">Résumé</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-app-body shrink-0">Résumé</span>
             <select
               value={effectiveResumeId ?? ''}
               onChange={(e) => setPickedResumeId(e.target.value)}
-              className="border border-gray-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-800 shadow-sm max-w-56 cursor-pointer hover:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-300 focus:border-teal-400 transition-colors"
+              className="border border-app-border bg-app-panel rounded-lg px-2.5 py-1.5 text-xs font-medium text-app-ink shadow-sm max-w-56 cursor-pointer hover:border-app-accent focus:outline-none focus:ring-2 focus:ring-app-accent/30 focus:border-app-accent transition-colors"
             >
               <option value="">Choose a résumé…</option>
               {resumes.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
             </select>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-600 shrink-0">Target job</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-app-body shrink-0">Target job</span>
             <select
               value={applicationId}
               onChange={(e) => setApplicationId(e.target.value)}
-              className="border border-gray-300 bg-white rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-800 shadow-sm max-w-56 cursor-pointer hover:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-300 focus:border-teal-400 transition-colors"
+              className="border border-app-border bg-app-panel rounded-lg px-2.5 py-1.5 text-xs font-medium text-app-ink shadow-sm max-w-56 cursor-pointer hover:border-app-accent focus:outline-none focus:ring-2 focus:ring-app-accent/30 focus:border-app-accent transition-colors"
             >
               <option value="">Choose the job…</option>
               {applications.map((a) => <option key={a.id} value={a.id}>{a.company} — {a.role}</option>)}
             </select>
           </div>
-          {analysed && <span className="text-[11px] text-gray-400">Last analysed: just now</span>}
+          {analysed && <span className="text-[11px] text-app-faint">Last analysed: just now</span>}
         </div>
         <div className="flex items-center gap-3">
           {canReanalyse && (
-            <button
+            <Button
+              type="button"
+              variant="ghost"
               onClick={() => void runAnalysis({ ledger: ledgerRef.current, force: true })}
-              className="text-xs px-3 py-1.5 border border-emerald-200 text-emerald-700 rounded-lg hover:bg-emerald-50"
+              className="h-auto w-auto text-xs px-3 py-1.5 border border-app-accent-strong/20 bg-app-accent-soft text-app-accent-strong rounded-lg hover:bg-app-accent-soft/70"
               title="Re-judge every requirement from scratch, ignoring cached verdicts (keeps your I-have-this decisions). Uses one AI request."
             >
               Re-analyse
-            </button>
+            </Button>
           )}
           {topbarRight}
         </div>
@@ -456,28 +468,30 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
           />
         </div>
       ) : loading || !resume || !draft || !originalJson ? (
-        <div className="p-8 text-sm text-gray-500">Loading resume…</div>
+        <div className="p-8 text-sm text-app-muted">Loading resume…</div>
       ) : (
         <>
           {/* Mobile tab switcher */}
-          <div className="lg:hidden flex border-b border-gray-100 bg-white">
+          <div className="lg:hidden flex border-b border-app-border bg-app-panel">
             {(['report', 'resume', 'chat', 'preview'] as MobileTab[]).map((t) => (
-              <button
+              <Button
                 key={t}
+                type="button"
+                variant="ghost"
                 onClick={() => setMobileTab(t)}
-                className={`flex-1 text-xs py-2 ${
-                  mobileTab === t ? 'text-gray-900 border-b-2 border-gray-800 font-medium' : 'text-gray-500'
+                className={`h-auto w-auto flex-1 rounded-none text-xs py-2 ${
+                  mobileTab === t ? 'text-app-ink border-b-2 border-app-ink font-medium' : 'text-app-muted'
                 }`}
               >
                 {t === 'report' ? 'Score' : t === 'resume' ? 'Résumé' : t === 'chat' ? 'AI' : 'Preview'}
-              </button>
+              </Button>
             ))}
           </div>
 
           {/* Score + Résumé fill the width; the AI-chat / preview bubbles float over the top-right corner. */}
           <div className="flex-1 relative flex min-h-0">
             {/* Score report */}
-            <main className={`flex-1 min-w-0 lg:overflow-y-auto bg-gray-50 lg:border-r border-gray-100 ${mobileTab === 'report' ? 'block' : 'hidden'} lg:block`}>
+            <main className={`flex-1 min-w-0 lg:overflow-y-auto bg-app-bg lg:border-r border-app-border ${mobileTab === 'report' ? 'block' : 'hidden'} lg:block`}>
               <ReportPane
                 vm={vm}
                 applicationId={applicationId}
@@ -495,7 +509,7 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
             <section
               ref={middleScrollRef}
               onScroll={onMiddleScroll}
-              className={`flex-1 lg:grow-[1.4] min-w-0 lg:overflow-y-auto bg-gray-50 lg:border-r border-gray-100 ${mobileTab === 'resume' ? 'block' : 'hidden'} lg:block`}
+              className={`flex-1 lg:grow-[1.4] min-w-0 lg:overflow-y-auto bg-app-bg lg:border-r border-app-border ${mobileTab === 'resume' ? 'block' : 'hidden'} lg:block`}
             >
               <ResumeSectionsPanel
                 resumeJson={draft}
@@ -565,11 +579,11 @@ function ReportPane({
   if (fitLoading) {
     return (
       <div className="p-6">
-        <p className="text-sm font-medium text-gray-700">Scoring your resume with AI…</p>
-        <p className="mt-1 text-xs text-gray-500">Judging each requirement as met, partial, or missing.</p>
+        <p className="text-sm font-medium text-app-body">Scoring your resume with AI…</p>
+        <p className="mt-1 text-xs text-app-muted">Judging each requirement as met, partial, or missing.</p>
         <div className="mt-4 space-y-2">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-3 rounded bg-gray-100 animate-pulse" style={{ width: `${90 - i * 12}%` }} />
+            <div key={i} className="h-3 rounded bg-app-soft animate-pulse" style={{ width: `${90 - i * 12}%` }} />
           ))}
         </div>
       </div>
@@ -582,17 +596,22 @@ function ReportPane({
     const isDailyQuota = fitError.code === 'ai_daily_quota'
     return (
       <div className="p-6">
-        <p className="text-sm font-medium text-gray-800">Could not score this resume right now.</p>
+        <p className="text-sm font-medium text-app-ink">Could not score this resume right now.</p>
         {/* Surface the SPECIFIC server reason (which failure: daily/minute quota, overload, timeout,
             bad response, or network) so a quota hit is never indistinguishable from a transient stall. */}
-        <p className="mt-1 text-xs text-gray-600">{fitError.message}</p>
-        <p className="mt-1 text-xs text-gray-500">Your resume has not been changed.</p>
+        <p className="mt-1 text-xs text-app-body">{fitError.message}</p>
+        <p className="mt-1 text-xs text-app-muted">Your resume has not been changed.</p>
         {isDailyQuota ? (
-          <p className="mt-3 text-xs text-gray-500">The free daily limit resets at midnight Pacific.</p>
+          <p className="mt-3 text-xs text-app-muted">The free daily limit resets at midnight Pacific.</p>
         ) : (
-          <button onClick={onRetry} className="mt-3 text-xs font-medium px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onRetry}
+            className="h-auto w-auto mt-3 text-xs font-medium px-3 py-1.5 rounded-lg bg-app-accent text-white hover:bg-app-accent-strong"
+          >
             Try again
-          </button>
+          </Button>
         )}
       </div>
     )
@@ -687,8 +706,8 @@ function applySuggestionToResume(
 function EmptyState({ title, body }: { title: string; body: string }) {
   return (
     <div className="p-6">
-      <p className="text-sm font-medium text-gray-700">{title}</p>
-      <p className="mt-1 text-xs text-gray-500 leading-relaxed">{body}</p>
+      <p className="text-sm font-medium text-app-body">{title}</p>
+      <p className="mt-1 text-xs text-app-muted leading-relaxed">{body}</p>
     </div>
   )
 }

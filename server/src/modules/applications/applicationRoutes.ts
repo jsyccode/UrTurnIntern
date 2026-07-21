@@ -5,6 +5,7 @@ import {
   createHandler,
   deleteHandler,
   listHandler,
+  statusHistoryHandler,
   updateHandler,
 } from "./applicationController.js";
 
@@ -32,5 +33,6 @@ const wrap =
 
 applicationsRouter.get("/", wrap(listHandler));
 applicationsRouter.post("/", wrap(createHandler));
+applicationsRouter.get("/:id/status-history", wrap(statusHistoryHandler));
 applicationsRouter.patch("/:id", wrap(updateHandler));
 applicationsRouter.delete("/:id", wrap(deleteHandler));

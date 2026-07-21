@@ -1,5 +1,134 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:is(.dark *));
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+@theme {
+  --color-background: var(--app-bg);
+  --color-foreground: var(--app-ink);
+  --color-card: var(--app-panel);
+  --color-card-foreground: var(--app-ink);
+  --color-popover: var(--app-panel);
+  --color-popover-foreground: var(--app-ink);
+  --color-primary: var(--app-accent);
+  --color-primary-foreground: var(--app-accent-foreground);
+  --color-secondary: var(--app-soft);
+  --color-secondary-foreground: var(--app-body);
+  --color-muted: var(--app-soft);
+  --color-muted-foreground: var(--app-muted);
+  --color-accent: var(--app-accent-soft);
+  --color-accent-foreground: var(--app-accent-strong);
+  --color-border: var(--app-border);
+  --color-input: var(--app-input);
+  --color-ring: var(--app-accent);
+
+  --color-app-bg: var(--app-bg);
+  --color-app-panel: var(--app-panel);
+  --color-app-soft: var(--app-soft);
+  --color-app-border: var(--app-border);
+  --color-app-ink: var(--app-ink);
+  --color-app-body: var(--app-body);
+  --color-app-muted: var(--app-muted);
+  --color-app-faint: var(--app-faint);
+  --color-app-deep: var(--app-deep);
+  --color-app-accent: var(--app-accent);
+  --color-app-accent-strong: var(--app-accent-strong);
+  --color-app-accent-soft: var(--app-accent-soft);
+  --color-app-success: var(--app-success);
+  --color-app-warning: var(--app-warning);
+  --color-app-danger: var(--app-danger);
+  --color-app-info: var(--app-info);
+  --color-app-wishlist: var(--app-wishlist);
+  --color-app-applied: var(--app-applied);
+  --color-app-assessment: var(--app-assessment);
+  --color-app-interview: var(--app-interview);
+  --color-app-offer: var(--app-offer);
+  --color-app-rejected: var(--app-rejected);
+}
+
+:root {
+  --app-bg: #f4f7fb;
+  --app-panel: #ffffff;
+  --app-soft: #e7eef8;
+  --app-border: #c7d4e5;
+  --app-input: #b7c7dc;
+  --app-ink: #111f35;
+  --app-body: #354a66;
+  --app-muted: #53677f;
+  --app-faint: #6b7f97;
+  --app-deep: #0f2b4f;
+  --app-accent: #5b3df0;
+  --app-accent-strong: #4527d1;
+  --app-accent-soft: #ece7fd;
+  --app-accent-foreground: #ffffff;
+  --app-accent-rgb: 91, 61, 240;
+  --app-success: #047857;
+  --app-warning: #b45309;
+  --app-danger: #be123c;
+  --app-info: #0369a1;
+  --app-wishlist: #a16207;
+  --app-applied: #0369a1;
+  --app-assessment: #c2410c;
+  --app-interview: #0e7490;
+  --app-offer: #047857;
+  --app-rejected: #be123c;
+  --app-input-bg: rgba(255, 255, 255, 0.9);
+  --app-grid-line: rgba(var(--app-accent-rgb), 0.045);
+  --app-page-glow: rgba(var(--app-accent-rgb), 0.12);
+  --app-page-blue-glow: rgba(14, 165, 233, 0.08);
+  --app-page-sheen: rgba(255, 255, 255, 0.52);
+  --app-column-surface: rgba(255, 255, 255, 0.94);
+  --app-card-from: rgba(255, 255, 255, 0.98);
+  --app-card-to: rgba(238, 244, 252, 0.98);
+  --app-overdue-from: rgba(255, 241, 242, 0.98);
+  --app-overdue-to: rgba(255, 247, 247, 0.98);
+  --app-progress-track: rgba(203, 217, 210, 0.8);
+}
+
+.dark {
+  --app-bg: #081320;
+  --app-panel: #0e1d31;
+  --app-soft: #16283f;
+  --app-border: #29415f;
+  --app-input: #335072;
+  --app-ink: #eef6ff;
+  --app-body: #cadbf0;
+  --app-muted: #b9cbe2;
+  --app-faint: #99aec9;
+  --app-deep: #06101f;
+  --app-accent: #8b7cf6;
+  --app-accent-strong: #a78bfa;
+  --app-accent-soft: #2a1b54;
+  --app-accent-foreground: #140d29;
+  --app-accent-rgb: 139, 124, 246;
+  --app-success: #6ee7b7;
+  --app-warning: #fcd34d;
+  --app-danger: #fda4af;
+  --app-info: #7dd3fc;
+  --app-wishlist: #fde68a;
+  --app-applied: #bae6fd;
+  --app-assessment: #fed7aa;
+  --app-interview: #a5f3fc;
+  --app-offer: #a7f3d0;
+  --app-rejected: #fecdd3;
+  --app-input-bg: rgba(9, 22, 38, 0.78);
+  --app-grid-line: rgba(var(--app-accent-rgb), 0.05);
+  --app-page-glow: rgba(var(--app-accent-rgb), 0.2);
+  --app-page-blue-glow: rgba(14, 165, 233, 0.11);
+  --app-page-sheen: rgba(255, 255, 255, 0.018);
+  --app-column-surface: rgba(18, 35, 56, 0.92);
+  --app-card-from: rgba(23, 43, 68, 0.97);
+  --app-card-to: rgba(12, 28, 48, 0.97);
+  --app-overdue-from: rgba(64, 20, 27, 0.72);
+  --app-overdue-to: rgba(24, 16, 17, 0.96);
+  --app-progress-track: rgba(41, 65, 95, 0.62);
+}
+
 html,
 body,
 #root {
@@ -7,8 +136,118 @@ body,
   padding: 0;
   height: 100%;
   min-height: 100vh;
-  background: #f9fafb;
-  color: #0f172a;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--app-bg);
+  color: var(--app-ink);
+  font-family: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+
+h1,
+h2 {
+  font-family: 'Fraunces Variable', ui-serif, Georgia, serif;
+  font-weight: 500;
+  font-optical-sizing: auto;
+}
+
+body {
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+::selection {
+  color: #ffffff;
+  background: var(--app-accent);
+}
+
+.app-page {
+  position: relative;
+  isolation: isolate;
+  color: var(--color-app-ink);
+  background:
+    linear-gradient(var(--app-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--app-grid-line) 1px, transparent 1px),
+    radial-gradient(circle at 15% -8%, var(--app-page-glow), transparent 30rem),
+    radial-gradient(circle at 92% 18%, var(--app-page-blue-glow), transparent 26rem),
+    var(--color-app-bg);
+  background-size: 36px 36px, 36px 36px, auto, auto, auto;
+}
+
+.app-page::before {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+  background:
+    linear-gradient(115deg, var(--app-page-sheen), transparent 28%),
+    radial-gradient(circle at 50% 110%, rgba(var(--app-accent-rgb), 0.07), transparent 34rem);
+}
+
+.app-page input,
+.app-page select,
+.app-page textarea {
+  color: var(--color-app-ink);
+  background-color: var(--app-input-bg);
+  color-scheme: inherit;
+}
+
+.app-page button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-page input::placeholder,
+.app-page textarea::placeholder {
+  color: var(--color-app-faint);
+}
+
+.app-page input:focus,
+.app-page select:focus,
+.app-page textarea:focus {
+  border-color: rgba(var(--app-accent-rgb), 0.75);
+  box-shadow: 0 0 0 3px rgba(var(--app-accent-rgb), 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .app-page *,
+  .app-page *::before,
+  .app-page *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@theme inline {
+  --animate-shine: shine var(--duration) infinite linear;
+  --animate-rippling: rippling var(--duration) ease-out;
+  @keyframes shine {
+  0% {
+    background-position: 0% 0%;
+    }
+  50% {
+    background-position: 100% 100%;
+    }
+  to {
+    background-position: 0% 0%;
+    }
+  }
+  @keyframes rippling {
+  0% {
+    opacity: 1;
+    }
+  100% {
+    transform: scale(2);
+    opacity: 0;
+    }
+  }
+  --animate-shiny-text: shiny-text 8s infinite
+;
+  @keyframes shiny-text {
+  0%, 90%, 100% {
+    background-position: calc(-100% - var(--shiny-width)) 0;
+    }
+  30%, 60% {
+    background-position: calc(100% + var(--shiny-width)) 0;
+    }
+  }}

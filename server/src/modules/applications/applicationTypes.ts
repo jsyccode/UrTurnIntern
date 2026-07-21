@@ -21,6 +21,22 @@ export type ApplicationRow = {
   updated_at: string;
 };
 
+export type ActivityEventRow = {
+  id: string;
+  user_id: string;
+  application_id: string | null;
+  kind: string;
+  payload: unknown;
+  created_at: string;
+};
+
+export type ApplicationStatusHistoryEntryDto = {
+  id: string;
+  status: ApplicationStatus;
+  movedAt: string;
+  fromStatus: ApplicationStatus | null;
+};
+
 export type ApplicationAnalyticsClassification = {
   roleCategory: string;
   industry: string;

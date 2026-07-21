@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Bell, ExternalLink, Inbox, MailCheck, RefreshCw, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Inbox, MailCheck, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useToast } from '@/components/toastContext'
 import { disconnectGoogleConnections, signInWithGoogle } from '@/lib/googleAuth'
 import { STATUS_LABELS } from '@/features/applications/types'
@@ -11,6 +11,9 @@ import { InterviewMovePrompt, OaMovePrompt } from '@/features/calendar/component
 import type { CalendarEventStatus } from '@/features/calendar/types'
 import { useGoogleMail } from '../hooks/useGoogleMail'
 import type { EmailNotification, EmailNotificationKind } from '../types'
+import { Button } from '@/components/ui/button'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
+import { AppLogo } from '@/components/AppLogo'
 
 type Props = {
   accessToken: string
@@ -27,12 +30,12 @@ const KIND_LABELS: Record<EmailNotificationKind, string> = {
 }
 
 const KIND_STYLES: Record<EmailNotificationKind, string> = {
-  acceptance: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  interview: 'border-blue-200 bg-blue-50 text-blue-700',
-  oa: 'border-violet-200 bg-violet-50 text-violet-700',
-  rejection: 'border-rose-200 bg-rose-50 text-rose-700',
-  recruiter_reply: 'border-amber-200 bg-amber-50 text-amber-700',
-  other: 'border-gray-200 bg-gray-50 text-gray-700',
+  acceptance: 'border-emerald-400/30 bg-emerald-400/10 text-app-success',
+  interview: 'border-cyan-400/30 bg-cyan-400/10 text-app-interview',
+  oa: 'border-orange-400/30 bg-orange-400/10 text-app-assessment',
+  rejection: 'border-rose-400/30 bg-rose-400/10 text-app-danger',
+  recruiter_reply: 'border-amber-400/30 bg-amber-400/10 text-app-warning',
+  other: 'border-app-border bg-app-soft text-app-muted',
 }
 
 export function NotificationsPage({ accessToken, onBack }: Props) {
@@ -271,61 +274,68 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <div className="border-b border-gray-100 bg-white">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onBack}
-              className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50"
-            >
-              Back
-            </button>
-            <div className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-blue-600" />
-              <span className="text-sm font-semibold">Notifications</span>
+    <div className="min-h-screen app-page">
+      <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-app-border bg-app-panel/90 px-5 backdrop-blur-xl">
+        <div className="flex min-w-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onBack}
+            className="h-8 w-8 grid shrink-0 place-items-center rounded-lg text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
+            aria-label="Back to board"
+            title="Back to board"
+          >
+            <ArrowLeft size={16} />
+          </Button>
+          <AppLogo size={28} />
+          <div className="min-w-0">
+            <span className="flex items-center gap-1.5 truncate text-sm font-semibold text-app-ink">
+              Notifications
               {unreadCount > 0 && (
-                <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                <span className="rounded-full bg-app-accent px-2 py-0.5 text-[11px] font-semibold text-white">
                   {unreadCount}
                 </span>
               )}
-            </div>
+            </span>
+            <span className="hidden text-[10px] text-app-faint sm:block">Gmail application replies</span>
           </div>
+        </div>
 
-          <div className="flex items-center gap-2">
-            {status?.configured && status.connected && (
-              <button
-                type="button"
-                onClick={handleScan}
-                disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 disabled:opacity-60"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
-                Scan Gmail
-              </button>
-            )}
-            {status?.configured && status.connected && (
-              <button
-                type="button"
-                onClick={() => void handleDisconnectGoogle()}
-                disabled={googleDisconnectLoading}
-                className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-60"
-              >
-                {googleDisconnectLoading ? 'Disconnecting…' : 'Disconnect'}
-              </button>
-            )}
-          </div>
+        <div className="flex items-center gap-2">
+          <ThemeSwitcher />
+          {status?.configured && status.connected && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={handleScan}
+              disabled={busy}
+              className="h-auto w-auto inline-flex items-center gap-1.5 rounded-lg border border-app-accent-strong/20 bg-app-accent-soft px-3 py-1.5 text-xs font-medium text-app-accent-strong hover:bg-app-accent-soft/70 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} />
+              Scan Gmail
+            </Button>
+          )}
+          {status?.configured && status.connected && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => void handleDisconnectGoogle()}
+              disabled={googleDisconnectLoading}
+              className="h-auto w-auto rounded-lg border border-app-border px-3 py-1.5 text-xs font-medium text-app-body hover:bg-app-bg disabled:opacity-60"
+            >
+              {googleDisconnectLoading ? 'Disconnecting…' : 'Disconnect'}
+            </Button>
+          )}
         </div>
       </div>
 
       <main className="mx-auto max-w-6xl px-5 py-5">
-        <section className="mb-4 rounded-lg border border-gray-200 bg-white p-4">
+        <section className="mb-4 rounded-2xl border border-app-border bg-app-panel p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 text-emerald-600" />
+              <ShieldCheck className="mt-0.5 h-5 w-5 text-app-success" />
               <div>
-                <div className="text-sm font-semibold">
+                <div className="text-sm font-semibold text-app-ink">
                   {status?.connected
                     ? status.expired
                       ? 'Gmail needs reconnecting'
@@ -334,7 +344,7 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
                         : `Gmail connected${status.emailAddress ? `: ${status.emailAddress}` : ''}`
                     : 'Connect Gmail to detect internship replies'}
                 </div>
-                <div className="mt-1 max-w-2xl text-xs leading-5 text-gray-500">
+                <div className="mt-1 max-w-2xl text-xs leading-5 text-app-muted">
                   The app scans recent mail for application outcomes, then saves only matching
                   notifications with a link back to Gmail.
                 </div>
@@ -342,26 +352,27 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
             </div>
 
             {!status?.configured ? (
-              <span className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+              <span className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs font-medium text-app-warning">
                 Server Gmail credentials are not configured.
               </span>
             ) : !status.connected || status.expired ? (
               <div className="flex items-center gap-1.5">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => void handleConnectGoogle()}
                   disabled={googleConnectLoading}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-gray-900 px-3 py-2 text-xs font-semibold text-white hover:bg-gray-800 disabled:opacity-60"
+                  className="h-auto w-auto inline-flex items-center justify-center gap-1.5 rounded-lg bg-app-deep px-3 py-2 text-xs font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
                 >
                   <Inbox className="h-3.5 w-3.5" />
                   {googleConnectLoading ? 'Redirecting…' : 'Connect Gmail'}
-                </button>
+                </Button>
                 <span className="group relative inline-flex">
                   <span
                     tabIndex={0}
                     role="button"
                     aria-label="What connecting Gmail grants access to"
-                    className="inline-flex h-5 w-5 cursor-help items-center justify-center rounded-full text-gray-400 outline-none hover:text-gray-600 focus-visible:ring-2 focus-visible:ring-teal-300"
+                    className="inline-flex h-5 w-5 cursor-help items-center justify-center rounded-full text-app-faint outline-none hover:text-app-muted focus-visible:ring-2 focus-visible:ring-app-accent/40"
                   >
                     <svg
                       aria-hidden
@@ -380,39 +391,39 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
                   </span>
                   <span
                     role="tooltip"
-                    className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-64 rounded-lg bg-gray-900 px-3 py-2 text-[11px] font-normal leading-snug text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+                    className="pointer-events-none absolute right-0 top-full z-20 mt-2 w-64 rounded-lg bg-app-deep px-3 py-2 text-[11px] font-normal leading-snug text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
                   >
                     One Google sign-in connects both: Gmail (to detect internship-related emails)
                     and Calendar (to sync deadlines and interviews). Only the access these features
                     need is requested.
-                    <span aria-hidden className="absolute -top-1 right-5 h-2 w-2 rotate-45 bg-gray-900" />
+                    <span aria-hidden className="absolute -top-1 right-5 h-2 w-2 rotate-45 bg-app-deep" />
                   </span>
                 </span>
               </div>
             ) : null}
           </div>
-          {scanSummary && <div className="mt-3 text-xs text-gray-500">Last scan: {scanSummary}</div>}
-          {error && <div className="mt-3 text-xs font-medium text-rose-600">{error}</div>}
+          {scanSummary && <div className="mt-3 text-xs text-app-muted">Last scan: {scanSummary}</div>}
+          {error && <div className="mt-3 text-xs font-medium text-app-danger">{error}</div>}
         </section>
 
-        <section className="rounded-lg border border-gray-200 bg-white">
-          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-            <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+        <section className="rounded-2xl border border-app-border bg-app-panel shadow-sm">
+          <div className="flex items-center justify-between border-b border-app-border px-4 py-3">
+            <div className="text-xs font-semibold uppercase tracking-wide text-app-muted">
               Internship email replies
             </div>
-            <div className="text-xs text-gray-500">{notifications.length} total</div>
+            <div className="text-xs text-app-muted">{notifications.length} total</div>
           </div>
 
           {loading ? (
-            <div className="px-4 py-10 text-center text-sm text-gray-500">Loading notifications...</div>
+            <div className="px-4 py-10 text-center text-sm text-app-muted">Loading notifications...</div>
           ) : notifications.length === 0 ? (
             <div className="px-4 py-12 text-center">
-              <MailCheck className="mx-auto mb-3 h-8 w-8 text-gray-300" />
-              <div className="text-sm font-medium text-gray-700">No internship replies found yet</div>
-              <div className="mt-1 text-xs text-gray-500">Connect Gmail and run a scan to start.</div>
+              <MailCheck className="mx-auto mb-3 h-8 w-8 text-app-faint" />
+              <div className="text-sm font-medium text-app-body">No internship replies found yet</div>
+              <div className="mt-1 text-xs text-app-muted">Connect Gmail and run a scan to start.</div>
             </div>
           ) : (
-            <div className="divide-y divide-gray-100">
+            <div className="divide-y divide-app-border">
               {notifications.map((notification) => {
                 // Title is "Company — Role" (the kind badge above already shows status);
                 // falls back to the AI tldr (then raw subject) when the classifier
@@ -440,8 +451,8 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
                         void handleOpen(notification)
                       }
                     }}
-                    className={`block w-full cursor-pointer px-4 py-3 text-left hover:bg-gray-50 ${
-                      notification.readAt ? 'bg-white' : 'bg-blue-50/35'
+                    className={`block w-full cursor-pointer px-4 py-3 text-left transition-colors hover:bg-app-bg ${
+                      notification.readAt ? '' : 'bg-app-accent-soft/40'
                     }`}
                   >
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -455,26 +466,26 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
                             {KIND_LABELS[notification.kind]}
                           </span>
                           {!notification.readAt && (
-                            <span className="rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                            <span className="rounded-full bg-app-accent px-1.5 py-0.5 text-[10px] font-semibold text-white">
                               New
                             </span>
                           )}
-                          <span className="text-xs text-gray-500">{formatDate(notification.receivedAt)}</span>
+                          <span className="text-xs text-app-muted">{formatDate(notification.receivedAt)}</span>
                         </div>
-                        <div className="truncate text-sm font-semibold text-gray-900">{title}</div>
+                        <div className="truncate text-sm font-semibold text-app-ink">{title}</div>
                         {notification.tldr && (
-                          <div className="mt-0.5 text-xs text-gray-500">{notification.tldr}</div>
+                          <div className="mt-0.5 text-xs text-app-muted">{notification.tldr}</div>
                         )}
-                        <div className="mt-1 truncate text-xs text-gray-500">
+                        <div className="mt-1 truncate text-xs text-app-muted">
                           {[notification.subject, notification.sender].filter(Boolean).join(' · ')}
                         </div>
                         {notification.snippet && (
-                          <div className="mt-1 line-clamp-2 text-xs leading-5 text-gray-500">
+                          <div className="mt-1 line-clamp-2 text-xs leading-5 text-app-muted">
                             {notification.snippet}
                           </div>
                         )}
                       </div>
-                      <div className="inline-flex items-center gap-1 text-xs font-medium text-blue-700">
+                      <div className="inline-flex items-center gap-1 text-xs font-medium text-app-accent">
                         Open email
                         <ExternalLink className="h-3.5 w-3.5" />
                       </div>
@@ -483,33 +494,35 @@ export function NotificationsPage({ accessToken, onBack }: Props) {
                     {showSuggestion && (
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 text-xs text-blue-900"
+                        className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-app-accent-strong/20 bg-app-accent-soft px-3 py-2 text-xs text-app-accent-strong"
                       >
                         <span>
                           Move {notification.company ?? 'this application'} to {suggestedStatusLabel}?
                         </span>
                         <div className="flex gap-2">
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
                             disabled={isResolving}
                             onClick={() => handleMoveCard(notification)}
-                            className="rounded-md bg-blue-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+                            className="h-auto w-auto rounded-md bg-app-accent px-2 py-1 text-[11px] font-semibold text-white hover:bg-app-accent-strong disabled:opacity-60"
                           >
                             Move card
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
+                            variant="ghost"
                             disabled={isResolving}
                             onClick={() => void handleResolveSuggestion(notification, 'dismiss')}
-                            className="rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-60"
+                            className="h-auto w-auto rounded-md border border-app-border bg-app-panel px-2 py-1 text-[11px] font-medium text-app-body hover:bg-app-bg disabled:opacity-60"
                           >
                             Dismiss
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     )}
                     {notification.suggestionResolution === 'accepted' && suggestedStatusLabel && (
-                      <div className="mt-2 text-xs font-medium text-emerald-700">
+                      <div className="mt-2 text-xs font-medium text-app-success">
                         ✓ Card moved to {suggestedStatusLabel}
                       </div>
                     )}

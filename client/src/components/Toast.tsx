@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { ToastContext, type ToastType } from './toastContext'
+import { Button } from '@/components/ui/button'
 
 // Lightweight app-wide toast system. Wrap the app in <ToastProvider> once, then
 // call `useToast().showToast(message, type)` from anywhere (see toastContext) to
@@ -9,9 +10,9 @@ import { ToastContext, type ToastType } from './toastContext'
 type Toast = { id: number; message: string; type: ToastType }
 
 const TOAST_STYLES: Record<ToastType, string> = {
-  success: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  error: 'border-red-200 bg-red-50 text-red-700',
-  info: 'border-gray-200 bg-white text-gray-700',
+  success: 'border-emerald-300/40 bg-emerald-400/10 text-app-success',
+  error: 'border-red-300/40 bg-red-400/10 text-app-danger',
+  info: 'border-app-border bg-app-panel text-app-body',
 }
 
 let nextId = 0
@@ -37,14 +38,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed bottom-4 right-4 z-50 flex w-72 flex-col gap-2">
         {toasts.map((t) => (
-          <button
+          <Button
             key={t.id}
             type="button"
+            variant="ghost"
             onClick={() => dismiss(t.id)}
-            className={`rounded-xl border px-3 py-2 text-left text-xs shadow-sm transition hover:opacity-90 ${TOAST_STYLES[t.type]}`}
+            className={`h-auto w-full block rounded-xl border px-3 py-2 text-left text-xs shadow-sm transition hover:opacity-90 ${TOAST_STYLES[t.type]}`}
           >
             {t.message}
-          </button>
+          </Button>
         ))}
       </div>
     </ToastContext.Provider>

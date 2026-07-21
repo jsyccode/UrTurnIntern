@@ -7,6 +7,7 @@ import {
 import {
   createApplication,
   deleteApplication,
+  getApplicationStatusHistory,
   listApplications,
   updateApplication,
 } from "./applicationService.js";
@@ -74,6 +75,19 @@ export async function deleteHandler(
   try {
     await deleteApplication(req.user.id, getIdParam(req));
     res.status(204).send();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function statusHistoryHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const statusHistory = await getApplicationStatusHistory(req.user.id, getIdParam(req));
+    res.json({ statusHistory });
   } catch (err) {
     next(err);
   }

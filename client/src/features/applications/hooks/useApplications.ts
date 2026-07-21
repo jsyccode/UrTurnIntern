@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import type {
   Application,
+  ApplicationStatusHistoryEntry,
   ApplicationStatus,
   Platform,
 } from '@/features/applications/types'
@@ -30,6 +31,13 @@ type ApplicationDto = {
   createdAt: string
   updatedAt: string
   documentCount: number
+}
+
+type ApplicationStatusHistoryEntryDto = {
+  id: string
+  status: ApplicationStatus
+  movedAt: string
+  fromStatus: ApplicationStatus | null
 }
 
 // Convert API DTOs to the client-side `Application` shape used in the UI.
@@ -154,5 +162,17 @@ export function useApplications(accessToken: string | null) {
     [accessToken]
   )
 
-  return { applications, loading, error, refresh, create, update, remove }
+  const getStatusHistory = useCallback(
+    async (id: string): Promise<ApplicationStatusHistoryEntry[]> => {
+      if (!accessToken) throw new Error('Not authenticated')
+      const data = await api<{ statusHistory: ApplicationStatusHistoryEntryDto[] }>(
+        `/api/applications/${id}/status-history`,
+        { accessToken }
+      )
+      return data.statusHistory
+    },
+    [accessToken]
+  )
+
+  return { applications, loading, error, refresh, create, update, remove, getStatusHistory }
 }
