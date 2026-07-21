@@ -1,9 +1,12 @@
 import { useRef, useState } from 'react'
+import { ArrowLeft, Sparkles } from 'lucide-react'
 import type { ResumeJson } from '@/features/resumes/types'
 import { useResume, parseResume } from '@/features/resumes/hooks/useResume'
 import { ResumePreview } from '@/features/resumes/components/ResumePreview'
 import { ResumeEditor } from '@/features/resumes/components/ResumeEditor'
 import { Button } from '@/components/ui/button'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
+import { AppLogo } from '@/components/AppLogo'
 
 interface Props {
   accessToken: string
@@ -56,33 +59,56 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
   }
 
   const topbar = (
-    <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
-      <span className="text-sm font-semibold truncate">{resume?.title ?? 'Resume'}</span>
-      <div className="flex items-center gap-3">
+    <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-app-border bg-app-panel/90 px-5 backdrop-blur-xl">
+      <div className="flex min-w-0 items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onBack}
+          className="h-8 w-8 grid shrink-0 place-items-center rounded-lg text-app-muted transition-colors hover:bg-app-soft hover:text-app-ink"
+          aria-label="Back to resume library"
+          title="Back to resume library"
+        >
+          <ArrowLeft size={16} />
+        </Button>
+        <AppLogo size={28} />
+        <div className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-app-ink">
+            {resume?.title ?? 'Resume'}
+          </span>
+          <span className="hidden text-[10px] text-app-faint sm:block">Resume details</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <ThemeSwitcher />
         {mode === 'view' && (
-          <button onClick={onOpenInBuilder} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">
-            Open in Resume fit Analysis
-          </button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={onOpenInBuilder}
+            className="h-auto w-auto inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-1.5 text-xs text-app-body transition-colors hover:bg-app-soft"
+          >
+            <Sparkles size={14} />
+            <span className="hidden sm:inline">Open in AI Builder</span>
+            <span className="sm:hidden">AI Builder</span>
+          </Button>
         )}
-        <button onClick={onBack} className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50">
-          Back to library
-        </button>
       </div>
     </div>
   )
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen app-page">
         {topbar}
-        <div className="p-8 text-sm text-gray-500">Loading resume…</div>
+        <div className="p-8 text-sm text-app-muted">Loading resume…</div>
       </div>
     )
   }
 
   if (error && !resume) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen app-page">
         {topbar}
         <div className="p-8 text-sm text-red-600">{error}</div>
       </div>
@@ -92,7 +118,7 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
   if (!resume) return null
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen app-page">
       {topbar}
 
       {mode === 'view' ? (
@@ -100,7 +126,7 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
           <div className="flex justify-end mb-3">
             <Button onClick={startEditing}>Edit</Button>
           </div>
-          <div className="bg-white border border-gray-300 rounded-xl shadow-sm overflow-hidden">
+          <div className="bg-app-panel border border-app-border rounded-xl shadow-sm overflow-hidden">
             <ResumePreview resumeJson={resume.resumeJson} />
           </div>
         </div>
@@ -108,7 +134,7 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
         <div className="p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4 max-w-6xl mx-auto">
             <input
-              className="border border-gray-200 rounded-lg px-3 py-2 text-sm w-72 outline-none focus:border-gray-400"
+              className="border border-app-border rounded-lg px-3 py-2 text-sm w-72 outline-none focus:border-app-accent"
               value={draftTitle}
               onChange={(e) => setDraftTitle(e.target.value)}
               placeholder="Resume title"
@@ -136,7 +162,7 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
             </div>
           </div>
 
-          {notice && <p className="max-w-6xl mx-auto mb-3 text-xs text-gray-600 bg-blue-50 rounded p-2">{notice}</p>}
+          {notice && <p className="max-w-6xl mx-auto mb-3 rounded bg-app-accent-soft p-2 text-xs text-app-muted">{notice}</p>}
           {error && <p className="max-w-6xl mx-auto mb-3 text-xs text-red-600">{error}</p>}
 
           {draft && (
@@ -145,8 +171,8 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
                 <ResumeEditor value={draft} onChange={setDraft} />
               </div>
               <div className="lg:sticky lg:top-6 self-start w-full">
-                <p className="text-xs font-medium text-gray-500 mb-1">Live preview</p>
-                <div className="bg-white border border-gray-300 rounded-xl shadow-sm overflow-hidden">
+                <p className="text-xs font-medium text-app-muted mb-1">Live preview</p>
+                <div className="bg-app-panel border border-app-border rounded-xl shadow-sm overflow-hidden">
                   <ResumePreview resumeJson={draft} />
                 </div>
               </div>

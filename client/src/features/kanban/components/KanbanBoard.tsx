@@ -1,4 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type WheelEvent,
+} from 'react'
+import {
+  BriefcaseBusiness,
+  ChevronDown,
+  LogOut,
+  Plus,
+  UserRound,
+} from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -12,6 +26,7 @@ import {
 } from '@dnd-kit/core'
 import type { Application, ApplicationStatus, Platform } from '@/features/applications/types'
 import { KanbanColumn } from './KanbanColumn'
+import { KanbanBoardSkeleton } from './KanbanBoardSkeleton'
 import { AddApplicationForm, type AddApplicationSubmit } from '@/features/applications/components/AddApplicationForm'
 import { ApplicationCard } from '@/features/applications/components/ApplicationCard'
 import { useApplications } from '@/features/applications/hooks/useApplications'
@@ -32,6 +47,30 @@ import {
 import type { CalendarEventStatus } from '@/features/calendar/types'
 import { formatLocalDate, getAutomaticDeadline, isLocalDateBefore } from '@/features/applications/deadlineUtils'
 import { useToast } from '@/components/toastContext'
+import { AnimatedModal } from '@/components/ui/animated-modal'
+import { AnimatedTabs } from '@/components/ui/tabs'
+import { AnimatedDrawer } from '@/components/ui/animated-drawer'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { BoardSidebar } from './BoardSidebar'
+import { BoardToolbar } from './BoardToolbar'
+import { TodayPanel } from './TodayPanel'
+import { BlurFade } from '@/components/ui/blur-fade'
+import { RippleButton } from '@/components/ui/ripple-button'
+import { Button } from '@/components/ui/button'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
+import { AppLogo } from '@/components/AppLogo'
+import {
+  APPLICATION_PLATFORMS,
+  APPLICATION_STATUS_ORDER,
+  formatApplicationStatus,
+} from '@/features/applications/uiOptions'
 
 // KanbanBoard: top-level authenticated UI that displays applications by
 // status and exposes create/update/delete via `useApplications`.
@@ -40,11 +79,9 @@ import { useToast } from '@/components/toastContext'
 // This component mostly handles presentation and delegates data logic to
 // the hook and services.
 
-const STATUSES: ApplicationStatus[] = ['wishlist', 'applied', 'oa', 'interview', 'offer', 'rejected', 'ghosted']
+const STATUSES: ApplicationStatus[] = APPLICATION_STATUS_ORDER
 const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
-const PLATFORMS: Platform[] = ['LinkedIn', 'JobStreet', 'MyCareersFuture', 'Company Portal', 'Indeed', 'Other']
-const GHOSTED_PANEL_MIN_WIDTH = 300
-const GHOSTED_PANEL_MAX_WIDTH = 1100
+const PLATFORMS: Platform[] = APPLICATION_PLATFORMS
 type SortBy = 'newest' | 'oldest' | 'company' | 'role'
 
 function formatDisplayDate(date: string) {
@@ -72,6 +109,7 @@ export function KanbanBoard({
   onOpenNotifications,
   onOpenInterviewPractice,
 }: Props) {
+  const boardScrollRef = useRef<HTMLDivElement>(null)
   const { applications, loading, error, refresh, create, update, remove } = useApplications(accessToken)
   const {
     events: calendarEvents,
@@ -88,7 +126,6 @@ export function KanbanBoard({
       activationConstraint: { distance: 6 },
     })
   )
-  const filterMenuRef = useRef<HTMLDivElement | null>(null)
   const [addPrefill, setAddPrefill] = useState<AddApplicationPrefill | undefined>(
     () => getInitialAddPrefill()
   )
@@ -98,15 +135,38 @@ export function KanbanBoard({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<'all' | ApplicationStatus>('all')
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
-  const [showFilterMenu, setShowFilterMenu] = useState(false)
-  const [showGhostedFilterMenu, setShowGhostedFilterMenu] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const [showGhostedPanel, setShowGhostedPanel] = useState(false)
-  const [ghostedPanelWidth, setGhostedPanelWidth] = useState(330)
-  const [isResizingGhostedPanel, setIsResizingGhostedPanel] = useState(false)
-  const [sortBy, setSortBy] = useState<SortBy>('newest')
+  const [showGhostedFilterMenu, setShowGhostedFilterMenu] = useState(false)
   const [ghostedStatusFilter, setGhostedStatusFilter] = useState<'all' | ApplicationStatus>('all')
   const [ghostedPlatformFilter, setGhostedPlatformFilter] = useState<'all' | Platform>('all')
   const [ghostedSortBy, setGhostedSortBy] = useState<SortBy>('newest')
+  const [showCalendar, setShowCalendar] = useState(false)
+  const [showToday, setShowToday] = useState(
+    () => window.matchMedia('(min-width: 768px)').matches,
+  )
+  const [mobileStatus, setMobileStatus] = useState<ApplicationStatus>('wishlist')
+
+  const handleBoardWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
+    const board = boardScrollRef.current
+    if (!board || board.scrollWidth <= board.clientWidth) return
+
+    const horizontalDelta = event.shiftKey
+      ? event.deltaY
+      : Math.abs(event.deltaX) > Math.abs(event.deltaY)
+        ? event.deltaX
+        : 0
+
+    if (horizontalDelta === 0) return
+
+    event.preventDefault()
+    board.scrollLeft += horizontalDelta
+  }, [])
+
+  async function handleBoardLogout() {
+    await onLogout()
+  }
+  const [sortBy, setSortBy] = useState<SortBy>('newest')
   const [draggingAppId, setDraggingAppId] = useState<string | null>(null)
   const [dragOverStatus, setDragOverStatus] = useState<ApplicationStatus | null>(null)
   const [statusOverrides, setStatusOverrides] = useState<Record<string, ApplicationStatus>>({})
@@ -124,9 +184,6 @@ export function KanbanBoard({
   // Drives the live "your Google calendar is/isn't included" hint on schedule pop-ups.
   const [googleWillCheck, setGoogleWillCheck] = useState(false)
   const [showOverdueMoveModal, setShowOverdueMoveModal] = useState(false)
-  const ghostedResizeStartXRef = useRef(0)
-  const ghostedResizeStartWidthRef = useRef(ghostedPanelWidth)
-  const suppressGhostedBackdropClickRef = useRef(false)
   const interviewEventsByApplication = new Map(
     calendarEvents
       .filter((event) => event.eventType === 'interview' && event.applicationId)
@@ -142,7 +199,15 @@ export function KanbanBoard({
   const visibleApplications = displayApplications.filter((app) => {
     const matchesStatus = statusFilter === 'all' || app.status === statusFilter
     const matchesPlatform = platformFilter === 'all' || app.platform === platformFilter
-    return matchesStatus && matchesPlatform
+    const query = searchQuery.trim().toLowerCase()
+    const matchesSearch =
+      query.length === 0 ||
+      [app.company, app.role, app.platform, app.location, app.industry]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(query)
+    return matchesStatus && matchesPlatform && matchesSearch
   })
 
   const sortedApplications = [...visibleApplications].sort((a, b) => {
@@ -172,51 +237,6 @@ export function KanbanBoard({
     .sort((a, b) => compareByDeadline(a, b, 'oldest'))
 
   useEffect(() => {
-    if (!showFilterMenu) return
-
-    function handlePointerDown(event: PointerEvent) {
-      if (!filterMenuRef.current?.contains(event.target as Node)) {
-        setShowFilterMenu(false)
-      }
-    }
-
-    document.addEventListener('pointerdown', handlePointerDown)
-    return () => document.removeEventListener('pointerdown', handlePointerDown)
-  }, [showFilterMenu])
-
-  useEffect(() => {
-    if (!isResizingGhostedPanel) return
-
-    const originalCursor = document.body.style.cursor
-    const originalUserSelect = document.body.style.userSelect
-    document.body.style.cursor = 'ew-resize'
-    document.body.style.userSelect = 'none'
-
-    function handlePointerMove(event: PointerEvent) {
-      const maxWidth = Math.min(GHOSTED_PANEL_MAX_WIDTH, Math.max(GHOSTED_PANEL_MIN_WIDTH, window.innerWidth - 48))
-      const nextWidth = ghostedResizeStartWidthRef.current + ghostedResizeStartXRef.current - event.clientX
-      suppressGhostedBackdropClickRef.current = true
-      setGhostedPanelWidth(clamp(nextWidth, GHOSTED_PANEL_MIN_WIDTH, maxWidth))
-    }
-
-    function handlePointerUp() {
-      setIsResizingGhostedPanel(false)
-    }
-
-    window.addEventListener('pointermove', handlePointerMove)
-    window.addEventListener('pointerup', handlePointerUp, { once: true })
-    window.addEventListener('pointercancel', handlePointerUp, { once: true })
-
-    return () => {
-      document.body.style.cursor = originalCursor
-      document.body.style.userSelect = originalUserSelect
-      window.removeEventListener('pointermove', handlePointerMove)
-      window.removeEventListener('pointerup', handlePointerUp)
-      window.removeEventListener('pointercancel', handlePointerUp)
-    }
-  }, [isResizingGhostedPanel])
-  
-  useEffect(() => {
     if (!addPrefill) return
 
     const url = new URL(window.location.href)
@@ -227,6 +247,10 @@ export function KanbanBoard({
     window.history.replaceState({}, '', url)
   }, [addPrefill])
   const [detailsTab, setDetailsTab] = useState<'overview' | 'jobContext'>('overview')
+  const closeApplicationDetails = useCallback(() => {
+    setSelectedApp(null)
+    setDetailsTab('overview')
+  }, [])
   // Applications whose JD is being analyzed in the background (post-create). When
   // one finishes we bump `jobContextReloadKey` so an open Job Context tab refetches.
   const [analyzingAppIds, setAnalyzingAppIds] = useState<string[]>([])
@@ -681,239 +705,72 @@ export function KanbanBoard({
     })
   }
 
-  function handleGhostedResizeStart(event: ReactPointerEvent<HTMLDivElement>) {
-    event.preventDefault()
-    event.stopPropagation()
-    ghostedResizeStartXRef.current = event.clientX
-    ghostedResizeStartWidthRef.current = ghostedPanelWidth
-    suppressGhostedBackdropClickRef.current = false
-    setIsResizingGhostedPanel(true)
-  }
-
-  function handleGhostedBackdropClick() {
-    if (suppressGhostedBackdropClickRef.current) {
-      suppressGhostedBackdropClickRef.current = false
-      return
-    }
-
-    setShowGhostedPanel(false)
-  }
-
   return (
-    <div className="h-screen bg-gray-50 flex flex-col overflow-hidden">
-      {/* Topbar */}
-      <div className="bg-white border-b border-gray-100 px-5 h-12 flex items-center justify-between">
+    <div className="h-screen app-page flex flex-col overflow-hidden">
+      <header className="flex h-14 items-center justify-between border-b border-app-border bg-app-panel/90 px-4 shadow-[0_10px_35px_-28px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:px-5">
         <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span className="text-sm font-semibold">InternshipTracker</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <div ref={filterMenuRef} className="relative">
-            <button
-              onClick={() => setShowFilterMenu((prev) => !prev)}
-              className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
-            >
-              ⚙️ Filter & Sort
-            </button>
-            {showFilterMenu && (
-              <div className="absolute right-0 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-20">
-                <div className="space-y-3 text-xs text-gray-700">
-                  <label className="block">
-                    <span className="mb-1 block font-medium text-gray-500">Status</span>
-                    <select
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value as 'all' | ApplicationStatus)}
-                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
-                    >
-                      <option value="all">All statuses</option>
-                      <option value="wishlist">Wishlist</option>
-                      <option value="applied">Applied</option>
-                      <option value="oa">OA</option>
-                      <option value="interview">Interview</option>
-                      <option value="offer">Offer</option>
-                      <option value="rejected">Rejected</option>
-                      <option value="ghosted">Ghosted</option>
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block font-medium text-gray-500">Platform</span>
-                    <select
-                      value={platformFilter}
-                      onChange={(e) => setPlatformFilter(e.target.value as 'all' | Platform)}
-                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
-                    >
-                      <option value="all">All platforms</option>
-                      <option value="LinkedIn">LinkedIn</option>
-                      <option value="JobStreet">JobStreet</option>
-                      <option value="MyCareersFuture">MyCareersFuture</option>
-                      <option value="Company Portal">Company Portal</option>
-                      <option value="Indeed">Indeed</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-1 block font-medium text-gray-500">Sort</span>
-                    <select
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as 'newest' | 'oldest' | 'company' | 'role')}
-                      className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
-                    >
-                      <option value="newest">Newest first</option>
-                      <option value="oldest">Oldest first</option>
-                      <option value="company">Company A–Z</option>
-                      <option value="role">Role A–Z</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter('all')
-                      setPlatformFilter('all')
-                      setSortBy('newest')
-                    }}
-                    className="text-xs text-gray-500 hover:text-gray-900"
-                  >
-                    Reset
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowFilterMenu(false)}
-                    className="text-xs rounded-lg border border-gray-200 px-3 py-1.5 hover:bg-gray-50"
-                  >
-                    Done
-                  </button>
-                </div>
-              </div>
-            )}
+          <AppLogo size={32} />
+          <div>
+            <span className="block text-sm font-semibold text-app-ink">InternshipTracker</span>
+            <span className="hidden text-[10px] text-app-faint sm:block">Your internship search workspace</span>
           </div>
-          
-          <button
+        </div>
+        <div className="flex items-center gap-2">
+          <ThemeSwitcher />
+          <RippleButton
             type="button"
-            onClick={() => setShowGhostedPanel((prev) => !prev)}
-            className="fixed top-1/2 z-30 -translate-y-1/2 rounded-l-xl border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-gray-700 shadow-lg transition-transform duration-200 hover:bg-gray-50"
-            aria-label={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
-            title={showGhostedPanel ? 'Close Ghosted panel' : 'Open Ghosted panel'}
-            style={{
-              right: showGhostedPanel ? `${ghostedPanelWidth - 1}px` : '4px',
-              writingMode: 'vertical-lr',
-              textOrientation: 'mixed',
-            }}
-          >
-            {showGhostedPanel ? 'Close Ghosted' : 'Show Ghosted'}
-          </button>
-          <button
-            onClick={async () => {
-              const latestApplications = await refresh()
-              onOpenAnalytics?.(latestApplications.length > 0 ? latestApplications : applications)
-            }}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Analytics
-          </button>
-          <button
-            onClick={() => onOpenResumes?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Resumes
-          </button>
-          <button
-            onClick={() => onOpenAIBuilder?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Resume fit Analysis
-          </button>
-          <button
-            onClick={() => onOpenNotifications?.()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            Notifications
-          </button>
-          <button
+            aria-label="Add application"
+            rippleColor="#bfdbfe"
+            duration="550ms"
             onClick={() => {
               setAddPrefill(undefined)
               setSubmitError(null)
               setShowForm(true)
             }}
-            className="flex items-center gap-1.5 text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            className="h-auto gap-1.5 rounded-lg border border-app-accent-strong/20 bg-app-accent px-3 py-2 text-xs font-semibold text-white shadow-[0_10px_28px_-18px_rgba(var(--app-accent-rgb),0.8)] transition hover:bg-app-accent-strong"
           >
-            + Add application
-          </button>
-          {/* Show the current user's email for quick context. */}
-          <span className="text-xs text-gray-500 hidden sm:inline">{userEmail}</span>
-          <button
-            onClick={() => onLogout()}
-            className="text-xs px-3 py-1.5 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors text-gray-600"
-          >
-            Sign out
-          </button>
+            <Plus size={14} />
+            <span className="hidden sm:inline">Add application</span>
+          </RippleButton>
+          <div className="md:hidden">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    aria-label="Open account menu"
+                    className="h-auto w-auto flex items-center gap-2 rounded-lg border border-app-border px-2.5 py-1.5 text-xs text-app-muted hover:bg-app-bg"
+                  />
+                }
+              >
+                <UserRound size={15} />
+                <ChevronDown size={13} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 rounded-xl border border-app-border bg-app-panel p-1.5 shadow-xl">
+                <DropdownMenuLabel className="truncate px-2.5 py-2 font-normal">{userEmail}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() => void handleBoardLogout()}
+                  className="gap-2 px-2.5 py-2 text-xs"
+                >
+                  <LogOut size={14} />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
-      </div>
-
-      {showGhostedPanel && (
-        <div className="fixed inset-0 z-20 flex justify-end bg-black/10" onClick={handleGhostedBackdropClick}>
-          <aside
-            className="relative h-full max-w-[calc(100vw-3rem)] border-l border-gray-200 bg-white shadow-2xl p-5"
-            style={{ width: ghostedPanelWidth }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize Ghosted panel"
-              title="Drag to resize"
-              onPointerDown={handleGhostedResizeStart}
-              className={`absolute inset-y-0 left-0 z-10 w-3 -translate-x-1/2 cursor-ew-resize touch-none ${
-                isResizingGhostedPanel ? 'bg-blue-200/50' : 'hover:bg-blue-100/70'
-              }`}
-            >
-              <div className="mx-auto h-full w-px bg-gray-200" />
-            </div>
-            <div className="mb-3 flex justify-end">
-              <FilterSortMenu
-                open={showGhostedFilterMenu}
-                onOpenChange={setShowGhostedFilterMenu}
-                onStatusFilterChange={setGhostedStatusFilter}
-                platformFilter={ghostedPlatformFilter}
-                onPlatformFilterChange={setGhostedPlatformFilter}
-                sortBy={ghostedSortBy}
-                onSortByChange={setGhostedSortBy}
-              />
-            </div>
-            <div className="h-[calc(100vh-3rem)] overflow-y-auto pr-1">
-              <KanbanColumn
-                status="ghosted"
-                layout="grid"
-                applications={sortedGhostedApplications}
-                onCardClick={(app) => setSelectedApp(app)}
-                onEdit={(app) => {
-                  setSubmitError(null)
-                  setSelectedApp(null)
-                  setEditingApp(app)
-                }}
-                onDelete={(app) => {
-                  setSubmitError(null)
-                  void handleDelete(app)
-                }}
-                onStartPractice={(app) => openPracticeSession(app.id)}
-                interviewEventsByApplication={interviewEventsByApplication}
-              />
-            </div>
-          </aside>
-        </div>
-      )}
+      </header>
 
       {overdueApplications.length > 0 && !showOverdueMoveModal && (
         <button
           type="button"
           onClick={() => setShowOverdueMoveModal(true)}
-          className="fixed bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 shadow-lg hover:bg-red-50"
+          className="fixed bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-lg border border-app-border bg-app-panel px-4 py-2 text-sm font-semibold text-app-danger shadow-lg hover:bg-app-bg"
         >
-          Move overdued cards
+          Move overdue cards
         </button>
       )}
 
@@ -1007,63 +864,53 @@ export function KanbanBoard({
         />
       )}
 
-      {selectedApp && (
-        <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 p-4">
-          <div className="bg-white border border-gray-100 rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col">
-            <div className="p-5 pb-0 flex-shrink-0">
-              <div className="flex items-start justify-between gap-4 mb-3">
+      <AnimatedModal open={Boolean(selectedApp)} onClose={closeApplicationDetails}>
+        {selectedApp && (
+          <>
+            <div className="shrink-0 border-b border-app-border bg-linear-to-br from-app-panel via-app-panel to-app-soft px-6 pb-5 pt-6">
+              <div className="mb-5 flex items-start justify-between gap-4 pr-10">
                 <div>
-                  <h2 className="text-base font-semibold">{selectedApp.role}</h2>
-                  <p className="text-sm text-gray-500">{selectedApp.company}</p>
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-app-faint">
+                    Application details
+                  </p>
+                  <h2 className="text-xl font-semibold tracking-tight text-app-ink">{selectedApp.role}</h2>
+                  <p className="mt-1 text-sm text-app-muted">{selectedApp.company}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => { setSelectedApp(null); setDetailsTab('overview') }}
-                  className="text-xs text-gray-500 hover:text-gray-900"
-                >
-                  Close
-                </button>
               </div>
 
-              <div className="flex gap-4 border-b border-gray-100">
-                <button
-                  onClick={() => setDetailsTab('overview')}
-                  className={`pb-2 text-sm ${detailsTab === 'overview' ? 'border-b-2 border-blue-600 font-medium' : 'text-gray-500'}`}
-                >
-                  Overview
-                </button>
-                <button
-                  onClick={() => setDetailsTab('jobContext')}
-                  className={`pb-2 text-sm ${detailsTab === 'jobContext' ? 'border-b-2 border-blue-600 font-medium' : 'text-gray-500'}`}
-                >
-                  Job Context
-                </button>
-              </div>
+              <AnimatedTabs
+                tabs={[
+                  { label: 'Overview', value: 'overview' },
+                  { label: 'Job Context', value: 'jobContext' },
+                ]}
+                value={detailsTab}
+                onValueChange={setDetailsTab}
+              />
             </div>
 
-            <div className="p-5 pt-4 overflow-y-auto">
+            <div className="overflow-y-auto p-6">
             {detailsTab === 'overview' ? (
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between gap-3">
-                  <span className="text-xs font-medium text-gray-500">Status</span>
-                  <span className="text-right text-gray-800">{selectedApp.status}</span>
+              <div className="space-y-3 text-sm">
+                <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                  <span className="text-xs font-medium text-app-muted">Status</span>
+                  <span className="text-right font-medium capitalize text-app-ink">{selectedApp.status}</span>
                 </div>
-                <div className="flex justify-between gap-3">
-                  <span className="text-xs font-medium text-gray-500">Platform</span>
-                  <span className="text-right text-gray-800">{selectedApp.platform}</span>
+                <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                  <span className="text-xs font-medium text-app-muted">Platform</span>
+                  <span className="text-right text-app-ink">{selectedApp.platform}</span>
                 </div>
                 {selectedApp.status !== 'interview' && selectedApp.deadline && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-xs font-medium text-gray-500">Deadline</span>
-                    <span className="text-right text-gray-800">
+                  <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                    <span className="text-xs font-medium text-app-muted">Deadline</span>
+                    <span className="text-right text-app-ink">
                       {formatDisplayDate(selectedApp.deadline)}
                     </span>
                   </div>
                 )}
                 {selectedApp.status === 'interview' && selectedInterviewEvent && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-xs font-medium text-gray-500">Interview</span>
-                    <span className="text-right text-gray-800">
+                  <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                    <span className="text-xs font-medium text-app-muted">Interview</span>
+                    <span className="text-right text-app-ink">
                       {new Date(selectedInterviewEvent.startsAt).toLocaleString('en-SG', {
                         day: 'numeric',
                         month: 'short',
@@ -1075,14 +922,14 @@ export function KanbanBoard({
                   </div>
                 )}
                 {selectedApp.url && (
-                  <div className="flex justify-between gap-3">
-                    <span className="text-xs font-medium text-gray-500">Listing</span>
-                    <span className="text-right text-gray-800">
+                  <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
+                    <span className="text-xs font-medium text-app-muted">Listing</span>
+                    <span className="text-right text-app-ink">
                       <a
                         href={selectedApp.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-blue-600 hover:underline break-all"
+                        className="text-app-accent hover:underline break-all"
                       >
                         {selectedApp.url}
                       </a>
@@ -1091,14 +938,14 @@ export function KanbanBoard({
                 )}
                 {selectedApp.jobDescription && (
                   <div>
-                    <p className="text-xs font-medium text-gray-500 mb-1">Job description</p>
-                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.jobDescription}</p>
+                    <p className="text-xs font-medium text-app-muted mb-1">Job description</p>
+                    <p className="text-sm text-app-body whitespace-pre-wrap">{selectedApp.jobDescription}</p>
                   </div>
                 )}
                 {selectedApp.notes && selectedApp.notes !== selectedApp.jobDescription && (
                   <div>
-                    <p className="text-xs font-medium text-gray-500 mb-1">Notes</p>
-                    <p className="text-sm text-gray-700 whitespace-pre-wrap">{selectedApp.notes}</p>
+                    <p className="text-xs font-medium text-app-muted mb-1">Notes</p>
+                    <p className="text-sm text-app-body whitespace-pre-wrap">{selectedApp.notes}</p>
                   </div>
                 )}
                 <ApplicationDocumentsSection
@@ -1118,92 +965,231 @@ export function KanbanBoard({
               />
             )}
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </AnimatedModal>
 
-      {/* Status banner */}
-      {loading && (
-        <div className="px-5 py-2 text-xs text-gray-500">Loading applications…</div>
-      )}
-      {error && (
-        <div className="px-5 py-2 text-xs text-red-600">{error}</div>
-      )}
-      {/* Surfaces post-create partial failures (the form has already closed). */}
-      {submitError && !showForm && !editingApp && (
-        <div className="px-5 py-2 text-xs text-red-600">{submitError}</div>
-      )}
-      {/* Background JD analysis indicator (non-blocking). */}
-      {analyzingAppIds.length > 0 && (
-        <div className="px-5 py-2 text-xs text-blue-600 flex items-center gap-2">
-          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
-          Analyzing job description in the background — it'll appear under Job Context when ready.
-        </div>
-      )}
-      {/* Body: leftmost calendar sidebar + board */}
-      <div className="flex-1 min-h-0 flex">
-        {/* Calendar sidebar — quick reference without leaving the board. */}
-        <aside className="w-80 shrink-0 border-r border-gray-100 overflow-y-auto p-3">
-          <CalendarPanel
-            accessToken={accessToken}
-            applications={applications}
-            events={calendarEvents}
-            loading={calendarLoading}
-            error={calendarError}
-            onRemoveEvent={removeCalendarEvent}
-            onRefreshEvents={refreshCalendarEvents}
-            onResolveReview={async (id) => {
-              await updateCalendarEvent(id, { needsReview: false })
-            }}
-            onGoogleConnectedChange={setGoogleWillCheck}
+      <AnimatedDrawer
+        open={showCalendar}
+        onClose={() => setShowCalendar(false)}
+        title="Calendar"
+        subtitle="Deadlines, interviews, and upcoming activity"
+        modal={false}
+      >
+        <CalendarPanel
+          accessToken={accessToken}
+          applications={applications}
+          events={calendarEvents}
+          loading={calendarLoading}
+          error={calendarError}
+          onRemoveEvent={removeCalendarEvent}
+          onRefreshEvents={refreshCalendarEvents}
+          onResolveReview={async (id) => {
+            await updateCalendarEvent(id, { needsReview: false })
+          }}
+          onGoogleConnectedChange={setGoogleWillCheck}
+        />
+      </AnimatedDrawer>
+
+      <AnimatedDrawer
+        open={showGhostedPanel}
+        onClose={() => setShowGhostedPanel(false)}
+        title="Ghosted applications"
+        subtitle="Roles that stopped responding after follow-up"
+      >
+        <div className="mb-3 flex justify-end">
+          <FilterSortMenu
+            open={showGhostedFilterMenu}
+            onOpenChange={setShowGhostedFilterMenu}
+            onStatusFilterChange={setGhostedStatusFilter}
+            platformFilter={ghostedPlatformFilter}
+            onPlatformFilterChange={setGhostedPlatformFilter}
+            sortBy={ghostedSortBy}
+            onSortByChange={setGhostedSortBy}
           />
-        </aside>
-        {/* Board */}
-        <div className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden p-4">
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragStart={handleDragStart}
-            onDragOver={handleDragOver}
-            onDragEnd={handleDragEnd}
-            onDragCancel={handleDragCancel}
-          >
-            <div className="flex gap-3 min-w-max h-full items-start">
-              {BOARD_STATUSES.map(status => (
-                <KanbanColumn
-                  key={status}
-                  status={status}
-                  applications={sortedApplications.filter(a => a.status === status)}
-                  draggingApplicationId={draggingAppId}
-                  dragOverStatus={dragOverStatus}
-                  onCardClick={(app) => setSelectedApp(app)}
-                  onEdit={(app) => {
-                    setSubmitError(null)
-                    setSelectedApp(null)
-                    setEditingApp(app)
-                  }}
-                  onDelete={(app) => {
-                    setSubmitError(null)
-                    void handleDelete(app)
-                  }}
-                  onMoveToGhosted={(app) => void moveToGhosted(app)}
-                  onStartPractice={(app) => openPracticeSession(app.id)}
-                  interviewEventsByApplication={interviewEventsByApplication}
-                />
-              ))}
-            </div>
-            <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
-              {draggingApp ? (
-                <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-blue-200">
-                  <ApplicationCard
-                    application={draggingApp}
-                    documentCount={draggingApp.documentCount ?? 0}
-                  />
-                </div>
-              ) : null}
-            </DragOverlay>
-          </DndContext>
         </div>
+        <div className="flex justify-center">
+          <KanbanColumn
+            status="ghosted"
+            layout="grid"
+            applications={sortedGhostedApplications}
+            onCardClick={(app) => {
+              setShowGhostedPanel(false)
+              setSelectedApp(app)
+            }}
+            onEdit={(app) => {
+              setShowGhostedPanel(false)
+              setSubmitError(null)
+              setEditingApp(app)
+            }}
+            onDelete={(app) => {
+              setSubmitError(null)
+              void handleDelete(app)
+            }}
+            interviewEventsByApplication={interviewEventsByApplication}
+          />
+        </div>
+      </AnimatedDrawer>
+
+      <div className="relative flex min-h-0 flex-1">
+        <BoardSidebar
+          calendarOpen={showCalendar}
+          todayOpen={showToday}
+          userEmail={userEmail}
+          onToggleCalendar={() => setShowCalendar((current) => !current)}
+          onToggleToday={() => setShowToday((current) => !current)}
+          onOpenAnalytics={() => {
+            onOpenAnalytics?.(applications)
+            void refresh()
+          }}
+          onOpenResumes={onOpenResumes}
+          onOpenAIBuilder={onOpenAIBuilder}
+          onOpenNotifications={onOpenNotifications}
+          onOpenGhosted={() => setShowGhostedPanel(true)}
+          onLogout={handleBoardLogout}
+        />
+
+        <main className="flex min-w-0 flex-1 flex-col">
+          <BoardToolbar
+            totalCount={applications.length}
+            visibleCount={visibleApplications.length}
+            submittedCount={applications.filter((application) => application.status !== 'wishlist').length}
+            searchQuery={searchQuery}
+            status={statusFilter}
+            platform={platformFilter}
+            sort={sortBy}
+            onSearchChange={setSearchQuery}
+            onStatusChange={(status) => {
+              setStatusFilter(status)
+              if (status !== 'all') setMobileStatus(status)
+            }}
+            onPlatformChange={setPlatformFilter}
+            onSortChange={setSortBy}
+          />
+
+          {((loading && applications.length > 0) || error || submitError || analyzingAppIds.length > 0) && (
+            <div className="space-y-1 px-4 pt-3">
+              {loading && applications.length > 0 && (
+                <p className="text-xs text-app-muted">Loading applications…</p>
+              )}
+              {error && <p className="text-xs text-red-600">{error}</p>}
+              {submitError && !showForm && !editingApp && <p className="text-xs text-red-600">{submitError}</p>}
+              {analyzingAppIds.length > 0 && (
+                <p className="flex items-center gap-2 text-xs text-app-accent">
+                  <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-app-accent/25 border-t-app-accent" />
+                  Analyzing job description…
+                </p>
+              )}
+            </div>
+          )}
+
+          {showToday && (
+            <BlurFade duration={0.28} direction="down">
+              <div className="px-3 pt-3 sm:px-4 sm:pt-4">
+                <TodayPanel
+                  applications={applications}
+                  events={calendarEvents}
+                  onOpenApplication={setSelectedApp}
+                />
+              </div>
+            </BlurFade>
+          )}
+
+          {!loading && applications.length === 0 && (
+            <div className="hidden px-4 pt-4 md:block">
+              <div className="flex items-center justify-between gap-6 rounded-2xl border border-app-border bg-app-panel px-5 py-4 shadow-[0_16px_40px_-34px_rgba(15,23,42,0.7)]">
+                <div className="flex min-w-0 items-center gap-4">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-app-accent-soft text-app-accent-strong">
+                    <BriefcaseBusiness size={20} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-app-ink">Start with one role you care about</p>
+                    <p className="mt-1 text-xs leading-5 text-app-muted">
+                      Add it to Wishlist now. You can attach the job description, documents, and deadlines as the application moves forward.
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setAddPrefill({ status: 'wishlist' })
+                    setSubmitError(null)
+                    setShowForm(true)
+                  }}
+                  className="h-auto w-auto inline-flex shrink-0 items-center gap-2 rounded-xl bg-app-accent px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-app-accent-strong"
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  Add your first role
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <MobileStageSwitcher
+            applications={sortedApplications}
+            activeStatus={mobileStatus}
+            onStatusChange={setMobileStatus}
+          />
+
+          <div
+            ref={boardScrollRef}
+            onWheelCapture={handleBoardWheel}
+            className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-3 pb-24 pt-3 sm:p-4 md:pb-4"
+          >
+          {loading && applications.length === 0 ? (
+            <KanbanBoardSkeleton statuses={BOARD_STATUSES} />
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
+              onDragEnd={handleDragEnd}
+              onDragCancel={handleDragCancel}
+            >
+              <div className="flex h-full min-w-full items-stretch gap-4 md:min-w-max">
+                {BOARD_STATUSES.map((status) => (
+                  <div
+                    key={status}
+                    className={`${status === mobileStatus ? 'flex' : 'hidden'} h-full min-h-0 min-w-0 flex-1 md:flex md:flex-none`}
+                  >
+                    <KanbanColumn
+                      status={status}
+                      applications={sortedApplications.filter(a => a.status === status)}
+                      draggingApplicationId={draggingAppId}
+                      dragOverStatus={dragOverStatus}
+                      onCardClick={(app) => setSelectedApp(app)}
+                      onEdit={(app) => {
+                        setSubmitError(null)
+                        setSelectedApp(null)
+                        setEditingApp(app)
+                      }}
+                      onDelete={(app) => {
+                        setSubmitError(null)
+                        void handleDelete(app)
+                      }}
+                      onMoveToGhosted={(app) => void moveToGhosted(app)}
+                      onStartPractice={(app) => openPracticeSession(app.id)}
+                      interviewEventsByApplication={interviewEventsByApplication}
+                    />
+                  </div>
+                ))}
+              </div>
+              <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
+                {draggingApp ? (
+                  <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-app-accent/30">
+                    <ApplicationCard
+                      application={draggingApp}
+                      documentCount={draggingApp.documentCount ?? 0}
+                    />
+                  </div>
+                ) : null}
+              </DragOverlay>
+            </DndContext>
+          )}
+          </div>
+        </main>
       </div>
     </div>
   )
@@ -1245,42 +1231,39 @@ function FilterSortMenu({
 
   return (
     <div ref={menuRef} className="relative">
-      <button
+      <Button
         type="button"
+        variant="ghost"
         onClick={() => onOpenChange(!open)}
-        className="text-xs px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 font-medium shadow-sm hover:bg-blue-100 transition-colors"
+        className="h-auto w-auto rounded-lg border border-app-border px-3 py-1.5 text-xs font-medium text-app-muted hover:bg-app-bg"
       >
-        ⚙️ Filter & Sort
-      </button>
+        Filter &amp; sort
+      </Button>
       {open && (
         <div
-          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg z-30`}
+          className={`absolute ${align === 'left' ? 'left-0' : 'right-0'} mt-2 w-72 rounded-xl border border-app-border bg-app-panel p-3 shadow-xl z-30`}
         >
-          <div className="space-y-3 text-xs text-gray-700">
-            
+          <div className="space-y-3 text-xs text-app-body">
             <label className="block">
-              <span className="mb-1 block font-medium text-gray-500">Platform</span>
+              <span className="mb-1 block font-medium text-app-muted">Platform</span>
               <select
                 value={platformFilter}
                 onChange={(e) => onPlatformFilterChange(e.target.value as 'all' | Platform)}
-                className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                className="w-full rounded-lg border border-app-border bg-app-panel px-2.5 py-2 text-sm"
               >
                 <option value="all">All platforms</option>
-                <option value="LinkedIn">LinkedIn</option>
-                <option value="JobStreet">JobStreet</option>
-                <option value="MyCareersFuture">MyCareersFuture</option>
-                <option value="Company Portal">Company Portal</option>
-                <option value="Indeed">Indeed</option>
-                <option value="Other">Other</option>
+                {PLATFORMS.map((value) => (
+                  <option key={value} value={value}>{value}</option>
+                ))}
               </select>
             </label>
 
             <label className="block">
-              <span className="mb-1 block font-medium text-gray-500">Sort</span>
+              <span className="mb-1 block font-medium text-app-muted">Sort</span>
               <select
                 value={sortBy}
                 onChange={(e) => onSortByChange(e.target.value as SortBy)}
-                className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm"
+                className="w-full rounded-lg border border-app-border bg-app-panel px-2.5 py-2 text-sm"
               >
                 <option value="newest">Newest first</option>
                 <option value="oldest">Oldest first</option>
@@ -1312,6 +1295,49 @@ function FilterSortMenu({
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function MobileStageSwitcher({
+  applications,
+  activeStatus,
+  onStatusChange,
+}: {
+  applications: Application[]
+  activeStatus: ApplicationStatus
+  onStatusChange: (status: ApplicationStatus) => void
+}) {
+  return (
+    <div className="border-b border-app-border/70 bg-app-bg/55 px-3 py-2 backdrop-blur md:hidden">
+      <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+        {BOARD_STATUSES.map((status) => {
+          const count = applications.filter((application) => application.status === status).length
+          const active = status === activeStatus
+
+          return (
+            <Button
+              key={status}
+              type="button"
+              variant="ghost"
+              onClick={() => onStatusChange(status)}
+              className={`h-auto w-auto flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
+                active
+                  ? 'border-app-accent/45 bg-app-accent/12 text-app-accent-strong shadow-[0_8px_24px_-16px_rgba(var(--app-accent-rgb),0.55)]'
+                  : 'border-app-border/80 bg-app-panel/65 text-app-muted'
+              }`}
+              aria-pressed={active}
+            >
+              {statusLabel(status)}
+              <span className={`min-w-5 rounded-full px-1.5 py-0.5 text-[10px] ${
+                active ? 'bg-app-accent/15 text-app-accent-strong' : 'bg-app-deep/10 text-app-faint'
+              }`}>
+                {count}
+              </span>
+            </Button>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -1381,35 +1407,36 @@ function OverdueMovePrompt({
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4">
       <form
         onSubmit={handleSubmit}
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-gray-100 bg-white shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-app-border bg-app-panel shadow-xl"
       >
-        <div className="border-b border-gray-100 p-5 pb-4">
+        <div className="border-b border-app-border p-5 pb-4">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-base font-semibold">Move overdued cards</h2>
-              <p className="mt-1 text-sm text-gray-500">
+              <h2 className="text-base font-semibold text-app-ink">Move overdue cards</h2>
+              <p className="mt-1 text-sm text-app-muted">
                 {applications.length} overdue {applications.length === 1 ? 'card' : 'cards'} found.
               </p>
             </div>
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={onCancel}
               disabled={saving}
-              className="text-xs text-gray-500 hover:text-gray-900 disabled:opacity-50"
+              className="h-auto w-auto text-xs text-app-muted hover:text-app-ink disabled:opacity-50"
             >
               Close
-            </button>
+            </Button>
           </div>
 
           <div className="mt-4 flex items-center justify-between gap-3 text-xs">
-            <span className="font-medium text-gray-600">
+            <span className="font-medium text-app-body">
               {selectedApplications.length} selected
             </span>
             <div className="flex gap-3">
-              <button type="button" onClick={selectAll} className="text-blue-600 hover:text-blue-800">
+              <button type="button" onClick={selectAll} className="text-app-accent hover:text-app-accent-strong">
                 Select all
               </button>
-              <button type="button" onClick={clearAll} className="text-gray-500 hover:text-gray-900">
+              <button type="button" onClick={clearAll} className="text-app-muted hover:text-app-ink">
                 Clear
               </button>
             </div>
@@ -1421,42 +1448,43 @@ function OverdueMovePrompt({
             {applications.map((application) => (
               <label
                 key={application.id}
-                className="flex cursor-pointer items-start gap-3 rounded-lg border border-gray-200 bg-white p-3 transition-colors hover:bg-gray-50"
+                className="flex cursor-pointer items-start gap-3 rounded-lg border border-app-border bg-app-panel p-3 transition-colors hover:bg-app-bg"
               >
                 <input
                   type="checkbox"
                   checked={selectedIds.has(application.id)}
                   onChange={() => toggleApplication(application.id)}
                   disabled={saving}
-                  className="mt-1 h-4 w-4 rounded border-gray-300 text-red-600 focus:ring-red-500"
+                  className="mt-1 h-4 w-4 rounded border-app-border text-app-danger focus:ring-app-danger"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-gray-900">
+                  <span className="block truncate text-sm font-medium text-app-ink">
                     {application.role}
                   </span>
-                  <span className="mt-0.5 block truncate text-xs text-gray-500">
+                  <span className="mt-0.5 block truncate text-xs text-app-muted">
                     {application.company} · {application.platform}
                   </span>
                 </span>
-                <span className="shrink-0 rounded-full bg-red-50 px-2 py-1 text-xs font-medium text-red-700">
+                <span className="shrink-0 rounded-full bg-app-danger/10 px-2 py-1 text-xs font-medium text-app-danger">
                   {application.deadline ? formatLocalDate(application.deadline) : 'No date'}
                 </span>
               </label>
             ))}
           </div>
 
-          {error && <p className="mt-3 text-center text-xs text-red-600">{error}</p>}
+          {error && <p className="mt-3 text-center text-xs text-app-danger">{error}</p>}
         </div>
 
-        <div className="border-t border-gray-100 p-4">
+        <div className="border-t border-app-border p-4">
           <div className="flex justify-center">
-            <button
+            <Button
               type="submit"
+              variant="ghost"
               disabled={saving || selectedApplications.length === 0}
-              className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-900 disabled:opacity-50"
+              className="h-auto w-auto rounded-lg bg-app-deep px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
             >
-              {saving ? 'Moving...' : 'Move to ghosted'}
-            </button>
+              {saving ? 'Moving…' : 'Move to ghosted'}
+            </Button>
           </div>
         </div>
       </form>
@@ -1478,9 +1506,9 @@ function InterviewConflictDialog({
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
-      <div className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-5 shadow-xl">
-        <h2 className="text-base font-semibold text-amber-700">Time conflict</h2>
-        <p className="mt-1 text-sm text-gray-500">
+      <div className="w-full max-w-sm rounded-2xl border border-app-border bg-app-panel p-5 shadow-xl">
+        <h2 className="text-base font-semibold text-app-warning">Time conflict</h2>
+        <p className="mt-1 text-sm text-app-muted">
           This interview overlaps {conflicts.length} existing{' '}
           {conflicts.length === 1 ? 'event' : 'events'}
           {googleChecked ? ' (incl. your Google calendar)' : ''}:
@@ -1488,45 +1516,52 @@ function InterviewConflictDialog({
 
         <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto">
           {conflicts.map((c, i) => (
-            <li key={i} className="rounded-lg border border-amber-100 bg-amber-50/60 px-2.5 py-1.5">
-              <p className="truncate text-xs font-medium text-gray-800">{c.title}</p>
-              <p className="text-[11px] text-gray-500">{formatConflictRange(c.start, c.end)}</p>
+            <li key={i} className="rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5">
+              <p className="truncate text-xs font-medium text-app-ink">{c.title}</p>
+              <p className="text-[11px] text-app-muted">{formatConflictRange(c.start, c.end)}</p>
             </li>
           ))}
         </ul>
 
         {!googleChecked && (
-          <p className="mt-2 text-[11px] text-gray-400">
+          <p className="mt-2 text-[11px] text-app-faint">
             Checked your in-app events only (Google Calendar not connected).
           </p>
         )}
 
         <div className="mt-5 flex flex-col gap-2">
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => onResolve('confirmed')}
-            className="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700"
+            className="h-auto w-auto rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-700"
           >
             Schedule anyway
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => onResolve('proposed')}
-            className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            className="h-auto w-auto rounded-lg border border-app-border px-3 py-2 text-xs font-medium text-app-body hover:bg-app-bg"
           >
             Keep in app only (don't add to Google)
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => onResolve('back')}
-            className="rounded-lg px-3 py-2 text-xs font-medium text-gray-500 hover:bg-gray-50"
+            className="h-auto w-auto rounded-lg px-3 py-2 text-xs font-medium text-app-muted hover:bg-app-bg"
           >
             Change date &amp; time
-          </button>
+          </Button>
         </div>
       </div>
     </div>
   )
+}
+
+function statusLabel(status: ApplicationStatus) {
+  return formatApplicationStatus(status)
 }
 
 function isPlatform(value: string | null | undefined): value is Platform {
@@ -1550,10 +1585,6 @@ function compareByDeadline(a: Application, b: Application, sortBy: SortBy) {
 
 function deadlineTime(application: Application) {
   return application.deadline ? new Date(application.deadline).getTime() : null
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max)
 }
 
 function isStatus(value: unknown): value is ApplicationStatus {

@@ -49,3 +49,10 @@ export interface Application {
   createdAt: string
   documentCount?: number
 }
+
+export interface ApplicationStatusHistoryEntry {
+  id: string
+  status: ApplicationStatus
+  movedAt: string
+  fromStatus: ApplicationStatus | null
+}

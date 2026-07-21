@@ -15,7 +15,7 @@ export function GoogleConnect({ status }: Props) {
   if (status.connected && status.expired) {
     return (
       <div className="px-1">
-        <p className="text-[11px] text-amber-600">
+        <p className="text-[11px] text-app-warning">
           Google connection expired — reconnect from Notifications.
         </p>
       </div>
@@ -25,12 +25,12 @@ export function GoogleConnect({ status }: Props) {
   return (
     <div className="px-1">
       {status.connected ? (
-        <span className="flex items-center gap-1 text-[11px] text-emerald-600">
+        <span className="flex items-center gap-1 text-[11px] text-app-success">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           Google Calendar connected
         </span>
       ) : (
-        <p className="text-[11px] text-gray-400">
+        <p className="text-[11px] text-app-faint">
           Connect Gmail from Notifications to enable Calendar sync too.
         </p>
       )}

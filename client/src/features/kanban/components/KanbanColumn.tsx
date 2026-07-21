@@ -1,17 +1,131 @@
+import { useState } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { AnimatePresence, motion } from 'motion/react'
+import {
+  ArchiveX,
+  Bookmark,
+  CheckCircle2,
+  ClipboardCheck,
+  Send,
+  Trophy,
+  Users,
+  type LucideIcon,
+} from 'lucide-react'
 import type { Application, ApplicationStatus } from '@/features/applications/types'
 import type { CalendarEvent } from '@/features/calendar/types'
 import { ApplicationCard } from '@/features/applications/components/ApplicationCard'
-import { useState } from 'react'
+import { ProgressiveBlur } from '@/components/ui/progressive-blur'
 
-const COLUMN_STYLES: Record<ApplicationStatus, { header: string; title: string; count: string; active: string; label: string }> = {
-  wishlist:  { header: 'bg-violet-50',  title: 'text-violet-900', count: 'bg-violet-200 text-violet-900', active: 'bg-violet-50/60', label: 'Wishlist' },
-  applied:   { header: 'bg-blue-50',    title: 'text-blue-900',   count: 'bg-blue-200 text-blue-900',     active: 'bg-blue-50/60', label: 'Applied' },
-  oa:        { header: 'bg-amber-50',   title: 'text-amber-900',  count: 'bg-amber-200 text-amber-900',   active: 'bg-amber-50/60', label: 'OA' },
-  interview: { header: 'bg-cyan-50',    title: 'text-cyan-900',  count: 'bg-cyan-200 text-cyan-900',     active: 'bg-cyan-50/60', label: 'Interview' },
-  offer:     { header: 'bg-green-50',   title: 'text-green-900',  count: 'bg-green-200 text-green-900',   active: 'bg-green-50/60', label: 'Offer' },
-  rejected:  { header: 'bg-red-50',     title: 'text-red-900',    count: 'bg-red-200 text-red-900',       active: 'bg-red-50/60', label: 'Rejected' },
-  ghosted:   { header: 'bg-slate-50',   title: 'text-slate-900',  count: 'bg-slate-200 text-slate-900',   active: 'bg-slate-50/60', label: 'Ghosted' },
+const COLUMN_STYLES: Record<ApplicationStatus, {
+  label: string
+  phase: string
+  icon: LucideIcon
+  shell: string
+  header: string
+  iconStyle: string
+  count: string
+  active: string
+}> = {
+  wishlist: {
+    label: 'Wishlist',
+    phase: 'Saved',
+    icon: Bookmark,
+    shell: 'border-amber-300/35 bg-[linear-gradient(180deg,rgba(245,158,11,0.18),var(--app-column-surface)_34%)] shadow-[0_16px_45px_-32px_rgba(245,158,11,0.35)]',
+    header: 'border-amber-200/15',
+    iconStyle: 'border-amber-300/35 bg-amber-300/12 text-app-wishlist',
+    count: 'bg-amber-300/18 text-app-wishlist ring-amber-300/35',
+    active: 'border-amber-300/60 shadow-[0_0_35px_rgba(245,158,11,0.12)]',
+  },
+  applied: {
+    label: 'Applied',
+    phase: 'Submitted',
+    icon: Send,
+    shell: 'border-sky-300/35 bg-[linear-gradient(180deg,rgba(14,165,233,0.19),var(--app-column-surface)_34%)] shadow-[0_16px_45px_-32px_rgba(14,165,233,0.35)]',
+    header: 'border-sky-200/15',
+    iconStyle: 'border-sky-300/35 bg-sky-300/12 text-app-applied',
+    count: 'bg-sky-300/18 text-app-applied ring-sky-300/35',
+    active: 'border-sky-300/60 shadow-[0_0_35px_rgba(14,165,233,0.13)]',
+  },
+  oa: {
+    label: 'Assessment',
+    phase: 'Evaluating',
+    icon: ClipboardCheck,
+    shell: 'border-orange-300/25 bg-[linear-gradient(180deg,rgba(251,146,60,0.13),var(--app-column-surface)_31%)]',
+    header: 'border-orange-200/10',
+    iconStyle: 'border-orange-300/30 bg-orange-300/10 text-app-assessment',
+    count: 'bg-orange-300/18 text-app-assessment ring-orange-300/30',
+    active: 'border-orange-300/55 shadow-[0_0_30px_rgba(251,146,60,0.1)]',
+  },
+  interview: {
+    label: 'Interview',
+    phase: 'In conversation',
+    icon: Users,
+    shell: 'border-cyan-300/25 bg-[linear-gradient(180deg,rgba(34,211,238,0.13),var(--app-column-surface)_31%)]',
+    header: 'border-cyan-200/10',
+    iconStyle: 'border-cyan-300/30 bg-cyan-300/10 text-app-interview',
+    count: 'bg-cyan-300/18 text-app-interview ring-cyan-300/30',
+    active: 'border-cyan-300/55 shadow-[0_0_30px_rgba(34,211,238,0.1)]',
+  },
+  offer: {
+    label: 'Offer',
+    phase: 'Success',
+    icon: Trophy,
+    shell: 'border-emerald-300/25 bg-[linear-gradient(180deg,rgba(52,211,153,0.14),var(--app-column-surface)_31%)]',
+    header: 'border-emerald-200/10',
+    iconStyle: 'border-emerald-300/30 bg-emerald-300/10 text-app-offer',
+    count: 'bg-emerald-300/18 text-app-offer ring-emerald-300/30',
+    active: 'border-emerald-300/55 shadow-[0_0_30px_rgba(52,211,153,0.1)]',
+  },
+  rejected: {
+    label: 'Rejected',
+    phase: 'Closed',
+    icon: ArchiveX,
+    shell: 'border-rose-300/20 bg-[linear-gradient(180deg,rgba(251,113,133,0.09),var(--app-column-surface)_30%)]',
+    header: 'border-rose-200/10',
+    iconStyle: 'border-rose-300/25 bg-rose-300/8 text-app-rejected',
+    count: 'bg-rose-300/16 text-app-rejected ring-rose-300/25',
+    active: 'border-rose-300/45',
+  },
+  ghosted: {
+    label: 'Ghosted',
+    phase: 'Archived',
+    icon: CheckCircle2,
+    shell: 'border-slate-300/20 bg-[linear-gradient(180deg,rgba(148,163,184,0.08),var(--app-column-surface)_30%)]',
+    header: 'border-slate-300/10',
+    iconStyle: 'border-slate-300/25 bg-slate-300/8 text-app-muted',
+    count: 'bg-slate-300/16 text-app-muted ring-slate-300/25',
+    active: 'border-slate-300/40',
+  },
+}
+
+const COLUMN_GUIDANCE: Record<ApplicationStatus, string> = {
+  wishlist: 'Roles you’re considering',
+  applied: 'Waiting to hear back',
+  oa: 'Assessments in progress',
+  interview: 'Upcoming conversations',
+  offer: 'Decisions to make',
+  rejected: 'Didn’t move forward',
+  ghosted: 'No response — archived',
+}
+
+function emptyStateText(status: ApplicationStatus) {
+  switch (status) {
+    case 'wishlist':
+      return 'Add a role you’re excited about.'
+    case 'applied':
+      return 'Applications you submit will show up here.'
+    case 'oa':
+      return 'No assessments right now.'
+    case 'interview':
+      return 'No interviews scheduled.'
+    case 'offer':
+      return 'Offers will appear here.'
+    case 'rejected':
+      return 'Nothing here — nice.'
+    case 'ghosted':
+    default:
+      return 'No ghosted applications.'
+  }
 }
 
 interface Props {
@@ -42,84 +156,104 @@ export function KanbanColumn({
   interviewEventsByApplication,
 }: Props) {
   const s = COLUMN_STYLES[status]
+  const Icon = s.icon
   const { isOver, setNodeRef } = useDroppable({ id: status })
   const isDropTarget = dragOverStatus === status || isOver
-  const [searchCard, setSearchCard] = useState("")
+  const [searchCard, setSearchCard] = useState('')
   const searchBarData = searchCard.toLowerCase().trim()
   const filteredApplications = applications.filter((application) => {
-    const haystack = [
-      application.company,
-      application.role,
-      application.platform
-    ]
-      .join(" ")
+    const haystack = [application.company, application.role, application.platform]
+      .join(' ')
       .toLowerCase()
-    
     return haystack.includes(searchBarData)
   })
   const showsDraggedPlaceholder = filteredApplications.some((app) => app.id === draggingApplicationId)
   const showFallbackPlaceholder = Boolean(isDropTarget && draggingApplicationId && !showsDraggedPlaceholder)
 
   return (
-    <div className={`${layout === 'grid' ? 'w-full' : 'w-52 flex-shrink-0'} h-full flex flex-col min-h-0`}>
-      <div className={`${s.header} rounded-t-xl border-b border-white/70 px-3 py-2 flex-shrink-0`}>
+    <section
+      className={`flex h-full min-h-0 w-full flex-shrink-0 flex-col overflow-hidden rounded-2xl border backdrop-blur-sm transition duration-200 md:w-64 ${s.shell} ${
+        isDropTarget ? s.active : ''
+      }`}
+    >
+      <header className={`flex-shrink-0 border-b px-3 py-3 ${s.header}`}>
         <div className="flex items-center justify-between gap-2">
-          <span className={`text-xs font-semibold ${s.title}`}>{s.label}</span>
-          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${s.count}`}>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${s.iconStyle}`}>
+              <Icon size={15} aria-hidden="true" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-semibold text-app-ink">{s.label}</span>
+              <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-app-muted">
+                {s.phase}
+              </span>
+            </span>
+          </div>
+          <span className={`min-w-6 rounded-full px-2 py-0.5 text-center text-[11px] font-bold ring-1 ${s.count}`}>
             {filteredApplications.length}
           </span>
         </div>
+        <p className="mt-2 truncate text-[11px] font-medium text-app-muted">{COLUMN_GUIDANCE[status]}</p>
         <div className="mt-2">
           <input
             type="search"
             value={searchCard}
             onChange={(e) => setSearchCard(e.target.value)}
-            placeholder="🔍 Search this column..."
-            className="w-full rounded-md border border-white/80 bg-white/90 px-2 py-1 text-xs text-gray-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
+            placeholder="Search this column…"
+            className="w-full rounded-lg border border-app-border bg-app-input-bg px-2.5 py-1 text-[11px] text-app-ink shadow-sm outline-none transition placeholder:text-app-faint focus:border-app-accent focus:ring-1 focus:ring-app-accent/30"
           />
         </div>
-      </div>
-      <div
-        ref={setNodeRef}
-        className={`bg-gray-50 rounded-b-xl p-2 flex-1 min-h-0 overflow-y-auto transition-colors duration-150 ${
-          isDropTarget ? s.active : ''
-        } ${layout === 'grid' ? 'grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2' : 'flex flex-col gap-2'}`}
-      >
-        {applications.length === 0 && !showFallbackPlaceholder ? (
-          <div className="text-xs text-gray-400 text-center border border-dashed border-gray-200 rounded-lg p-3">
-            No applications yet
-          </div>
-        ) : filteredApplications.length === 0 && !showFallbackPlaceholder ? (
-          <div className="text-xs text-gray-400 text-center border border-dashed border-gray-200 rounded-lg p-3">
-            No matching applications
-          </div>
-        ) : (
-          <>
-            {filteredApplications.map((app) => (
-              <DraggableApplicationCard
-                key={app.id}
-                application={app}
-                showPlaceholder={app.id === draggingApplicationId}
-                onClick={() => onCardClick?.(app)}
-                onEdit={() => onEdit?.(app)}
-                onDelete={() => onDelete?.(app)}
-                onMoveToGhosted={() => onMoveToGhosted?.(app)}
-                onStartPractice={() => onStartPractice?.(app)}
-                interviewEvent={interviewEventsByApplication?.get(app.id)}
-                documentCount={app.documentCount ?? 0}
-              />
-            ))}
-            {showFallbackPlaceholder && <DropPlaceholder />}
-          </>
+      </header>
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={setNodeRef}
+          className={`h-full min-h-0 overflow-y-auto overscroll-y-contain p-2.5 pb-8 ${
+            layout === 'grid'
+              ? 'grid auto-rows-max grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2'
+              : 'flex flex-col gap-2'
+          }`}
+        >
+          {applications.length === 0 && !showFallbackPlaceholder ? (
+            <div className="rounded-xl border border-dashed border-app-border bg-app-deep/20 p-4 text-center text-[11px] font-medium leading-4 text-app-muted">
+              {emptyStateText(status)}
+            </div>
+          ) : filteredApplications.length === 0 && !showFallbackPlaceholder ? (
+            <div className="rounded-xl border border-dashed border-app-border bg-app-deep/20 p-4 text-center text-[11px] font-medium leading-4 text-app-muted">
+              No matching applications.
+            </div>
+          ) : (
+            <>
+              <AnimatePresence mode="popLayout" initial={false}>
+                {filteredApplications.map((app) => (
+                  <DraggableApplicationCard
+                    key={app.id}
+                    application={app}
+                    showPlaceholder={app.id === draggingApplicationId}
+                    onClick={() => onCardClick?.(app)}
+                    onEdit={() => onEdit?.(app)}
+                    onDelete={() => onDelete?.(app)}
+                    onMoveToGhosted={() => onMoveToGhosted?.(app)}
+                    onStartPractice={() => onStartPractice?.(app)}
+                    interviewEvent={interviewEventsByApplication?.get(app.id)}
+                    documentCount={app.documentCount ?? 0}
+                  />
+                ))}
+              </AnimatePresence>
+              {showFallbackPlaceholder && <DropPlaceholder />}
+            </>
+          )}
+        </div>
+        {applications.length > 2 && (
+          <ProgressiveBlur height={48} blur={10} />
         )}
       </div>
-    </div>
+    </section>
   )
 }
 
 function DropPlaceholder() {
   return (
-    <div className="min-h-[132px] rounded-xl border-2 border-dashed border-blue-300 bg-blue-50/70 shadow-inner transition-colors" />
+    <div className="min-h-[132px] rounded-xl border border-dashed border-emerald-300/50 bg-emerald-300/5 shadow-[inset_0_0_24px_rgba(52,211,153,0.05)] transition-colors" />
   )
 }
 
@@ -149,14 +283,15 @@ function DraggableApplicationCard({
   })
 
   return (
-    <div
+    <motion.div
       ref={setNodeRef}
-      style={{
-        opacity: isDragging ? 0.35 : 1,
-        cursor: isDragging ? 'grabbing' : 'grab',
-        touchAction: 'none',
-      }}
-      className="rounded-xl transition-opacity duration-150"
+      layout
+      initial={{ opacity: 0, y: -10, scale: 0.94 }}
+      animate={{ opacity: isDragging ? 0.35 : 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.15 } }}
+      transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+      style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+      className="touch-pan-y rounded-xl md:touch-none"
       {...listeners}
       {...attributes}
     >
@@ -174,6 +309,6 @@ function DraggableApplicationCard({
           documentCount={documentCount}
         />
       )}
-    </div>
+    </motion.div>
   )
 }

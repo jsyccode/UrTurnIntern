@@ -4,6 +4,7 @@ import { EventDetailsModal } from './EventDetailsModal'
 import { GoogleConnect } from './GoogleConnect'
 import { useGoogleCalendar } from '../hooks/useGoogleCalendar'
 import { useToast } from '@/components/toastContext'
+import { Button } from '@/components/ui/button'
 import type { CalendarDisplayEvent, CalendarEvent } from '../types'
 import type { Application } from '@/features/applications/types'
 import { STATUS_LEGEND, statusColor } from '../eventColors'
@@ -128,6 +129,11 @@ export function CalendarPanel({
     }
   })
   const dayEvents = displayEvents.filter((e) => eventDateKey(e) === selectedDate)
+  const todayKey = toDateKey(new Date())
+  const upcomingEvents = displayEvents
+    .filter((e) => eventDateKey(e) >= todayKey)
+    .sort((a, b) => eventDateKey(a).localeCompare(eventDateKey(b)))
+    .slice(0, 5)
 
   // Interviews the connect-time sweep flagged as clashing with Google.
   const reviewEvents = events.filter((e) => e.needsReview)
@@ -145,29 +151,61 @@ export function CalendarPanel({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Header */}
-      <span className="text-sm font-semibold">Calendar</span>
+      <div className="rounded-2xl border border-app-border bg-app-panel p-3 shadow-sm">
+        <div className="mb-2 flex items-center justify-between">
+          <h3 className="text-xs font-semibold text-app-ink">Upcoming</h3>
+          <span className="text-[10px] text-app-faint">{upcomingEvents.length} shown</span>
+        </div>
+        {upcomingEvents.length === 0 ? (
+          <p className="rounded-lg bg-emerald-400/10 px-2.5 py-2 text-[11px] text-emerald-300">
+            No upcoming deadlines.
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            {upcomingEvents.map((event) => (
+              <Button
+                key={event.id}
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setSelectedDate(eventDateKey(event))
+                  setDetailsEvent(event)
+                }}
+                className="h-auto w-full justify-start flex items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-app-bg"
+              >
+                <span className={`h-2 w-2 shrink-0 rounded-full ${statusColor(event.applicationStatus)}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[11px] font-medium text-app-body">{event.title}</span>
+                  <span className="text-[10px] text-app-faint">{formatDateLong(eventDateKey(event))}</span>
+                </span>
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Month grid */}
-      <div className="bg-white border border-gray-100 rounded-2xl p-3">
+      <div className="rounded-2xl border border-app-border bg-app-panel p-3 shadow-sm">
         <div className="flex items-center justify-between mb-2">
-          <button
+          <Button
+            variant="ghost"
             onClick={() => setMonth((m) => addMonths(m, -1))}
-            className="px-2 py-0.5 rounded-lg hover:bg-gray-100 text-gray-600"
+            className="h-auto w-auto px-2 py-0.5 rounded-lg hover:bg-app-soft text-app-muted"
             aria-label="Previous month"
           >
             ‹
-          </button>
+          </Button>
           <h2 className="text-xs font-semibold">
             {MONTH_NAMES[month.getMonth()]} {month.getFullYear()}
           </h2>
-          <button
+          <Button
+            variant="ghost"
             onClick={() => setMonth((m) => addMonths(m, 1))}
-            className="px-2 py-0.5 rounded-lg hover:bg-gray-100 text-gray-600"
+            className="h-auto w-auto px-2 py-0.5 rounded-lg hover:bg-app-soft text-app-muted"
             aria-label="Next month"
           >
             ›
-          </button>
+          </Button>
         </div>
         <CalendarMonthGrid
           month={month}
@@ -178,30 +216,31 @@ export function CalendarPanel({
       </div>
 
       {/* Selected day's events */}
-      <div className="bg-white border border-gray-100 rounded-2xl p-3">
+      <div className="rounded-2xl border border-app-border bg-app-panel p-3 shadow-sm">
         <h3 className="text-xs font-semibold mb-0.5">{formatDateLong(selectedDate)}</h3>
-        <p className="text-[11px] text-gray-400 mb-2">
+        <p className="text-[11px] text-app-faint mb-2">
           {dayEvents.length === 0
             ? 'No events'
             : `${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}`}
         </p>
-        {loading && <p className="text-[11px] text-gray-400">Loading…</p>}
+        {loading && <p className="text-[11px] text-app-faint">Loading…</p>}
         {error && <p className="text-[11px] text-red-600">{error}</p>}
         <div className="space-y-1.5">
           {dayEvents.map((e) => (
-            <button
+            <Button
               key={e.id}
+              variant="ghost"
               onClick={() => setDetailsEvent(e)}
-              className="w-full text-left rounded-xl border border-gray-100 hover:border-emerald-200 hover:bg-emerald-50/40 px-2.5 py-1.5 transition-colors"
+              className="h-auto w-full block justify-start text-left rounded-xl border border-app-border hover:border-emerald-200 hover:bg-emerald-400/10 px-2.5 py-1.5 transition-colors"
             >
               <div className="flex items-center gap-2">
                 <span className={`h-2 w-2 rounded-full ${statusColor(e.applicationStatus)}`} />
-                <span className="text-xs font-medium text-gray-800 truncate">{e.title}</span>
+                <span className="text-xs font-medium text-app-ink truncate">{e.title}</span>
               </div>
-              <p className="text-[11px] text-gray-400 mt-0.5 ml-4 capitalize">
+              <p className="text-[11px] text-app-faint mt-0.5 ml-4 capitalize">
                 {e.allDay ? 'All day' : formatTime(e.startsAt)} · {e.eventType}
               </p>
-            </button>
+            </Button>
           ))}
         </div>
       </div>
@@ -209,7 +248,7 @@ export function CalendarPanel({
       {/* Legend — colours match the kanban columns */}
       <div className="flex flex-wrap gap-x-3 gap-y-1 px-1">
         {STATUS_LEGEND.map((s) => (
-          <span key={s.status} className="flex items-center gap-1 text-[11px] text-gray-500">
+          <span key={s.status} className="flex items-center gap-1 text-[11px] text-app-muted">
             <span className={`h-2 w-2 rounded-full ${s.color}`} />
             {s.label}
           </span>
@@ -232,8 +271,8 @@ export function CalendarPanel({
             {reviewEvents.map((e) => (
               <li key={e.id} className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-gray-800">{e.title}</p>
-                  <p className="text-[11px] text-gray-500">
+                  <p className="truncate text-xs font-medium text-app-ink">{e.title}</p>
+                  <p className="text-[11px] text-app-faint">
                     {new Date(e.startsAt).toLocaleString('en-SG', {
                       day: 'numeric',
                       month: 'short',

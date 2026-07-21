@@ -1,15 +1,25 @@
+import { CalendarClock, Edit3, EyeOff, MoreHorizontal, Paperclip, Trash2 } from 'lucide-react'
+import { motion } from 'motion/react'
 import type { Application, ApplicationStatus } from '../types'
 import type { CalendarEvent } from '@/features/calendar/types'
 import { formatLocalDate, isLocalDateBefore } from '../deadlineUtils'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Button } from '@/components/ui/button'
 
-const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; color: string; label: string }> = {
-  wishlist:  { border: '#7F77DD', bg: '#EEEDFE', color: '#3C3489', label: 'Wishlist' },
-  applied:   { border: '#378ADD', bg: '#E6F1FB', color: '#0C447C', label: 'Applied' },
-  oa:        { border: '#BA7517', bg: '#FAEEDA', color: '#633806', label: 'OA' },
-  interview: { border: '#0891B2', bg: '#E0F7FE', color: '#155E75', label: 'Interview' },
-  offer:     { border: '#639922', bg: '#EAF3DE', color: '#27500A', label: 'Offer' },
-  rejected:  { border: '#E24B4A', bg: '#FCEBEB', color: '#791F1F', label: 'Rejected' },
-  ghosted:   { border: '#64748B', bg: '#F1F5F9', color: '#334155', label: 'Ghosted' },
+const STATUS_STYLES: Record<ApplicationStatus, { border: string; bg: string; color: string }> = {
+  wishlist:  { border: '#fbbf24', bg: 'rgba(251, 191, 36, 0.10)', color: 'var(--app-wishlist)' },
+  applied:   { border: '#38bdf8', bg: 'rgba(56, 189, 248, 0.10)', color: 'var(--app-applied)' },
+  oa:        { border: '#fb923c', bg: 'rgba(251, 146, 60, 0.10)', color: 'var(--app-assessment)' },
+  interview: { border: '#22d3ee', bg: 'rgba(34, 211, 238, 0.10)', color: 'var(--app-interview)' },
+  offer:     { border: '#34d399', bg: 'rgba(52, 211, 153, 0.10)', color: 'var(--app-offer)' },
+  rejected:  { border: '#fb7185', bg: 'rgba(251, 113, 133, 0.09)', color: 'var(--app-rejected)' },
+  ghosted:   { border: '#94a3b8', bg: 'rgba(148, 163, 184, 0.08)', color: 'var(--app-muted)' },
 }
 
 function formatInterviewDate(iso: string) {
@@ -52,89 +62,122 @@ export function ApplicationCard({
     ? isLocalDateBefore(application.deadline)
     : false
   const showOverdue = isOverdue && application.status !== 'ghosted'
-  const deadlineIcon = application.status === 'ghosted' ? '\u2744\uFE0F' : '\u23F2'
 
   return (
-    <div
+    <motion.div
       onClick={onClick}
-      className="bg-white rounded-xl border-l-4 border border-gray-100 p-3 cursor-pointer hover:border-gray-300 transition-colors"
-      style={{ borderLeftColor: s.border, backgroundColor: showOverdue? '#FFF5F5' : '#FFFFFF', borderColor: showOverdue? '#FECACA' : '#F3F4F6' }}
+      whileHover={{ y: -4 }}
+      whileTap={{ scale: 0.97 }}
+      transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+      className="group relative cursor-pointer rounded-xl border border-app-border/85 bg-[linear-gradient(145deg,var(--app-card-from),var(--app-card-to))] p-3 shadow-[0_10px_30px_-22px_rgba(0,0,0,0.35)] transition-colors duration-200 hover:border-app-accent/45 hover:shadow-[0_16px_38px_-22px_rgba(var(--app-accent-rgb),0.28)]"
+      style={showOverdue ? {
+        background: 'linear-gradient(145deg, var(--app-overdue-from), var(--app-overdue-to))',
+        borderColor: 'rgba(251, 113, 133, 0.35)',
+      } : undefined}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-gray-900 mb-0.5 truncate">{application.role}</p>
-          <p className="text-xs text-gray-500 mb-2 truncate">{application.company}</p>
+          <p className="truncate text-[10px] font-semibold uppercase tracking-[0.13em] text-app-muted">
+            {application.company}
+          </p>
+          <p className="mt-1 truncate text-sm font-semibold leading-5 text-app-ink">{application.role}</p>
         </div>
         {(onEdit || onDelete) && (
-          <div className="flex gap-1 flex-shrink-0">
-            {onEdit && (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onEdit()
-                }}
-                className="text-[11px] text-gray-500 hover:text-gray-900"
-                aria-label={`Edit ${application.company} application`}
+          <div
+            className="flex-shrink-0 opacity-60 transition group-hover:opacity-100"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-auto w-auto rounded-lg p-1.5 text-app-muted transition hover:bg-app-soft hover:text-app-ink"
+                    aria-label={`Actions for ${application.company} application`}
+                  />
+                }
               >
-                Edit
-              </button>
-            )}
-            {onDelete && (
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onDelete()
-                }}
-                className="text-[11px] text-red-500 hover:text-red-700"
-                aria-label={`Delete ${application.company} application`}
-              >
-                Delete
-              </button>
-            )}
+                <MoreHorizontal size={15} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-36 rounded-xl border border-app-border bg-app-panel p-1.5 shadow-xl">
+                {onEdit && (
+                  <DropdownMenuItem
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onEdit()
+                    }}
+                    className="gap-2 px-2.5 py-2 text-xs"
+                  >
+                    <Edit3 size={14} />
+                    Edit
+                  </DropdownMenuItem>
+                )}
+                {showOverdue && canMoveToGhosted && onMoveToGhosted && (
+                  <DropdownMenuItem
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onMoveToGhosted()
+                    }}
+                    className="gap-2 px-2.5 py-2 text-xs"
+                  >
+                    <EyeOff size={14} />
+                    Move to Ghosted
+                  </DropdownMenuItem>
+                )}
+                {onDelete && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onDelete()
+                      }}
+                      className="gap-2 px-2.5 py-2 text-xs"
+                    >
+                      <Trash2 size={14} />
+                      Delete
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-1">
-        <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 truncate max-w-[90px]">
+      <div className="mt-2 flex items-center gap-1.5">
+        <span
+          className="inline-flex max-w-[108px] items-center truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+          style={{ backgroundColor: s.bg, borderColor: `${s.border}55`, color: s.color }}
+        >
           {application.platform}
         </span>
-        <span
-          className="text-xs px-2 py-0.5 rounded-full font-medium flex-shrink-0"
-          style={{ background: s.bg, color: s.color }}
-        > 
-          {s.label}
-        </span>
+        {documentCount > 0 && (
+          <span className="ml-auto flex items-center gap-1 text-[11px] font-medium text-app-muted" title={`${documentCount} documents`}>
+            <Paperclip size={12} />
+            {documentCount}
+          </span>
+        )}
       </div>
 
       {application.status !== 'interview' && application.deadline && (
         <div className="mt-1.5">
-          <p className={`text-xs font-medium ${showOverdue ? 'text-red-600' : 'text-gray-400'}`}>
-            {deadlineIcon} {showOverdue
+          <p className={`flex items-center gap-1 text-[11px] font-semibold ${showOverdue ? 'text-app-danger' : 'text-app-muted'}`}>
+            <CalendarClock size={12} />
+            {showOverdue
               ? `Overdue · ${formatLocalDate(application.deadline)}`
               : formatLocalDate(application.deadline)}
           </p>
-          {showOverdue && canMoveToGhosted && onMoveToGhosted && (
-            <button
-              type="button"
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation()
-                onMoveToGhosted()
-              }}
-              className="mt-1 text-[11px] font-semibold text-red-600 hover:text-red-800"
-            >
-              Move to Ghosted →
-            </button>
-          )}
         </div>
       )}
 
       {application.status === 'interview' && interviewEvent && (
-        <p className="mt-1.5 truncate text-xs font-medium text-cyan-700">
-          ◷ {formatInterviewDate(interviewEvent.startsAt)}
+        <p className="mt-1.5 flex items-center gap-1 truncate text-[11px] font-semibold text-app-interview">
+          <CalendarClock size={12} />
+          {formatInterviewDate(interviewEvent.startsAt)}
         </p>
       )}
 
@@ -151,12 +194,6 @@ export function ApplicationCard({
           Start practice session
         </button>
       )}
-
-      <div className="mt-2 border-t border-gray-100 pt-2">
-        <span className="text-xs text-gray-500">
-          Documents: {documentCount}
-        </span>
-      </div>
-    </div>
+    </motion.div>
   )
 }

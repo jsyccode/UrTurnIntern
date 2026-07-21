@@ -3,15 +3,13 @@ interface Props {
   onJobDescriptionChange: (value: string) => void
   sourceUrl?: string
   onSourceUrlChange?: (value: string) => void
-  // When false, the optional Job URL input is hidden. The Add page hides it
-  // because it already has a "Listing URL" field that doubles as the source URL.
   showUrl?: boolean
   rows?: number
   disabled?: boolean
 }
 
-// Presentational Job-URL + Job-description inputs, shared by the Add form and the
-// Job Context tab so the paste-and-analyze UI stays consistent.
+const fieldClass = 'w-full border border-app-border rounded-lg px-3 py-2 text-sm outline-none focus:border-app-accent'
+
 export function JobDescriptionFields({
   jobDescription,
   onJobDescriptionChange,
@@ -25,26 +23,26 @@ export function JobDescriptionFields({
     <div className="space-y-3">
       {showUrl && (
         <div>
-          <label className="block text-xs font-medium text-gray-500 mb-1">Job URL (optional)</label>
+          <label className="block text-xs font-medium text-app-muted mb-1">Job URL (optional)</label>
           <input
             type="url"
             placeholder="https://company.com/jobs/…"
             value={sourceUrl}
             onChange={(e) => onSourceUrlChange?.(e.target.value)}
             disabled={disabled}
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400"
+            className={fieldClass}
           />
         </div>
       )}
       <div>
-        <label className="block text-xs font-medium text-gray-500 mb-1">Job description</label>
+        <label className="block text-xs font-medium text-app-muted mb-1">Job description</label>
         <textarea
           placeholder="Paste the full job description here…"
           value={jobDescription}
           onChange={(e) => onJobDescriptionChange(e.target.value)}
           rows={rows}
           disabled={disabled}
-          className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-gray-400 resize-none"
+          className={`${fieldClass} resize-none`}
         />
       </div>
     </div>

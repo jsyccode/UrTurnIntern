@@ -1,8 +1,10 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
 import type {
+  ActivityEventRow,
   ApplicationAnalyticsClassification,
   ApplicationDto,
   ApplicationRow,
+  ApplicationStatusHistoryEntryDto,
   CreateApplicationInput,
   UpdateApplicationInput,
 } from "./applicationTypes.js";
@@ -19,6 +21,35 @@ type ApplicationWithJobContext = ApplicationRow & {
     | null;
   documents?: { id: string }[] | null;
 };
+
+const APPLICATION_STATUSES = new Set([
+  "wishlist",
+  "applied",
+  "oa",
+  "interview",
+  "offer",
+  "rejected",
+  "ghosted",
+]);
+
+function isApplicationStatus(value: unknown): value is ApplicationRow["status"] {
+  return typeof value === "string" && APPLICATION_STATUSES.has(value);
+}
+
+function getStatusPayload(payload: unknown): {
+  oldStatus: ApplicationRow["status"] | null;
+  newStatus: ApplicationRow["status"] | null;
+} {
+  if (!payload || typeof payload !== "object") {
+    return { oldStatus: null, newStatus: null };
+  }
+
+  const data = payload as { old_status?: unknown; new_status?: unknown };
+  return {
+    oldStatus: isApplicationStatus(data.old_status) ? data.old_status : null,
+    newStatus: isApplicationStatus(data.new_status) ? data.new_status : null,
+  };
+}
 
 function getAnalyticsClassification(
   row: ApplicationWithJobContext
@@ -156,4 +187,54 @@ export async function deleteApplication(
     .eq("user_id", userId);
 
   if (error) throw new Error(error.message);
+}
+
+export async function getApplicationStatusHistory(
+  userId: string,
+  applicationId: string
+): Promise<ApplicationStatusHistoryEntryDto[]> {
+  const { data: application, error: applicationError } = await supabaseAdmin
+    .from("applications")
+    .select("id, status, created_at")
+    .eq("id", applicationId)
+    .eq("user_id", userId)
+    .single();
+
+  if (applicationError) throw new Error(applicationError.message);
+  if (!application) throw new Error("Application not found");
+
+  const { data: events, error: eventsError } = await supabaseAdmin
+    .from("activity_events")
+    .select("id, payload, created_at, kind, application_id, user_id")
+    .eq("application_id", applicationId)
+    .eq("user_id", userId)
+    .eq("kind", "status_changed")
+    .order("created_at", { ascending: true });
+
+  if (eventsError) throw new Error(eventsError.message);
+
+  const statusEvents = (events as ActivityEventRow[])
+    .map((event) => {
+      const { oldStatus, newStatus } = getStatusPayload(event.payload);
+      if (!newStatus) return null;
+      return {
+        id: event.id,
+        status: newStatus,
+        movedAt: event.created_at,
+        fromStatus: oldStatus,
+      };
+    })
+    .filter((event): event is ApplicationStatusHistoryEntryDto => Boolean(event));
+
+  const firstStatus = statusEvents[0]?.fromStatus ?? application.status;
+
+  return [
+    {
+      id: `${application.id}-created`,
+      status: firstStatus,
+      movedAt: application.created_at,
+      fromStatus: null,
+    },
+    ...statusEvents,
+  ];
 }

@@ -32,7 +32,7 @@ function dateRange(start?: string, end?: string): string {
 function Bullets({ bullets }: { bullets: ResumeBullet[] }) {
   if (bullets.length === 0) return null
   return (
-    <ul className="mt-1 space-y-0.5 list-disc pl-5 text-[13px] text-gray-700">
+    <ul className="mt-1 space-y-0.5 list-disc pl-5 text-[13px] text-slate-700">
       {bullets.map((b) => (b.text.trim() ? <li key={b.id}>{b.text}</li> : null))}
     </ul>
   )
@@ -40,7 +40,7 @@ function Bullets({ bullets }: { bullets: ResumeBullet[] }) {
 
 function SectionHeading({ children }: { children: string }) {
   return (
-    <h3 className="mt-4 mb-1 text-[11px] font-bold uppercase tracking-wide text-gray-800 border-b border-gray-300 pb-0.5">
+    <h3 className="mt-4 mb-1 text-[11px] font-bold uppercase tracking-wide text-slate-900 border-b border-gray-300 pb-0.5">
       {children}
     </h3>
   )
@@ -64,19 +64,19 @@ export function ResumePreview({ resumeJson, className, registerSectionRef }: Pro
     skillsInterests.interests.length > 0
 
   return (
-    <div className={`bg-white text-gray-900 px-8 py-7 ${className ?? ''}`}>
+    <div className={`bg-white px-8 py-7 text-slate-900 ${className ?? ''}`}>
       {/* Header */}
       <div className="text-center">
         <h1 className="text-xl font-bold tracking-wide uppercase">
           {contact.fullName || 'Your Name'}
         </h1>
-        {contactLine && <p className="mt-1 text-[12px] text-gray-600">{contactLine}</p>}
+        {contactLine && <p className="mt-1 text-[12px] text-slate-500">{contactLine}</p>}
       </div>
 
       {summary.text.trim() && (
         <div ref={sectionRef('summary')} className="scroll-mt-2">
           <SectionHeading>Summary</SectionHeading>
-          <p className="text-[13px] text-gray-700 whitespace-pre-wrap">{summary.text}</p>
+          <p className="text-[13px] text-slate-700 whitespace-pre-wrap">{summary.text}</p>
         </div>
       )}
 
@@ -87,9 +87,9 @@ export function ResumePreview({ resumeJson, className, registerSectionRef }: Pro
             <div key={e.id} className="mb-2">
               <div className="flex justify-between gap-3">
                 <span className="font-semibold text-[13px]">{e.institution}</span>
-                <span className="text-[12px] text-gray-500 shrink-0">{dateRange(e.startDate, e.endDate)}</span>
+                <span className="text-[12px] text-slate-500 shrink-0">{dateRange(e.startDate, e.endDate)}</span>
               </div>
-              <p className="text-[12px] text-gray-600 italic">
+              <p className="text-[12px] text-slate-500 italic">
                 {[e.qualification, e.grade].filter(Boolean).join(' | ')}
               </p>
               <Bullets bullets={e.bullets} />
@@ -107,12 +107,12 @@ export function ResumePreview({ resumeJson, className, registerSectionRef }: Pro
                 <span className="font-semibold text-[13px]">
                   {p.name}
                   {p.technologies.length > 0 && (
-                    <span className="font-normal text-gray-500 italic">
+                    <span className="font-normal text-slate-500 italic">
                       {' '}({p.technologies.join(', ')})
                     </span>
                   )}
                 </span>
-                <span className="text-[12px] text-gray-500 shrink-0">{dateRange(p.startDate, p.endDate)}</span>
+                <span className="text-[12px] text-slate-500 shrink-0">{dateRange(p.startDate, p.endDate)}</span>
               </div>
               <Bullets bullets={p.bullets} />
             </div>
@@ -129,9 +129,9 @@ export function ResumePreview({ resumeJson, className, registerSectionRef }: Pro
                 <span className="font-semibold text-[13px]">
                   {[x.organisation, x.location].filter(Boolean).join(' • ')}
                 </span>
-                <span className="text-[12px] text-gray-500 shrink-0">{dateRange(x.startDate, x.endDate)}</span>
+                <span className="text-[12px] text-slate-500 shrink-0">{dateRange(x.startDate, x.endDate)}</span>
               </div>
-              {x.role && <p className="text-[12px] text-gray-600 italic">{x.role}</p>}
+              {x.role && <p className="text-[12px] text-slate-500 italic">{x.role}</p>}
               <Bullets bullets={x.bullets} />
             </div>
           ))}
@@ -141,7 +141,7 @@ export function ResumePreview({ resumeJson, className, registerSectionRef }: Pro
       {hasSkills && (
         <div ref={sectionRef('skillsInterests')} className="scroll-mt-2">
           <SectionHeading>Skills &amp; Interests</SectionHeading>
-          <div className="text-[13px] text-gray-700 space-y-0.5">
+          <div className="text-[13px] text-slate-700 space-y-0.5">
             {skillsInterests.technicalSkills.length > 0 && (
               <p><span className="font-semibold">Technical:</span> {skillsInterests.technicalSkills.join(', ')}</p>
             )}
