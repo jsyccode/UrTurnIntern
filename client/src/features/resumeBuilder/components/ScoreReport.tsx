@@ -444,13 +444,13 @@ function ReqRow({
         type="button"
         variant="ghost"
         onClick={() => onFlagSection(item.section, item.reqKey)}
-        className="h-auto w-full block text-left"
+        className="h-auto w-full block whitespace-normal text-left"
       >
         <div className="flex items-start gap-2">
           <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${reqPill(item).className}`}>
             {reqPill(item).label}
           </span>
-          <span className="text-sm font-medium text-app-ink break-words">{item.label}</span>
+          <span className="min-w-0 text-sm font-medium text-app-ink break-words">{item.label}</span>
         </div>
         {item.reason && <p className="mt-1 text-[11px] leading-snug text-app-muted break-words">{item.reason}</p>}
         <p className="mt-1 text-[11px] font-medium text-app-accent">→ Tailor in {SECTION_LABELS[item.section]}</p>
