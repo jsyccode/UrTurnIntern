@@ -68,21 +68,7 @@ export function matchApplication(
   );
 
   if (companyMatches.length === 0) return null;
-  if (companyMatches.length === 1) {
-    const [only] = companyMatches;
-    // Even a single company match shouldn't be accepted blindly if the
-    // classification includes a role that clearly contradicts it — same
-    // "never guess" philosophy as the multi-match disambiguation below.
-    // No role in the classification means no contradicting signal, so the
-    // company-only match still stands.
-    if (classification.role) {
-      const normalizedRole = normalizeCompany(classification.role);
-      if (normalizedRole && !looselyMatches(normalizeCompany(only.role), normalizedRole)) {
-        return null;
-      }
-    }
-    return only;
-  }
+  if (companyMatches.length === 1) return companyMatches[0];
 
   // Ambiguous on company alone — try to disambiguate using role.
   if (!classification.role) return null;

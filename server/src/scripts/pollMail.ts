@@ -25,16 +25,10 @@ async function main() {
     (sum, result) => sum + (result.status === "ok" ? result.created : 0),
     0
   );
-  const totalErrored = summary.results.reduce(
-    (sum, result) => sum + (result.status === "ok" ? result.errored : 0),
-    0
-  );
 
   console.log(
     `[mailPoll] processed ${summary.usersProcessed} user(s), ${summary.usersFailed} failed, ` +
-      `${summary.usersSkippedExpired} skipped (expired connection), ` +
-      `${totalScanned} email(s) scanned, ${totalCreated} notification(s) created, ` +
-      `${totalErrored} message(s) errored, ${durationMs}ms`
+      `${totalScanned} email(s) scanned, ${totalCreated} notification(s) created, ${durationMs}ms`
   );
   const failures = summary.results.filter((result) => result.status === "error");
   if (failures.length > 0) {

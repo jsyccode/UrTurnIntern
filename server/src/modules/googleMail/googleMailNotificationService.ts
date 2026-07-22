@@ -13,23 +13,10 @@ import { refreshMailAccessToken } from "./googleMailOAuthService.js";
 import { selectUnseenMessages } from "./scanSelection.js";
 import type {
   EmailNotificationDto,
-  EmailNotificationKind,
   EmailNotificationRow,
   EmailScanResult,
-  SuggestedStatus,
   SuggestionResolution,
 } from "./googleMailTypes.js";
-
-// Gates ONLY the auto-suggested board-status move, not whether a classified,
-// internship-related email gets a notification at all — see the confidence
-// check inside scanGoogleMail's per-candidate closure below. This value is an
-// uncalibrated guess (unchanged since this logic was first written, no data
-// behind the specific number) — it's deliberately left as-is rather than
-// picked again from nowhere. email_notifications already stores both
-// `confidence` and `suggestion_resolution` on every row, so once there's
-// real accept/dismiss history, the right move is to query actual acceptance
-// rate by confidence bucket and set this from that, not to re-guess it.
-const SUGGESTION_CONFIDENCE_THRESHOLD = 0.62;
 
 const SEARCH_QUERY = [
   "newer_than:180d",
@@ -88,83 +75,6 @@ export async function getUnreadEmailNotificationCount(userId: string): Promise<n
   return count ?? 0;
 }
 
-// Runs `process` for every candidate, isolating failures so one poison-pill
-// message can never stop the rest of the batch — a candidate that throws is
-// counted in `errored` and skipped; the loop moves on to the next one. This
-// is deliberately a pure, dependency-free orchestrator (candidates and the
-// per-candidate work are both just passed in) so it's unit-testable without
-// mocking Gmail/Supabase/AI — see googleMailNotificationService.test.ts.
-//
-// Failed candidates are NOT implicitly retried-later by this function itself
-// — that behavior comes from the caller never marking a failed message as
-// scanned (same "might be transient, try again next run" philosophy as
-// before), not from anything in here.
-// A snapshot of one user's existing notifications, reduced to just the
-// fields the duplicate-detection checks below need. Pre-fetched once per scan
-// (mirrors fetchMatchableApplications) and then extended in-memory as new
-// notifications are created within the same run, so two duplicate messages
-// arriving in one scan are caught too, not just ones from earlier runs.
-export type ExistingNotificationSignal = {
-  gmailThreadId: string;
-  kind: EmailNotificationKind;
-  applicationId: string | null;
-  suggestedStatus: SuggestedStatus | null;
-  suggestionResolution: SuggestionResolution | null;
-};
-
-// True when this Gmail thread already has a notification of the same kind —
-// a second message in one conversation (e.g. an interview invite followed by
-// a reminder) almost always describes the same real-world event, not a new
-// one, so it shouldn't get its own notification card.
-export function isDuplicateThreadEvent(
-  existing: ExistingNotificationSignal[],
-  gmailThreadId: string,
-  kind: EmailNotificationKind
-): boolean {
-  return existing.some((e) => e.gmailThreadId === gmailThreadId && e.kind === kind);
-}
-
-// True when an unresolved suggestion already proposes this exact
-// (application, status) move — creating another one would give the user two
-// live "Accept/Dismiss" prompts for a single pending decision.
-export function hasUnresolvedSuggestion(
-  existing: ExistingNotificationSignal[],
-  applicationId: string,
-  suggestedStatus: SuggestedStatus
-): boolean {
-  return existing.some(
-    (e) =>
-      e.suggestionResolution === null &&
-      e.applicationId === applicationId &&
-      e.suggestedStatus === suggestedStatus
-  );
-}
-
-export async function processWithIsolation<T>(
-  candidates: T[],
-  process: (candidate: T) => Promise<"created" | "skipped">,
-  onError: (candidate: T, err: unknown) => void
-): Promise<{ scanned: number; created: number; skipped: number; errored: number }> {
-  let scanned = 0;
-  let created = 0;
-  let skipped = 0;
-  let errored = 0;
-
-  for (const candidate of candidates) {
-    try {
-      const outcome = await process(candidate);
-      scanned += 1;
-      if (outcome === "created") created += 1;
-      else skipped += 1;
-    } catch (err) {
-      errored += 1;
-      onError(candidate, err);
-    }
-  }
-
-  return { scanned, created, skipped, errored };
-}
-
 export async function scanGoogleMail(userId: string): Promise<EmailScanResult> {
   const connection = await getMailConnection(userId);
   if (!connection) {
@@ -188,100 +98,63 @@ export async function scanGoogleMail(userId: string): Promise<EmailScanResult> {
   // Fetched ONCE up front (not per-notification) so matching a batch of emails
   // against the board doesn't re-query for every candidate.
   const apps = await fetchMatchableApplications(userId);
-  // Same idea, for duplicate detection: a snapshot of this user's existing
-  // notifications, extended in-memory below as new ones are created within
-  // this same run (see isDuplicateThreadEvent/hasUnresolvedSuggestion).
-  const existingSignals = await fetchExistingNotificationSignals(userId);
 
-  return processWithIsolation(
-    toProcess,
-    async (candidate) => {
-      const message = await getGmailMessage(tokens.access_token, candidate.id);
-      const parsed = parseGmailMessage(message);
-      const classification = await classifyInternshipEmail(parsed);
+  let scanned = 0;
+  let created = 0;
+  let skipped = 0;
 
-      let outcome: "created" | "skipped";
-      if (
-        classification.isInternshipRelated &&
-        classification.kind !== "other" &&
-        !isDuplicateThreadEvent(existingSignals, message.threadId, classification.kind)
-      ) {
-        // Confidence gates ONLY the suggestion, not this notification: a
-        // classified-as-relevant email is shown regardless of confidence (a
-        // visible, unactioned card is low-risk — worst case the user marks it
-        // read and moves on), but an automatic board-status suggestion is a
-        // more consequential nudge, so that still requires real confidence.
-        // Below-threshold classifications used to be dropped here entirely —
-        // silently, with no trace — which meant a genuine but borderline-
-        // scored interview invite could vanish forever with nothing to show
-        // for it.
-        const suggestion =
-          classification.confidence >= SUGGESTION_CONFIDENCE_THRESHOLD
-            ? buildSuggestion(
-                { company: classification.company, role: classification.role, kind: classification.kind },
-                apps
-              )
-            : null;
-        // A second, still-unresolved suggestion for the exact same move would
-        // give the user two live "Accept/Dismiss" prompts for one decision —
-        // still show the notification (a genuine new email), just without a
-        // duplicate actionable suggestion attached.
-        const suppressSuggestion =
-          suggestion !== null &&
-          hasUnresolvedSuggestion(existingSignals, suggestion.applicationId, suggestion.suggestedStatus);
-        const applicationId = suppressSuggestion ? null : suggestion?.applicationId ?? null;
-        const suggestedStatus = suppressSuggestion ? null : suggestion?.suggestedStatus ?? null;
+  for (const candidate of toProcess) {
+    const message = await getGmailMessage(tokens.access_token, candidate.id);
+    scanned += 1;
+    const parsed = parseGmailMessage(message);
+    const classification = await classifyInternshipEmail(parsed);
 
-        const { error } = await supabaseAdmin.from("email_notifications").upsert(
-          {
-            user_id: userId,
-            gmail_message_id: message.id,
-            gmail_thread_id: message.threadId,
-            gmail_link: buildGmailLink(message.threadId),
-            sender: parsed.sender,
-            subject: parsed.subject,
-            snippet: parsed.snippet,
-            kind: classification.kind,
-            company: classification.company,
-            role: classification.role,
-            confidence: classification.confidence,
-            reason: classification.reason,
-            tldr: classification.tldr,
-            application_id: applicationId,
-            suggested_status: suggestedStatus,
-            received_at: parsed.receivedAt,
-          },
-          { onConflict: "user_id,gmail_message_id" }
-        );
-        if (error) throw new Error(error.message);
-
-        existingSignals.push({
-          gmailThreadId: message.threadId,
-          kind: classification.kind,
-          applicationId,
-          suggestedStatus,
-          suggestionResolution: null,
-        });
-        outcome = "created";
-      } else {
-        outcome = "skipped";
-      }
-
-      // Recorded last, and only once classification (and, if applicable, the
-      // notification write) has actually completed: if anything above throws,
-      // processWithIsolation's catch means this line is never reached, so the
-      // message stays unseen and the next scan retries it instead of a
-      // poison-pill message silently blocking every other candidate forever.
-      await recordScannedMessage(userId, message.id);
-      return outcome;
-    },
-    (candidate, err) => {
-      console.error(
-        `[scanGoogleMail] failed to process message ${candidate.id} for user ${userId}:`,
-        err
+    if (
+      classification.isInternshipRelated &&
+      classification.kind !== "other" &&
+      classification.confidence >= 0.62
+    ) {
+      const suggestion = buildSuggestion(
+        { company: classification.company, role: classification.role, kind: classification.kind },
+        apps
       );
+
+      const { error } = await supabaseAdmin.from("email_notifications").upsert(
+        {
+          user_id: userId,
+          gmail_message_id: message.id,
+          gmail_thread_id: message.threadId,
+          gmail_history_id: message.historyId ?? null,
+          gmail_link: buildGmailLink(message.threadId),
+          sender: parsed.sender,
+          subject: parsed.subject,
+          snippet: parsed.snippet,
+          kind: classification.kind,
+          company: classification.company,
+          role: classification.role,
+          confidence: classification.confidence,
+          reason: classification.reason,
+          tldr: classification.tldr,
+          application_id: suggestion?.applicationId ?? null,
+          suggested_status: suggestion?.suggestedStatus ?? null,
+          received_at: parsed.receivedAt,
+        },
+        { onConflict: "user_id,gmail_message_id" }
+      );
+      if (error) throw new Error(error.message);
+      created += 1;
+    } else {
+      skipped += 1;
     }
-  );
+
+    // Recorded last, and only once classification has actually completed: if
+    // classifyInternshipEmail throws (e.g. a transient AI failure), the
+    // message stays unseen so the next scan retries it instead of skipping
+    // it forever.
+    await recordScannedMessage(userId, message.id);
+  }
+
+  return { scanned, created, skipped };
 }
 
 async function fetchMatchableApplications(userId: string): Promise<MatchableApplication[]> {
@@ -291,33 +164,6 @@ async function fetchMatchableApplications(userId: string): Promise<MatchableAppl
     .eq("user_id", userId);
   if (error) throw new Error(error.message);
   return (data as MatchableApplication[] | null) ?? [];
-}
-
-async function fetchExistingNotificationSignals(
-  userId: string
-): Promise<ExistingNotificationSignal[]> {
-  const { data, error } = await supabaseAdmin
-    .from("email_notifications")
-    .select("gmail_thread_id, kind, application_id, suggested_status, suggestion_resolution")
-    .eq("user_id", userId);
-  if (error) throw new Error(error.message);
-  return (
-    (data as
-      | {
-          gmail_thread_id: string;
-          kind: EmailNotificationKind;
-          application_id: string | null;
-          suggested_status: SuggestedStatus | null;
-          suggestion_resolution: SuggestionResolution | null;
-        }[]
-      | null) ?? []
-  ).map((row) => ({
-    gmailThreadId: row.gmail_thread_id,
-    kind: row.kind,
-    applicationId: row.application_id,
-    suggestedStatus: row.suggested_status,
-    suggestionResolution: row.suggestion_resolution,
-  }));
 }
 
 async function getScannedMessageIds(
@@ -359,22 +205,22 @@ export async function establishMailConnection(params: {
   refreshToken: string;
   accessToken: string;
   emailAddress: string | null;
+  historyId: string | null;
 }): Promise<void> {
-  // Best-effort seed BEFORE saving the connection: saveMailConnection is what
-  // makes this user visible to listConnectedMailUserIds (the roster the
-  // scheduled cron scan reads), so seeding first closes a race where the cron
-  // could otherwise see a brand-new connection before its "already seen"
-  // baseline is in place and dump the user's whole pre-existing matching
-  // inbox into notifications on day one. Safe to reorder: hasMailScanHistory
-  // /seedMailScanBaseline only touch google_mail_scanned_messages, which is
-  // independent of whether the connection row exists yet, and those rows are
-  // never deleted on disconnect (see below) — so checking "is this a first
-  // connection" before vs. after saving gives the identical answer.
-  //
-  // Seeding is an optimization (skip the existing inbox), not a correctness
-  // requirement — if this fails, the user's first real scan just processes
-  // their existing matching inbox instead of skipping it. Must never block
-  // or fail the connect flow itself.
+  // Save unconditionally, first, exactly like before seeding existed — a
+  // transient failure in the history check or the seed below must never cost
+  // the user a freshly-obtained, single-use OAuth token.
+  await saveMailConnection({
+    userId: params.userId,
+    refreshToken: params.refreshToken,
+    emailAddress: params.emailAddress,
+    historyId: params.historyId,
+  });
+
+  // Best-effort: seeding is an optimization (skip the existing inbox), not a
+  // correctness requirement — if this fails, the user's first real scan just
+  // processes their existing matching inbox instead of skipping it. Must
+  // never block or fail the connect flow itself.
   try {
     const isFirstConnection = !(await hasMailScanHistory(params.userId));
     if (isFirstConnection) {
@@ -386,15 +232,6 @@ export async function establishMailConnection(params: {
       err instanceof Error ? err.message : String(err)
     );
   }
-
-  // Saved unconditionally, and last: a transient failure in the history check
-  // or the seed above must never cost the user a freshly-obtained,
-  // single-use OAuth token.
-  await saveMailConnection({
-    userId: params.userId,
-    refreshToken: params.refreshToken,
-    emailAddress: params.emailAddress,
-  });
 }
 
 async function hasMailScanHistory(userId: string): Promise<boolean> {
@@ -463,46 +300,17 @@ function collectBodyParts(
   mimeType: "text/plain" | "text/html"
 ): string[] {
   if (!part) return [];
-  // Skip attachments, including inline ones (e.g. a pasted .txt signature or
-  // a small file attached alongside the message) — Gmail sets `filename` on
-  // every attachment part; a genuine message-body part never has one.
-  // Without this, an attached file's contents get silently concatenated into
-  // what the AI reads as "the email", polluting classification.
-  if (part.filename) return [];
   const current =
     part.mimeType === mimeType && part.body?.data
-      ? [decodeBase64Url(part.body.data, getPartCharset(part))]
+      ? [decodeBase64Url(part.body.data)]
       : [];
   const nested = (part.parts ?? []).flatMap((child) => collectBodyParts(child, mimeType));
   return [...current, ...nested];
 }
 
-// Reads the charset declared in a part's own Content-Type header (e.g.
-// `text/plain; charset="ISO-8859-1"`), if present.
-function getPartCharset(part: GmailMessagePart): string | null {
-  const contentType = part.headers?.find(
-    (header) => header.name.toLowerCase() === "content-type"
-  )?.value;
-  if (!contentType) return null;
-  const match = /charset\s*=\s*"?([\w-]+)"?/i.exec(contentType);
-  return match ? match[1] : null;
-}
-
-// Node's Buffer natively supports 'utf8' and 'latin1' (an exact alias for
-// ISO-8859-1) directly. Other charsets some older mail servers still declare
-// (windows-1252, shift-jis, etc.) would need a decoding library like
-// iconv-lite to handle correctly — deliberately not added for this small,
-// mostly-English/tech-recruiting use case. Anything not recognized here
-// falls back to utf-8, i.e. no worse than the previous always-utf-8 behavior.
-function resolveBufferEncoding(charset: string | null): BufferEncoding {
-  const normalized = charset?.replace(/[^a-z0-9]/gi, "").toLowerCase() ?? "";
-  if (normalized === "iso88591" || normalized === "latin1") return "latin1";
-  return "utf8";
-}
-
-function decodeBase64Url(data: string, charset: string | null): string {
+function decodeBase64Url(data: string): string {
   const normalized = data.replace(/-/g, "+").replace(/_/g, "/");
-  return Buffer.from(normalized, "base64").toString(resolveBufferEncoding(charset));
+  return Buffer.from(normalized, "base64").toString("utf8");
 }
 
 function htmlToText(html: string): string {

@@ -82,24 +82,6 @@ describe("matchApplication", () => {
     const match = matchApplication({ company: null, role: null }, apps);
     assert.equal(match, null);
   });
-
-  it("accepts a single company match when no role is given to contradict it", () => {
-    const apps = [app({ id: "a1", company: "Grab", role: "SWE Intern" })];
-    const match = matchApplication({ company: "Grab", role: null }, apps);
-    assert.equal(match?.id, "a1");
-  });
-
-  it("rejects a single company match when the given role clearly doesn't match it", () => {
-    const apps = [app({ id: "a1", company: "Grab", role: "SWE Intern" })];
-    const match = matchApplication({ company: "Grab", role: "Data Analyst Intern" }, apps);
-    assert.equal(match, null);
-  });
-
-  it("still accepts a single company match when the given role loosely matches it", () => {
-    const apps = [app({ id: "a1", company: "Grab", role: "Software Engineer Intern" })];
-    const match = matchApplication({ company: "Grab", role: "Software Engineer Intern" }, apps);
-    assert.equal(match?.id, "a1");
-  });
 });
 
 describe("kindToSuggestedStatus", () => {

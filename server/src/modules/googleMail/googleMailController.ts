@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import type { AuthenticatedRequest } from "../auth/authRequest.js";
-import { consumeState, createState } from "../google/oauthState.js";
+import { consumeState, createState } from "../googleCalendar/oauthState.js";
 import {
   buildMailAuthUrl,
   exchangeMailCodeForTokens,
@@ -89,6 +89,7 @@ export async function callbackMailHandler(req: Request, res: Response) {
       refreshToken: tokens.refresh_token,
       accessToken: tokens.access_token,
       emailAddress: profile.emailAddress,
+      historyId: profile.historyId ?? null,
     });
 
     res.redirect(`${appUrl}/?gmail=connected`);

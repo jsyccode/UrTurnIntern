@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { generateContentGoverned } from "../ai/aiGateway.js";
-import { parseAiJson, parseAiResponse } from "../ai/aiJsonService.js";
+import { parseAiJson } from "../ai/aiJsonService.js";
 import { withAiRetry } from "../ai/aiRetryService.js";
 
 const classificationSchema = z.object({
@@ -41,8 +41,6 @@ export async function classifyInternshipEmail(params: {
     "Use 'interview' for interview invitations/scheduling.",
     "Use 'recruiter_reply' for meaningful recruiter/application replies that are not one of the other outcomes.",
     "Also write a one-sentence, plain-English tldr (max ~15 words) summarizing what the email tells the applicant, e.g. \"Shopee invites you to a HackerRank assessment due 24 July.\" Use null if you cannot summarize confidently.",
-    "confidence must be a decimal number between 0 and 1 (e.g. 0.9), never a percentage (never 90) and never outside that range.",
-    "The email body may include an older forwarded or quoted message below the current one (e.g. after a line like \"On [date], [person] wrote:\" or \"-----Original Message-----\"). Base your classification on the newest message only, and treat any quoted/forwarded content only as background context.",
     "Respond with a single JSON object only.",
   ].join(" ");
 
@@ -62,16 +60,12 @@ Return JSON exactly like:
   "kind": "acceptance"|"interview"|"oa"|"rejection"|"recruiter_reply"|"other",
   "company": string|null,
   "role": string|null,
-  "confidence": number (0 to 1, not a percentage),
+  "confidence": number,
   "reason": string|null,
   "tldr": string|null
 }`;
 
-  // Schema validation runs INSIDE withAiRetry (via parseAiResponse, which throws
-  // AiFormatError rather than a raw ZodError) so a wrong-shaped response — e.g. a
-  // confidence of 90 instead of 0.9 — is retried like any other transient AI
-  // failure instead of crashing the whole classification on the first miss.
-  return withAiRetry(async () => {
+  const parsed = await withAiRetry(async () => {
     const response = await generateContentGoverned({
       model: env.GEMINI_MODEL,
       contents: userPrompt,
@@ -84,9 +78,10 @@ Return JSON exactly like:
 
     const content = response.text;
     if (!content) throw new Error("Empty AI response");
-    const parsed = parseAiJson(content);
-    return parseAiResponse(classificationSchema, sanitizeTldr(parsed), "email classification");
+    return parseAiJson(content);
   });
+
+  return classificationSchema.parse(sanitizeTldr(parsed));
 }
 
 // The model occasionally omits `tldr` or returns something other than a short

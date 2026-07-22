@@ -18,6 +18,7 @@ export type EmailNotificationRow = {
   user_id: string;
   gmail_message_id: string;
   gmail_thread_id: string;
+  gmail_history_id: string | null;
   gmail_link: string;
   sender: string | null;
   subject: string;
@@ -63,5 +64,4 @@ export type EmailScanResult = {
   scanned: number;
   created: number;
   skipped: number;
-  errored: number;
 };

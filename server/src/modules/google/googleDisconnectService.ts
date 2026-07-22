@@ -16,11 +16,7 @@ export async function disconnectGoogleConnections(userId: string): Promise<Disco
   try {
     await disconnectMailConnection(userId);
     gmail = "disconnected";
-  } catch (err) {
-    console.error(
-      `[googleDisconnect] Gmail disconnect failed for user ${userId}:`,
-      err instanceof Error ? err.message : String(err)
-    );
+  } catch {
     gmail = "error";
   }
 
@@ -28,11 +24,7 @@ export async function disconnectGoogleConnections(userId: string): Promise<Disco
   try {
     await disconnectCalendarConnection(userId);
     calendar = "disconnected";
-  } catch (err) {
-    console.error(
-      `[googleDisconnect] Calendar disconnect failed for user ${userId}:`,
-      err instanceof Error ? err.message : String(err)
-    );
+  } catch {
     calendar = "error";
   }
 

@@ -65,11 +65,9 @@ app.use(
       res.status(AI_ERROR_HTTP_STATUS[error.code]).json({ error: error.message, code: error.code });
       return;
     }
-    // Full detail stays server-side only. Any error reaching this fallback
-    // hasn't been classified into one of the safe-to-share types above, so
-    // its raw message could carry internal detail (a Supabase error message,
-    // a file path, a stray stack fragment) that shouldn't reach the client.
     console.error(error);
-    res.status(500).json({ error: "Something went wrong. Please try again." });
+    res.status(error instanceof Error ? 500 : 500).json({
+      error: error instanceof Error ? error.message : "Something went wrong"
+    });
   }
 );

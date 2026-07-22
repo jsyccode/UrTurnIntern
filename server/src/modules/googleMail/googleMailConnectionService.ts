@@ -10,6 +10,7 @@ type MailConnectionRow = {
   user_id: string;
   refresh_token_encrypted: string;
   email_address: string | null;
+  history_id: string | null;
   connected_at: string;
   updated_at: string;
 };
@@ -31,6 +32,7 @@ export async function saveMailConnection(params: {
   userId: string;
   refreshToken: string;
   emailAddress?: string | null;
+  historyId?: string | null;
 }): Promise<void> {
   const { error } = await supabaseAdmin
     .from("google_mail_connections")
@@ -38,6 +40,7 @@ export async function saveMailConnection(params: {
       user_id: params.userId,
       refresh_token_encrypted: encryptSecret(params.refreshToken),
       email_address: params.emailAddress ?? null,
+      history_id: params.historyId ?? null,
       updated_at: new Date().toISOString(),
     });
   if (error) throw new Error(error.message);

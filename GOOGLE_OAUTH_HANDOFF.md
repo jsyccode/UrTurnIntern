@@ -27,13 +27,13 @@ schedule trigger, and hardening a handful of known gaps a thorough review surfac
 - **Both pending database migrations are applied to the real (cloud) Supabase project**, confirmed
   by directly running `npm run poll-mail` against it post-migration (see §1.1 for the messy story of
   getting there — worth reading if migrations ever look out of sync again).
-- As of 2026-07-21, 4 connections exist in the live database (the original `4814141e-...` account
-  mentioned in an earlier version of this doc is gone — no longer present). `fe2c801b-6360-4784-96f5-2f9a53ed7953`
-  (the oldest, 3.04 days old) and one newer one are healthy. Two connections created 2026-07-20 fail
-  with the exact same `Unsupported state or unable to authenticate data` decrypt error the old account
-  had — see §7's "7-day refresh-token-expiry claim" entry for the fuller writeup and the likely
-  `TOKEN_ENCRYPTION_KEY` explanation. **Not yet fixed** — harmless (fault-isolated, doesn't affect
-  other users), but those two accounts need to disconnect and reconnect to start working again.
+- Two connected test accounts exist in the live database. One (`fe2c801b-6360-4784-96f5-2f9a53ed7953`)
+  is working correctly. The other (`4814141e-cda9-4843-bb03-4a71756fed72`) fails on **every** scan
+  with `Unsupported state or unable to authenticate data` — a token-decryption failure (Node's
+  crypto module reporting an AES-GCM auth-tag mismatch), almost certainly because that row's refresh
+  token was encrypted under a different `TOKEN_ENCRYPTION_KEY` than what's currently in `.env`, or is
+  stale test data. **Not yet fixed** — harmless (fault-isolated, doesn't affect other users), but
+  that one test account needs to disconnect and reconnect to start working again.
 
 ### 1.1 If migrations ever look "already applied but the CLI disagrees" again
 
@@ -188,16 +188,22 @@ should know about them rather than rediscover them.
    against, but nothing yet prevents a run overlapping the next one if the interval is too short.
    That's still §2.4's deferred concurrency protection, and this data may be what tips it up in
    priority — see §6 item 3.
-3. **RESOLVED 2026-07-21 (see §10).** ~~A single unparseable/poison-pill email can permanently and
-   silently stall one user's scanning.~~ `scanGoogleMail`'s per-candidate loop was extracted into a
-   pure, tested `processWithIsolation` helper — one message throwing no longer blocks the rest.
-4. **RESOLVED 2026-07-21 (see §10).** ~~`saveMailConnection` and `seedMailScanBaseline` aren't
-   atomic.~~ `establishMailConnection` now seeds first and saves last (unconditionally), closing the
-   window where the cron could see a brand-new connection before its baseline was in place.
-5. **RESOLVED 2026-07-21 (see §10).** ~~Dead/revoked connections are retried forever with no
-   backoff.~~ `scanAllConnectedMailUsers` now recognizes a confirmed-dead grant (`GoogleMailTokenError`
-   with `invalidGrant`) and files it under a distinct `skipped_expired` count instead of the noisy
-   generic error bucket — no extra API calls, reuses the refresh attempt `scanGoogleMail` already made.
+3. **A single unparseable/poison-pill email can permanently and silently stall one user's scanning.**
+   `scanGoogleMail` has no per-candidate try/catch; a message that reliably throws during fetch,
+   parse, or classification aborts the whole call. Since it's never recorded as scanned, it's the
+   first thing every future scheduled poll re-encounters for that user — permanently wedged, with
+   only a `[mailPoll] scan failed for user X` log line (that nobody is watching) as the only trace.
+   The batch loop's per-*user* fault isolation doesn't help here; the problem is within one user's
+   own scan.
+4. **`saveMailConnection` and `seedMailScanBaseline` aren't atomic.** A scheduled poll that happens
+   to reach a brand-new user in the narrow window between those two calls would find an empty seen-
+   ledger and backscan their full matching inbox, defeating "starts clean" for that one connect
+   event. Narrow, rare, but real.
+5. **Dead/revoked connections are retried forever with no backoff.** `listConnectedMailUserIds`
+   returns every connection unconditionally; nothing filters out a connection that's known-dead. A
+   user who revokes access outside the app (without disconnecting in-app) gets retried and logged as
+   a failure on every single cron cycle, forever — permanent noise that can bury genuinely new
+   failures.
 6. Minor, lower-stakes: `seedMailScanBaseline` duplicates `scanGoogleMail`'s search parameters and
    `recordScannedMessage`'s upsert shape instead of reusing shared helpers (a maintenance-drift risk,
    not a bug). ~~`MailPollSummary`'s `usersFailed` counter and the per-user `scanned/created/skipped`
@@ -218,30 +224,23 @@ should know about them rather than rediscover them.
    human-only `db push` step as always, see §1.1) — no new env vars required. Once a few real cron
    runs have happened, `pollMail.ts`'s new duration/count logging (§9) gives real data to size or
    tighten the interval.
-2. **The old test connection issue is moot** — the specific account (`4814141e-...`) mentioned here no
-   longer exists in the live database. A *different*, more general decrypt-failure finding replaced
-   it — see §7's "7-day refresh-token-expiry claim" entry and §10.
-3. **RESOLVED 2026-07-21 (see §10).** All of §5 #3/#4/#5 are now fixed. #6's remaining
-   `seedMailScanBaseline` duplication note is still genuinely open (low-stakes, unaddressed).
+2. **Fix the still-broken test connection** (`4814141e-cda9-4843-bb03-4a71756fed72`, §1) —
+   disconnect and reconnect it once real scheduled scanning is live, to confirm end-to-end.
+3. **~~Decide on and address §5's findings, particularly #1 and #2~~ — #1 and #2 addressed 2026-07-19
+   (see §9).** Still open from §5: #3 (poison-pill emails), #4 (save/seed atomicity), #5 (dead
+   connections retried forever), #6's remaining `seedMailScanBaseline` duplication note.
 4. **Add test coverage** for `establishMailConnection`, `hasMailScanHistory`, `seedMailScanBaseline`,
-   `listConnectedMailUserIds`, and `scanAllConnectedMailUsers` — **deliberately still deferred as of
-   2026-07-21.** This codebase has an established test convention (`node:test` + `tsx`, colocated
-   `*.test.ts`, pure functions only, 95 tests as of §10, run via `npm test`), but nothing has ever
-   mocked `supabaseAdmin` or the Gmail API through it. These five functions are the ones that actually
-   need that. Building a mocking convention (or committing to real local-Supabase integration tests
-   instead — `supabase start` already works for CI's `migrations` job) is a genuine, sizable
-   architectural investment — a new testing paradigm for the whole codebase, not a quick addition — so
-   it was intentionally left for a dedicated pass rather than folded into this session's fixes.
-5. **§2.4's deferred concurrency/overlap protection — deliberately still not built, and possibly not
-   needed.** The idiomatic tool, if this ever becomes necessary, is a Postgres advisory lock
-   (`pg_advisory_lock`/`pg_try_advisory_lock`) — genuinely different from §9's soft pacing signal,
-   which provides no mutual exclusion. However, `.github/workflows/poll-mail.yml` already sets
-   `concurrency: { group: poll-mail, cancel-in-progress: false }`, which already prevents two
-   scheduled runs from overlapping at the GitHub Actions level. A real gap would only remain if this
-   app ever moves off GitHub Actions to a scheduler without built-in concurrency control, or if manual
-   `workflow_dispatch` runs need protecting from a concurrently-scheduled run too (the `concurrency`
-   group above covers both triggers sharing one group, so this may already be closed — revisit if an
-   actual overlapping-run incident is ever observed).
+   `listConnectedMailUserIds`, and `scanAllConnectedMailUsers`. Correction to how this was originally
+   framed: this codebase does have an established test convention (`node:test` + `tsx`, 8 files, 72
+   tests as of §9 — colocated `*.test.ts`, pure functions only, run via `npm test`), it's just that
+   nothing has ever mocked `supabaseAdmin` or the Gmail API through it. These five functions are the
+   ones that actually need that, and building the mocking convention (or committing to real local-
+   Supabase integration tests instead — `supabase start` already works for CI's `migrations` job) is
+   the real, non-trivial part, not "no tests exist."
+5. **Build §2.4's deferred concurrency/overlap protection** — manual click racing a scheduled run, or
+   a scheduled run overlapping a still-running previous one. The idiomatic tool, if this becomes
+   necessary, is a Postgres advisory lock (`pg_advisory_lock`/`pg_try_advisory_lock`) — genuinely
+   different from §9's soft pacing signal, which does not provide mutual exclusion.
 
 ---
 
@@ -249,44 +248,24 @@ should know about them rather than rediscover them.
 
 None of these were addressed this session — they're not urgent, but they're real and still open:
 
-- **Dead backend routes — still a decision, not resolved.** `POST /api/google-mail/connect` and
-  `POST /api/google-calendar/connect` (plus their paired `GET /callback` and `DELETE /connect`
-  handlers on both routers) are confirmed unreachable from the current UI — the client only ever
-  calls the combined `/api/google/bootstrap` and `/api/google/disconnect` endpoints now. Removing
-  them would cascade into ~4 now-otherwise-unused OAuth-service functions
-  (`buildAuthUrl`/`exchangeCodeForTokens` and their Mail equivalents) and would let
-  `GOOGLE_REDIRECT_URI`/`GOOGLE_GMAIL_REDIRECT_URI` be dropped from the documented env vars.
-  Deliberately NOT deleted this session — it's a real "keep dormant standalone-connect capability for
-  later vs. delete it now" call, not a bug fix, so it's left for the project owner to decide.
-- **`history_id` column: RESOLVED.** Dropped end-to-end — both `google_mail_connections.history_id`
-  and `email_notifications.gmail_history_id` (neither was ever read back anywhere, only written).
-  Migration: `supabase/migrations/20260721000001_drop_gmail_history_id.sql` — needs
-  `npx supabase db push --include-all --yes` run against the real project to take effect; all
-  corresponding TypeScript (types, params, insert/upsert calls) already updated and building clean.
-- **7-day refresh-token-expiry claim: attempted empirically on 2026-07-21, inconclusive — plus a
-  more urgent finding.** Ran a real check against the live `google_mail_connections` table (age vs.
-  live health). Result: 4 real connections, ages 0.73–3.04 days — none has reached 7 days yet, so the
-  expiry claim is still neither confirmed nor refuted. Re-run this once a connection crosses 7 days.
-  **More urgent:** 2 of those 4 connections (both created 2026-07-20) fail to decrypt locally with
-  the *exact same* `Unsupported state or unable to authenticate data` signature already noted above
-  for the older `4814141e-...` test account — an AES-GCM auth-tag mismatch, meaning those rows'
-  stored refresh tokens don't decrypt under the `TOKEN_ENCRYPTION_KEY` currently in local `.env`. This
-  has now happened three separate times across different connections. Two real possibilities: (a)
-  Render's deployed `TOKEN_ENCRYPTION_KEY` was changed at some point after these two connected (a
-  key rotation would explain rows before vs. after the change decrypting differently), or (b) local
-  `.env`'s key has simply drifted from Render's actual configured value. Not fixed here — deliberately
-  not guessing at a re-encryption without confirming which key is actually live in Render, which could
-  make currently-working connections stop working too. **Action needed:** compare local `.env`'s
-  `TOKEN_ENCRYPTION_KEY` against Render's dashboard value; the two affected users will need to
-  disconnect and reconnect regardless (that re-encrypts under whichever key is live going forward).
+- **Clean up now-dead backend routes**: `POST /api/google-mail/connect` and
+  `POST /api/google-calendar/connect` are unreachable from the UI after the connect/disconnect
+  consolidation, but still exist server-side (and, since this session, `callbackMailHandler` — the
+  handler behind the Gmail-only route — now also runs the new seeding logic, so it's slightly less
+  "dead" than before, just still unreachable from the current UI). Decide: delete, or leave dormant.
+- **Drop the unused `history_id` column** on `google_mail_connections` — leftover from a never-built
+  "ask Gmail what changed since X" sync approach, fully superseded by the seen-ledger. Small
+  migration, zero functional impact.
+- **Verify Google's documented 7-day refresh-token-expiry-for-unverified-apps behavior empirically.**
+  Still never confirmed against this app's actual behavior. This matters *more* now than when it was
+  first flagged — once scanning is genuinely unattended, a silently-expiring connection means the
+  automation quietly stops for that user with nobody around to notice. Query `connected_at` age vs.
+  current health on real connections.
 - **The scope/verification tension** (old §1a): manual 100-person whitelist vs. "anyone who uses the
   app naturally should have this feature." Still deliberately unresolved pending real usage numbers —
   raise it again if the user base is approaching that ceiling.
-- **Per-user vs. shared Gemini API key** — still deferred, still a real product/cost decision, not an
-  engineering one: one shared key means one user's heavy usage and cost is absorbed by (and can
-  throttle) everyone else on the same quota; per-user keys push the cost and setup friction onto each
-  user instead. Needs an actual choice once real user counts exist, not something to default into
-  silently.
+- **Per-user vs. shared Gemini API key** — still deferred. §5.2 above is the concrete reason this
+  will need a real decision once real user counts exist, not just a theoretical concern anymore.
 
 ---
 
@@ -297,11 +276,9 @@ None of these were addressed this session — they're not urgent, but they're re
 - **Scan stop condition**: `selectUnseenMessages` (`server/src/modules/googleMail/scanSelection.ts`)
   walks newest-first, stops at the FIRST already-seen id. One seeded marker is enough to skip an
   entire backlog behind it — don't re-derive a "need full coverage" argument without re-reading §2.6.
-- **Currently-broken connections** (decrypt failure, need reconnect, not a code bug): the two
-  connections created 2026-07-20 — see §7's "7-day refresh-token-expiry claim" entry for the likely
-  `TOKEN_ENCRYPTION_KEY` explanation. (`4814141e-...`, mentioned in earlier versions of this doc, no
-  longer exists.)
-- **Working connections**: `fe2c801b-6360-4784-96f5-2f9a53ed7953` and one other, as of 2026-07-21.
+- **Broken test connection**: `4814141e-cda9-4843-bb03-4a71756fed72` — decrypt failure, needs
+  reconnect, not a code bug.
+- **Working test connection**: `fe2c801b-6360-4784-96f5-2f9a53ed7953`.
 - **Migration repair recipe**: see §1.1 if `db push` ever errors with "column already exists" again.
 - **The agent cannot run `supabase db push` / `migration repair` / create Render resources / create
   GitHub PRs directly** (`gh` CLI is not installed in this environment) — these all need the human,
@@ -372,155 +349,3 @@ since been merged; if you're reading it on `gmail-scan-followups` itself, it has
 **Still open after this change** (unchanged from §6, not solved here): the Render Cron Job itself
 doesn't exist yet, the broken test connection, §5 #3/#4/#5, the actual concurrency/overlap lock, and
 the Supabase-mocking decision for `establishMailConnection` et al.
-
----
-
-## 10. This session's follow-up (2026-07-21): production-hardening pass across the full checklist
-
-Done directly on `main` (uncommitted as of this writing — not yet committed or pushed). By this
-point the Render Cron Job idea from §6 item 1 had been superseded: hosting ended up as Render (Web
-Service, free) + Vercel (client) + a GitHub Actions scheduled workflow
-(`.github/workflows/poll-mail.yml`) for the poll itself, confirmed working by the project owner with
-a real hourly schedule firing on its own. This section covers a full pass through every remaining
-item from §5, §6, and §7, one at a time, each proposed and confirmed before implementing.
-
-**Fixed, in order:**
-
-1. **Role-blind application matching.** `applicationMatcher.ts`'s single-company-match branch
-   accepted a match unconditionally, even when the classification's `role` clearly contradicted it.
-   Now rejects a single match if a given role doesn't loosely match, mirroring the existing
-   multi-match disambiguation logic.
-2. **Poison-pill email isolation (§5 #3).** See above.
-3. **Classification schema validation moved inside `withAiRetry`.** `emailClassificationService.ts`
-   was validating the AI's JSON shape with a raw `.parse()` call **outside** the retry wrapper — a
-   wrong-shaped response (e.g. `confidence: 90` instead of `0.9`) crashed immediately instead of being
-   retried. Switched to the existing `parseAiResponse`/`AiFormatError` helper (already used by 4 other
-   AI features, but never actually wired into the retry classifier), and taught
-   `aiRetryService.ts`'s `isRetryableAiError`/`classifyRetryableCode` to recognize `AiFormatError` —
-   this retroactively improves retry robustness for résumé parsing, JD extraction, tailoring chat, and
-   AI Interview too, not just email classification. Also stated the confidence range explicitly in
-   the classification prompt.
-4. **Calendar connection health mirrored onto Mail's model.** `googleConnectionService.ts`'s
-   `getConnectionHealth` caught every failure (network blip, a `decryptSecret` throw) except a
-   confirmed dead grant and reported it as `"healthy"` — a false positive. Now has the same 3-tier
-   model Mail already had (`none`/`healthy`/`expired`/`unknown`), plus the same 5-minute health cache.
-5. **Duplicate notifications/suggestions for the same real-world event.** Two failure modes existed:
-   (a) a second message in the same Gmail thread (e.g. an interview invite + a reminder) created a
-   second notification card; (b) a second match to an application with an already-unresolved
-   suggestion created a second live "Accept/Dismiss" prompt for the same decision. Fixed with two new
-   pure, tested functions (`isDuplicateThreadEvent`, `hasUnresolvedSuggestion`) checked against a
-   per-scan snapshot of the user's existing notifications.
-6. **Explicit fetch timeouts.** All 19 raw `fetch()` calls across `googleMailOAuthService.ts` (6) and
-   `googleOAuthService.ts` (11, the Calendar twin) had no timeout — a stalled Google endpoint could
-   hang a live connect/sync request, or the batch scan's per-user loop, indefinitely. Added
-   `signal: AbortSignal.timeout(10_000)` to every one.
-7. **Save/seed non-atomicity race (§5 #4).** See above.
-8. **Dead/revoked connections retried forever (§5 #5).** See above.
-9. **Borderline-confidence silent loss + the unjustified 0.62 threshold.** Traced the confidence gate
-   back through git history — unexplained since the very first commit that introduced it. Redesigned:
-   confidence now gates only the auto-suggested board move, not whether a classified-as-relevant email
-   gets a notification at all. Previously, a genuine but borderline-scored interview invite could be
-   silently dropped and marked scanned, gone forever with zero trace; now it's always shown, just
-   without an auto-suggestion attached below the threshold. Value intentionally left at 0.62 (no data
-   to justify a different number) — `email_notifications` already stores both `confidence` and
-   `suggestion_resolution` on every row, so the real path to calibrating this later is querying actual
-   accept/dismiss rate by confidence bucket, not re-guessing.
-10. **Email parsing hardening.** Three issues in `collectBodyParts`/`decodeBase64Url`: (a) inline
-    attachments (Gmail always sets `filename` on these) were being concatenated into what the AI reads
-    as the email body — now skipped; (b) forwarded/quoted content has no structural marker separating
-    it from new content — rather than build a fragile quote-stripping parser, added one line to the
-    classification prompt telling the AI to focus on the newest message; (c) body parts always decoded
-    as UTF-8 regardless of a declared charset — now reads the part's own `Content-Type` header and
-    uses `latin1` (=ISO-8859-1) when declared, still falling back to UTF-8 for anything else
-    (deliberately did not add `iconv-lite` for full charset coverage — see below).
-11. *(Not built — see "Deliberately not done" below.)*
-12. **Raw `error.message` leaking to API clients.** `app.ts`'s central error handler's fallback branch
-    sent any unhandled exception's raw message straight to the client — a real information-disclosure
-    risk (could carry a Supabase error string, a file path, a stack fragment). Now always responds
-    with a generic "Something went wrong" for anything not already classified into a safe-to-share
-    error type; full detail still goes to `console.error` server-side only.
-13. **Silent bootstrap/disconnect failures now logged.** `googleBootstrapService.ts` and its sibling
-    `googleDisconnectService.ts` both had bare `catch {}` blocks swallowing the actual error on every
-    failure path — meant zero server-side trace existed if "Continue with Google" partially failed.
-    Both now log which step failed, for which user, with the real error message.
-14. **Render single-instance constraint — documented, not code.** Render's free Web Service tier runs
-    exactly one instance, so the in-memory OAuth-state store (below) holds today. Documented directly
-    in its file with the concrete remediation path if this ever changes (a shared Supabase table,
-    following the `ai_gateway_pacing` precedent).
-15. **OAuth-state nonce namespace de-duplicated.** `server/src/modules/googleCalendar/oauthState.ts`
-    was imported by both the Calendar AND Mail controllers despite living under `googleCalendar/` —
-    purely a naming/organization issue (nonces are random and single-use, so there was never an actual
-    collision risk). Moved to the existing cross-cutting `server/src/modules/google/` module (which
-    already holds `googleBootstrapService.ts`/`googleDisconnectService.ts`), both controllers'
-    imports updated.
-16. *(Not built — see "Deliberately not done" below.)*
-17. **`history_id` column dropped end-to-end.** Confirmed via the original migration's own comment
-    ("Gmail history state for incremental scans") that this was for a never-built incremental-sync
-    approach, fully superseded by the search-query + seen-ledger design actually implemented — never
-    read back anywhere, only written. Dropped both `google_mail_connections.history_id` and
-    `email_notifications.gmail_history_id` (migration:
-    `supabase/migrations/20260721000001_drop_gmail_history_id.sql`, **not yet pushed to the live
-    project** — same human-only `db push` step as always), and removed all the now-dead
-    plumbing (`GmailProfile.historyId`, `GmailMessage.historyId`, `establishMailConnection`'s
-    `historyId` param, both call sites).
-    - Also ran the §7 "verify the 7-day refresh-token-expiry claim empirically" item for real, against
-      the live database: 4 real connections, ages 0.73–3.04 days — none has reached 7 days yet, so the
-      claim is still neither confirmed nor refuted (re-run once one does).
-    - **New finding, more urgent than the 7-day question:** 2 of those 4 connections (both created
-      2026-07-20) fail to decrypt locally with the exact same `Unsupported state or unable to
-      authenticate data` signature the old (`4814141e-...`, since removed) test connection had. This
-      has now happened three times across different connections — see §7 for the full writeup and the
-      likely `TOKEN_ENCRYPTION_KEY`-mismatch explanation. **Needs the project owner to check Render's
-      actual configured key against local `.env`** — not something to guess-fix, since a wrong
-      re-encryption attempt could break the currently-working connections too.
-    - Dead routes (`POST /api/google-mail/connect`, `POST /api/google-calendar/connect`) and the
-      per-user-vs-shared Gemini API key question were investigated but deliberately left as decisions
-      for the project owner, not resolved — see §7 for both, and "Needs a decision" below.
-18. **Stale markdown cleanup.** Removed 3 confirmed-stale files: `AI_RESUME_BUILDER_HANDOFF_RECTIFIED.md`
-    (explicitly self-labeled "HISTORICAL — SUPERSEDED" at the top, pointed to its own replacement
-    docs), `docs/week-2-revised-workflow.md` (a frozen sprint-status snapshot from 2026-05-25,
-    describing since-resolved gaps as current), and `docs/local-setup.md` (an 8-line stub fully
-    redundant with CLAUDE.md's own `npm run supabase:start/stop/reset` docs). Also fixed a dead image
-    reference in `docs/application-fetch-data-flow.md`. **Left as a decision, not deleted:**
-    `SYSTEM_DESIGN_AND_FEATURE_TRACE.md` — see "Needs a decision" below.
-
-**Deliberately not done, with reasoning:**
-
-- **Item 11 — Postgres advisory-lock overlap protection.** Not built. `.github/workflows/poll-mail.yml`
-  already sets `concurrency: { group: poll-mail, cancel-in-progress: false }`, which already prevents
-  two scheduled (or manual) runs from overlapping at the GitHub Actions level — the practical risk
-  this would protect against looks largely already covered. Revisit only if an actual overlapping-run
-  incident is ever observed, or if this app ever moves off GitHub Actions to a scheduler without
-  built-in concurrency control.
-- **Item 16 — test coverage for the 5 untested Gmail-scan functions.** Not built. This is the one
-  genuinely large remaining task: it requires building a Supabase/Gmail mocking convention this
-  codebase has never had, a real architectural investment (a new testing paradigm going forward), not
-  a quick addition. Left for a dedicated pass rather than folded in here.
-- **charset decoding was not extended with `iconv-lite`.** Node natively covers UTF-8 and
-  ISO-8859-1/latin1; broader charsets (windows-1252, etc.) would need a new dependency. Given this is
-  a small, mostly-English/tech-recruiting use case, judged not worth adding a new package for a
-  low-probability long tail — falls back to the previous UTF-8 behavior for anything else, no worse
-  than before.
-
-**Needs a decision from the project owner (not resolved, and shouldn't be guessed at):**
-
-1. **Dead routes** — delete the now-unreachable standalone connect/callback/disconnect routes on both
-   Mail and Calendar (a real, cascading cleanup: ~4 OAuth-service functions and 2 env vars would also
-   become removable), or leave them dormant in case standalone per-feature connect is ever wanted
-   again.
-2. **Per-user vs. shared Gemini API key** — a cost/product decision (one shared key means one user's
-   heavy usage and cost is absorbed by everyone; per-user keys push cost and setup friction onto each
-   user), not an engineering one.
-3. **The `TOKEN_ENCRYPTION_KEY` mismatch finding above** — check Render's actual dashboard value
-   against local `.env`; the two affected connections need to disconnect and reconnect regardless.
-4. **`SYSTEM_DESIGN_AND_FEATURE_TRACE.md`** — a large (1548-line), otherwise well-organized whole-repo
-   design trace, but confirmed stale in at least the Google-integration area (predates this session's
-   Gmail-scanning work entirely, and still references the old `oauthState.ts` path moved in item 15).
-   Given its "complete" framing, a stale version arguably misleads more than having none — but it's
-   also the single largest, most ambitious reference doc in the repo, so this was flagged rather than
-   unilaterally deleted.
-
-**Build/test verification:** `npm run build` clean on both server and client throughout; server test
-suite grew from 84 to 95 tests across this pass (new coverage for the duplicate-notification checks,
-attachment-skip/charset behavior, and the `AiFormatError`-retryable classification), zero regressions
-at every step.
