@@ -3,26 +3,30 @@ import { jsPDF } from 'jspdf'
 import type { ResumeBullet, ResumeJson } from '@/features/resumes/types'
 import { ResumePreview, type PreviewSectionKey } from '@/features/resumes/components/ResumePreview'
 import { Button } from '@/components/ui/button'
+import { SaveResumeModal, type SaveResumeChoice } from '@/features/resumeBuilder/components/SaveResumeModal'
 
 interface Props {
   /** The current (draft) résumé shown in the preview. */
   resumeJson: ResumeJson
   /** The résumé as first loaded — the baseline the Changes view diffs against. */
   originalJson: ResumeJson
+  /** Title of the résumé currently being edited — shown in the save-choice modal. */
+  resumeTitle: string
   /** Unsaved edits exist. */
   dirty: boolean
   /** A save is in flight. */
   saving: boolean
-  /** Persist the current draft. */
-  onSave: () => Promise<void> | void
+  /** Persist the current draft — either replacing this résumé or as a new one. */
+  onSave: (choice: SaveResumeChoice) => Promise<void> | void
   /** Section currently in view in the centre panel — the preview scrolls to follow it. */
   activeSection?: PreviewSectionKey
 }
 
-export function ResumePreviewPane({ resumeJson, originalJson, dirty, saving, onSave, activeSection }: Props) {
+export function ResumePreviewPane({ resumeJson, originalJson, resumeTitle, dirty, saving, onSave, activeSection }: Props) {
   const [showChanges, setShowChanges] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [showSaveModal, setShowSaveModal] = useState(false)
 
   // Scroll-sync: mirror the centre panel's active section in the live preview so the two panels
   // stay aligned as the user scrolls. Only on large screens (desktop three-panel layout) — on
@@ -40,8 +44,8 @@ export function ResumePreviewPane({ resumeJson, originalJson, dirty, saving, onS
 
   const changes = useMemo(() => diffResume(originalJson, resumeJson), [originalJson, resumeJson])
 
-  const handleSave = async () => {
-    await onSave()
+  const handleSave = async (choice: SaveResumeChoice) => {
+    await onSave(choice)
     setJustSaved(true)
     window.setTimeout(() => setJustSaved(false), 2000)
   }
@@ -76,7 +80,7 @@ export function ResumePreviewPane({ resumeJson, originalJson, dirty, saving, onS
           <Button
             type="button"
             variant="ghost"
-            onClick={() => void handleSave()}
+            onClick={() => setShowSaveModal(true)}
             disabled={saving || (!dirty && !justSaved)}
             className={`h-auto w-auto text-[11px] px-2.5 py-1 rounded-md border transition-colors ${
               dirty
@@ -104,6 +108,14 @@ export function ResumePreviewPane({ resumeJson, originalJson, dirty, saving, onS
         <div className="bg-app-panel border border-app-border rounded-lg shadow-sm overflow-hidden">
           <ResumePreview resumeJson={resumeJson} registerSectionRef={registerPreviewRef} />
         </div>
+      )}
+
+      {showSaveModal && (
+        <SaveResumeModal
+          currentTitle={resumeTitle}
+          onClose={() => setShowSaveModal(false)}
+          onConfirm={handleSave}
+        />
       )}
     </div>
   )

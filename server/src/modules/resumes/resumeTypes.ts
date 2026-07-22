@@ -107,24 +107,6 @@ export type ResumeRow = {
   updated_at: string
 }
 
-/**
- * Resume version row from database.
- */
-export type ResumeVersionRow = {
-  id: string
-  user_id: string
-  // Nullable: cleared to null (not cascade-deleted) when the base resume is removed.
-  base_resume_id: string | null
-  application_id: string | null
-  title: string
-  resume_json: ResumeJson
-  target_company: string | null
-  target_role: string | null
-  match_score: number | null
-  created_at: string
-  updated_at: string
-}
-
 // ============================================================================
 // API DTO TYPES
 // ============================================================================
@@ -138,22 +120,6 @@ export type ResumeDto = {
   title: string
   resumeJson: ResumeJson
   sourceDocumentId: string | null
-  createdAt: string
-  updatedAt: string
-}
-
-/**
- * Resume version DTO for API responses.
- */
-export type ResumeVersionDto = {
-  id: string
-  baseResumeId: string | null
-  applicationId: string | null
-  title: string
-  resumeJson: ResumeJson
-  targetCompany: string | null
-  targetRole: string | null
-  matchScore: number | null
   createdAt: string
   updatedAt: string
 }
@@ -176,18 +142,6 @@ export type CreateResumeRequest = {
  */
 export type UpdateResumeRequest = Partial<CreateResumeRequest>
 
-/**
- * Request body for creating a resume version.
- */
-export type CreateResumeVersionRequest = {
-  applicationId: string | null
-  title: string
-  resumeJson: ResumeJson
-  targetCompany?: string | null
-  targetRole?: string | null
-  matchScore?: number | null
-}
-
 // ============================================================================
 // HELPER FUNCTIONS
 // ============================================================================
@@ -201,24 +155,6 @@ export function rowToDto(row: ResumeRow): ResumeDto {
     title: row.title,
     resumeJson: row.resume_json,
     sourceDocumentId: row.source_document_id,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  }
-}
-
-/**
- * Convert database version row (snake_case) to API DTO (camelCase).
- */
-export function versionRowToDto(row: ResumeVersionRow): ResumeVersionDto {
-  return {
-    id: row.id,
-    baseResumeId: row.base_resume_id,
-    applicationId: row.application_id,
-    title: row.title,
-    resumeJson: row.resume_json,
-    targetCompany: row.target_company,
-    targetRole: row.target_role,
-    matchScore: row.match_score,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }

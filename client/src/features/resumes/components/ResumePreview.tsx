@@ -7,7 +7,7 @@ import type {
 } from '@/features/resumes/types'
 
 // Pure presentational renderer: turns a ResumeJson into a formatted resume
-// document. Shared by the resume detail page and the AI Builder Live Preview.
+// document. Shared by the resume detail page and the Job Fit Tailoring Live Preview.
 
 /** Section keys, kept in sync with the builder's ResumeSectionKey, used to anchor scroll-sync. */
 export type PreviewSectionKey =

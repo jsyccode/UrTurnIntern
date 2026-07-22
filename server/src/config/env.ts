@@ -7,7 +7,7 @@ const envSchema = z.object({
   SUPABASE_URL: z.string().url(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1),
   SUPABASE_SECRET_KEY: z.string().min(1),
-  // AI Resume Builder. Optional so non-AI development still boots; AI services
+  // Job Fit Tailoring. Optional so non-AI development still boots; AI services
   // throw a clear error at call time if GEMINI_API_KEY is missing.
   GEMINI_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
   // Used for JD parsing and the résumé↔JD judge (the judge needs a thinking model). gemini-3.5-flash

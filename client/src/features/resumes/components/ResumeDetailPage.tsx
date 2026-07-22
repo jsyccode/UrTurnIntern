@@ -89,8 +89,7 @@ export function ResumeDetailPage({ accessToken, resumeId, onBack, onOpenInBuilde
             className="h-auto w-auto inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-1.5 text-xs text-app-body transition-colors hover:bg-app-soft"
           >
             <Sparkles size={14} />
-            <span className="hidden sm:inline">Open in AI Builder</span>
-            <span className="sm:hidden">AI Builder</span>
+            <span>Job Fit Tailoring</span>
           </Button>
         )}
       </div>

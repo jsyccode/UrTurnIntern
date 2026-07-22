@@ -41,7 +41,8 @@ const experienceEntrySchema = z.object({
   isIncluded: z.boolean(),
 })
 
-// Exported because resume_versions reuses it to validate snapshots.
+// Exported for reuse by resumeParseAiService (validating AI-parsed résumé JSON)
+// and resumeController (validating create/update request bodies).
 export const resumeJsonSchema = z.object({
   contact: z.object({
     fullName: z.string(),

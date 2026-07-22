@@ -189,7 +189,7 @@ export default function App() {
           <ResumeLibraryPage
             accessToken={activeSession.access_token}
             onBack={() => setMainView('board')}
-            onOpenAIBuilder={() => {
+            onOpenJobFitTailoring={() => {
               setSelectedResumeId(null)
               setMainView('aiResumeBuilder')
             }}
@@ -246,7 +246,7 @@ export default function App() {
             setMainView('analytics')
           }}
           onOpenResumes={() => setMainView('resumes')}
-          onOpenAIBuilder={() => {
+          onOpenJobFitTailoring={() => {
             setSelectedResumeId(null)
             setMainView('aiResumeBuilder')
           }}

@@ -92,7 +92,7 @@ interface Props {
   onLogout: () => void | Promise<void>
   onOpenAnalytics?: (applications: Application[]) => void
   onOpenResumes?: () => void
-  onOpenAIBuilder?: () => void
+  onOpenJobFitTailoring?: () => void
   onOpenNotifications?: () => void
   notificationUnreadCount?: number
   onOpenInterviewPractice?: (applicationId: string) => void
@@ -104,7 +104,7 @@ export function KanbanBoard({
   onLogout,
   onOpenAnalytics,
   onOpenResumes,
-  onOpenAIBuilder,
+  onOpenJobFitTailoring,
   onOpenNotifications,
   notificationUnreadCount = 0,
   onOpenInterviewPractice,
@@ -1039,7 +1039,7 @@ export function KanbanBoard({
             void refresh()
           }}
           onOpenResumes={onOpenResumes}
-          onOpenAIBuilder={onOpenAIBuilder}
+          onOpenJobFitTailoring={onOpenJobFitTailoring}
           onOpenNotifications={onOpenNotifications}
           notificationUnreadCount={notificationUnreadCount}
           onOpenGhosted={() => setShowGhostedPanel(true)}

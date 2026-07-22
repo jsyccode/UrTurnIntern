@@ -5,6 +5,7 @@ import type { TailorChatMessage, TailorSuggestion, TailorTarget } from '@/featur
 import type { ReqItem, ResumeSectionKey, ScoringViewModel } from '@/features/resumeBuilder/scoringViewModel'
 import { SECTION_ORDER, SECTION_LABELS } from '@/features/resumeBuilder/scoringViewModel'
 import { ResumePreviewPane } from '@/features/resumeBuilder/components/ResumePreviewPane'
+import type { SaveResumeChoice } from '@/features/resumeBuilder/components/SaveResumeModal'
 import { Button } from '@/components/ui/button'
 
 /** Where an applied suggestion can be written within a multi-entry section. */
@@ -108,6 +109,7 @@ export function TailorPanel({
   onChatSend,
   onApplySuggestion,
   originalJson,
+  resumeTitle,
   dirty,
   saving,
   onSave,
@@ -127,9 +129,11 @@ export function TailorPanel({
   onChatSend: ChatSendFn
   onApplySuggestion: ApplySuggestionFn
   originalJson: ResumeJson
+  /** Title of the résumé currently being edited — shown in the save-choice modal. */
+  resumeTitle: string
   dirty: boolean
   saving: boolean
-  onSave: () => Promise<void> | void
+  onSave: (choice: SaveResumeChoice) => Promise<void> | void
   activeSection?: PreviewSectionKey
 }) {
   // Built once, reused in both the mobile in-flow panel and the desktop floating card (only one is
@@ -149,6 +153,7 @@ export function TailorPanel({
     <ResumePreviewPane
       resumeJson={resumeJson}
       originalJson={originalJson}
+      resumeTitle={resumeTitle}
       dirty={dirty}
       saving={saving}
       onSave={onSave}

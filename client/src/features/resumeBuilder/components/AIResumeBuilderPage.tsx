@@ -8,6 +8,7 @@ import { useJobContext } from '@/features/applications/hooks/useJobContext'
 import { ScoreReport } from '@/features/resumeBuilder/components/ScoreReport'
 import { ResumeSectionsPanel } from '@/features/resumeBuilder/components/ResumeSectionsPanel'
 import { TailorPanel, type RightPanelKey } from '@/features/resumeBuilder/components/TailorSidebars'
+import type { SaveResumeChoice } from '@/features/resumeBuilder/components/SaveResumeModal'
 import {
   buildScoringViewModel,
   SECTION_ORDER,
@@ -65,7 +66,7 @@ function toPriorVerdicts(rows: RequirementRow[] | undefined): PriorVerdict[] {
 }
 
 export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resumeId }: AIResumeBuilderPageProps) {
-  const { resumes } = useResumes(accessToken)
+  const { resumes, createResume } = useResumes(accessToken)
   const { applications } = useApplications(accessToken)
   // A top-bar résumé picker lets the user switch résumés on the same page. Its selection (once made)
   // overrides the résumé this page was opened with, so it works whether opened from the library
@@ -183,10 +184,29 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
     setOriginalJson(d)
   }, [save])
 
-  // Explicit "Save to résumé": persist the current draft now.
-  const onSaveToResume = useCallback(async () => {
-    await persistDraft()
-  }, [persistDraft])
+  // Explicit "Save to résumé": either overwrite the résumé being edited, or fork the draft off into
+  // a brand-new résumé (e.g. tailoring a copy for one job without touching a master résumé) —
+  // the user picks which via the save-choice modal. "New" switches the page onto the new résumé,
+  // exactly as if it had been picked from the library.
+  const onSaveToResume = useCallback(
+    async (choice: SaveResumeChoice) => {
+      if (choice.mode === 'replace') {
+        await persistDraft()
+        return
+      }
+      const d = draftRef.current
+      if (!d) return
+      const created = await createResume({
+        title: choice.title,
+        resumeJson: d,
+        sourceDocumentId: resume?.sourceDocumentId ?? null,
+      })
+      setDirty(false)
+      setOriginalJson(d)
+      setPickedResumeId(created.id)
+    },
+    [persistDraft, createResume, resume]
+  )
 
   // Single re-score path. The in-session decisions are ALWAYS carried so they can never be
   // dropped by a re-score (the bug where applying a suggestion silently reverted "I have this").
@@ -554,6 +574,7 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
               onChatSend={onChatSend}
               onApplySuggestion={onApplySuggestion}
               originalJson={originalJson}
+              resumeTitle={resume.title}
               dirty={dirty}
               saving={saving}
               onSave={onSaveToResume}

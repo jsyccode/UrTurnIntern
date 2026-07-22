@@ -222,35 +222,8 @@ export type ResumeDto = {
   updatedAt: string
 }
 
-/**
- * Resume version for tailored/specialized versions.
- * Extends base resume with application and matching information.
- */
-export type ResumeVersionDto = {
-  /** Unique version ID */
-  id: string
-  /** Reference to the base/master resume; null if the base resume was deleted */
-  baseResumeId: string | null
-  /** Reference to the application this version was created for (optional) */
-  applicationId: string | null
-  /** User-facing version name (e.g., "Grab SWE Intern - Jun 2026") */
-  title: string
-  /** The tailored resume data */
-  resumeJson: ResumeJson
-  /** Target company name (optional, for convenience) */
-  targetCompany: string | null
-  /** Target role (optional, for convenience) */
-  targetRole: string | null
-  /** Job-resume match score (0-100, optional) */
-  matchScore: number | null
-  /** ISO timestamp of creation */
-  createdAt: string
-  /** ISO timestamp of last update */
-  updatedAt: string
-}
-
 // ============================================================================
-// REQUEST TYPES (added for the AI Resume Builder feature)
+// REQUEST TYPES (added for the Job Fit Tailoring feature)
 // ============================================================================
 
 /** Request body for creating a resume (mirrors server CreateResumeRequest). */

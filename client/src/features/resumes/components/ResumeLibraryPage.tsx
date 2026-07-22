@@ -12,18 +12,18 @@ import { useToast } from '@/components/toastContext'
 interface ResumeLibraryPageProps {
   accessToken: string
   onBack: () => void
-  /** Open the AI Builder with no preselected resume (topbar entry point). */
-  onOpenAIBuilder: () => void
+  /** Open Job Fit Tailoring with no preselected resume (topbar entry point). */
+  onOpenJobFitTailoring: () => void
   /** Tap a resume card → open its detail/editor page. */
   onOpenResume: (id: string) => void
-  /** Open the AI Builder for a specific resume. */
+  /** Open Job Fit Tailoring for a specific resume. */
   onOpenInBuilder: (id: string) => void
 }
 
 export function ResumeLibraryPage({
   accessToken,
   onBack,
-  onOpenAIBuilder,
+  onOpenJobFitTailoring,
   onOpenResume,
   onOpenInBuilder,
 }: ResumeLibraryPageProps) {
@@ -68,12 +68,11 @@ export function ResumeLibraryPage({
           <Button
             type="button"
             variant="ghost"
-            onClick={onOpenAIBuilder}
+            onClick={onOpenJobFitTailoring}
             className="h-auto w-auto inline-flex items-center gap-1.5 rounded-lg border border-app-border px-3 py-1.5 text-xs text-app-body transition-colors hover:bg-app-soft"
           >
             <Sparkles size={14} />
-            <span className="hidden sm:inline">AI Resume Builder</span>
-            <span className="sm:hidden">AI Builder</span>
+            <span>Job Fit Tailoring</span>
           </Button>
         </div>
       </div>

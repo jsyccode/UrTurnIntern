@@ -32,7 +32,7 @@ interface Props {
   onToggleCalendar: () => void
   onOpenAnalytics: () => void | Promise<void>
   onOpenResumes?: () => void
-  onOpenAIBuilder?: () => void
+  onOpenJobFitTailoring?: () => void
   onOpenNotifications?: () => void
   notificationUnreadCount?: number
   onOpenGhosted: () => void
@@ -45,7 +45,7 @@ export function BoardSidebar({
   onToggleCalendar,
   onOpenAnalytics,
   onOpenResumes,
-  onOpenAIBuilder,
+  onOpenJobFitTailoring,
   onOpenNotifications,
   notificationUnreadCount = 0,
   onOpenGhosted,
@@ -77,8 +77,8 @@ export function BoardSidebar({
               link={{ label: 'Resumes', icon: <ClipboardList size={17} className="shrink-0" /> }}
             />
             <SidebarLink
-              onClick={onOpenAIBuilder}
-              link={{ label: 'AI Builder', icon: <Bot size={17} className="shrink-0" /> }}
+              onClick={onOpenJobFitTailoring}
+              link={{ label: 'Job Fit Tailoring', icon: <Bot size={17} className="shrink-0" /> }}
             />
             <SidebarLink
               onClick={onOpenNotifications}
@@ -161,9 +161,9 @@ export function BoardSidebar({
               <ClipboardList size={15} />
               Resumes
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void onOpenAIBuilder?.()} className="gap-2 px-2.5 py-2 text-xs">
+            <DropdownMenuItem onClick={() => void onOpenJobFitTailoring?.()} className="gap-2 px-2.5 py-2 text-xs">
               <Bot size={15} />
-              AI Builder
+              Job Fit Tailoring
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => void onOpenNotifications?.()} className="gap-2 px-2.5 py-2 text-xs">
               <span className="relative inline-flex shrink-0">
