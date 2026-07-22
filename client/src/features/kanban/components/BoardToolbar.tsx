@@ -183,7 +183,7 @@ function FilterControls({
   onStatusChange,
   onPlatformChange,
   onSortChange,
-}: Omit<Props, 'totalCount' | 'visibleCount' | 'submittedCount' | 'searchQuery' | 'onSearchChange'>) {
+}: Pick<Props, 'status' | 'platform' | 'sort' | 'onStatusChange' | 'onPlatformChange' | 'onSortChange'>) {
   return (
     <div>
       <div className="mb-3">
