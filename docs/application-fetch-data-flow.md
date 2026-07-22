@@ -16,10 +16,6 @@ React App
   -> response back to React
 ```
 
-## Big Picture
-
-![Application fetch data flow](assets/application-fetch-flow.svg)
-
 ## Step 1: App Gets The Logged-In Session
 
 File:

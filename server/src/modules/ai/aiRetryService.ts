@@ -5,6 +5,8 @@
 //   • per-MINUTE burst — recovers in seconds, so we wait the API-provided `retryDelay` and retry.
 // Transient 5xx / "overloaded" / malformed-JSON errors keep a short exponential backoff.
 
+import { AiFormatError } from "./aiJsonService.js";
+
 // Up to 3 retries for transient 5xx / "high demand" (503) / malformed JSON. The longer tail (≈23s
 // total) rides out short Gemini demand spikes so they don't surface to the user; capped so a busy
 // call doesn't hold the serialized AI queue too long.
@@ -227,7 +229,12 @@ export function isTimeoutOrNetworkError(error: unknown): boolean {
   );
 }
 
-function isRetryableAiError(error: unknown) {
+export function isRetryableAiError(error: unknown) {
+  // The model answered, but the shape was wrong (e.g. confidence: 90 instead of
+  // 0.9) — parseAiResponse throws this instead of a raw ZodError specifically so
+  // it can be retried here like any other transient AI hiccup.
+  if (error instanceof AiFormatError) return true;
+
   const errorLike = error as {
     status?: number;
     code?: number;
@@ -258,7 +265,9 @@ function isRetryableAiError(error: unknown) {
 // re-decide "retryable?", only "which kind?". Order matters: a malformed-JSON slip ("valid json") is a
 // bad response even if it rode in on a 5xx; a 503/overloaded is a self-healing overload; everything
 // else (500/502, or a bare "Retryable HTTP Error" with the status stripped) is a generic upstream 5xx.
-function classifyRetryableCode(error: unknown): AiErrorCode {
+export function classifyRetryableCode(error: unknown): AiErrorCode {
+  if (error instanceof AiFormatError) return "ai_bad_response";
+
   const e = error as { status?: number; code?: number; error?: { code?: number } };
   const status = e.status ?? e.code ?? e.error?.code;
   const msg = rawMessage(error).toLowerCase();

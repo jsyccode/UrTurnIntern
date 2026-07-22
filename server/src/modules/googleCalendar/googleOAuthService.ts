@@ -9,6 +9,12 @@ const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
 const CALENDAR_API = "https://www.googleapis.com/calendar/v3";
 
+// Bounds every call to Google below so a stalled connection fails after a
+// bounded wait instead of hanging the caller indefinitely. Google's APIs
+// normally answer in well under a second, so 10s is a generous ceiling, not a
+// tuned budget — no need for this to be env-configurable.
+const FETCH_TIMEOUT_MS = 10_000;
+
 // Narrow, privacy-preserving scopes: manage ONLY our own app-created calendar,
 // and read free/busy availability (no event details). Verified against
 // https://developers.google.com/workspace/calendar/api/auth
@@ -107,6 +113,7 @@ export async function exchangeCodeForTokens(
       redirect_uri: redirectUri,
       grant_type: "authorization_code",
     }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Google token exchange failed: ${res.status} ${await res.text()}`);
@@ -127,6 +134,7 @@ export async function refreshAccessToken(
       client_secret: clientSecret,
       grant_type: "refresh_token",
     }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     const body = await res.text();
@@ -144,6 +152,7 @@ export async function revokeToken(token: string): Promise<void> {
   await fetch(`${REVOKE_ENDPOINT}?token=${encodeURIComponent(token)}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
 }
 
@@ -158,6 +167,7 @@ export async function createAppCalendar(accessToken: string): Promise<string> {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ summary: "InternshipTracker" }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Create calendar failed: ${res.status} ${await res.text()}`);
@@ -195,6 +205,7 @@ export async function insertAllDayEvent(
         start: { date: dateStr },
         end: { date: addDaysIso(dateStr, 1) },
       }),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     }
   );
   if (!res.ok) {
@@ -224,6 +235,7 @@ export async function patchAllDayEvent(
         start: { date: dateStr },
         end: { date: addDaysIso(dateStr, 1) },
       }),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     }
   );
   if (res.status === 404 || res.status === 410) {
@@ -259,6 +271,7 @@ export async function insertTimedEvent(
         start: { dateTime: startIso },
         end: { dateTime: endIso },
       }),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     }
   );
   if (!res.ok) {
@@ -289,6 +302,7 @@ export async function patchTimedEvent(
         start: { dateTime: startIso },
         end: { dateTime: endIso },
       }),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     }
   );
   if (res.status === 404 || res.status === 410) {
@@ -324,6 +338,7 @@ export async function queryFreeBusy(
       timeMax,
       items: calendarIds.map((id) => ({ id })),
     }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`FreeBusy query failed: ${res.status} ${await res.text()}`);
@@ -348,6 +363,7 @@ export async function deleteEvent(
     {
       method: "DELETE",
       headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     }
   );
   // 404 / 410 mean it's already gone — treat as success.
@@ -367,6 +383,7 @@ export async function deleteAppCalendar(
     {
       method: "DELETE",
       headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     }
   );
   if (!res.ok && res.status !== 404 && res.status !== 410) {

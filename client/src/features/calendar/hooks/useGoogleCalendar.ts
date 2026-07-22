@@ -5,10 +5,13 @@ import { useToast } from '@/components/toastContext'
 // `configured` = the server has Google OAuth credentials set.
 // `connected`  = this user has linked their Google Calendar.
 // `expired`    = a connection exists but its token is dead (needs reconnect).
+// `unknown`    = the health check failed for some other reason (network blip,
+//                decrypt failure) — connected but not confidently verified.
 export type GoogleStatus = {
   configured: boolean
   connected: boolean
   expired?: boolean
+  unknown?: boolean
 }
 
 // Shape of the /sync response we care about (see server SyncResult).
