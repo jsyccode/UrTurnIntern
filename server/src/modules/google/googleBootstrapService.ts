@@ -29,7 +29,11 @@ export async function bootstrapGoogleConnections(
   try {
     const tokens = await refreshAccessToken(providerRefreshToken);
     accessToken = tokens.access_token;
-  } catch {
+  } catch (err) {
+    console.error(
+      `[googleBootstrap] initial token exchange failed for user ${userId}:`,
+      err instanceof Error ? err.message : String(err)
+    );
     return null;
   }
 
@@ -41,10 +45,13 @@ export async function bootstrapGoogleConnections(
       refreshToken: providerRefreshToken,
       accessToken,
       emailAddress: profile.emailAddress,
-      historyId: profile.historyId ?? null,
     });
     gmail = "connected";
-  } catch {
+  } catch (err) {
+    console.error(
+      `[googleBootstrap] Gmail connection failed for user ${userId}:`,
+      err instanceof Error ? err.message : String(err)
+    );
     gmail = "error";
   }
 
@@ -52,7 +59,11 @@ export async function bootstrapGoogleConnections(
   try {
     await establishCalendarConnection(userId, providerRefreshToken, accessToken);
     calendar = "connected";
-  } catch {
+  } catch (err) {
+    console.error(
+      `[googleBootstrap] Calendar connection failed for user ${userId}:`,
+      err instanceof Error ? err.message : String(err)
+    );
     calendar = "error";
   }
 

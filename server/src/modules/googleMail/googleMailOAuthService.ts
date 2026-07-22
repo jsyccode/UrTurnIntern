@@ -5,6 +5,13 @@ const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
 const GMAIL_API = "https://gmail.googleapis.com/gmail/v1";
 
+// Bounds every call to Google below so a stalled connection fails after a
+// bounded wait instead of hanging the caller (a live connect/sync request, or
+// the scheduled batch scan's sequential per-user loop) indefinitely. Google's
+// APIs normally answer in well under a second, so 10s is a generous ceiling,
+// not a tuned budget — no need for this to be env-configurable.
+const FETCH_TIMEOUT_MS = 10_000;
+
 export const GOOGLE_MAIL_SCOPES = [
   "https://www.googleapis.com/auth/gmail.readonly",
 ];
@@ -30,7 +37,6 @@ export type GmailProfile = {
   emailAddress: string;
   messagesTotal?: number;
   threadsTotal?: number;
-  historyId?: string;
 };
 
 export type GmailListMessage = {
@@ -50,7 +56,6 @@ export type GmailMessagePart = {
 export type GmailMessage = {
   id: string;
   threadId: string;
-  historyId?: string;
   internalDate?: string;
   snippet?: string;
   payload?: GmailMessagePart;
@@ -115,6 +120,7 @@ export async function exchangeMailCodeForTokens(
       redirect_uri: redirectUri,
       grant_type: "authorization_code",
     }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Google Mail token exchange failed: ${res.status} ${await res.text()}`);
@@ -135,6 +141,7 @@ export async function refreshMailAccessToken(
       client_secret: clientSecret,
       grant_type: "refresh_token",
     }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     const body = await res.text();
@@ -151,12 +158,14 @@ export async function revokeMailToken(token: string): Promise<void> {
   await fetch(`${REVOKE_ENDPOINT}?token=${encodeURIComponent(token)}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
 }
 
 export async function getGmailProfile(accessToken: string): Promise<GmailProfile> {
   const res = await fetch(`${GMAIL_API}/users/me/profile`, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Get Gmail profile failed: ${res.status} ${await res.text()}`);
@@ -179,6 +188,7 @@ export async function searchGmailMessages(params: {
 
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${params.accessToken}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Search Gmail messages failed: ${res.status} ${await res.text()}`);
@@ -196,6 +206,7 @@ export async function getGmailMessage(
 
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
     throw new Error(`Get Gmail message failed: ${res.status} ${await res.text()}`);

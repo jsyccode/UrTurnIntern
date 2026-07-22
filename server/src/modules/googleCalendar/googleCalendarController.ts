@@ -20,7 +20,7 @@ import {
   getConnectionHealth,
   saveConnection,
 } from "./googleConnectionService.js";
-import { consumeState, createState } from "./oauthState.js";
+import { consumeState, createState } from "../google/oauthState.js";
 import { syncGoogleCalendar } from "./googleSyncService.js";
 import { checkConflicts, reconcileOnConnect } from "./conflictService.js";
 import { z } from "zod";
@@ -141,6 +141,10 @@ export async function statusHandler(
       // True when a connection exists but its refresh token is dead — the UI
       // shows a "reconnect" prompt instead of a misleading "connected" status.
       expired: health === "expired",
+      // True when the health check failed for a reason other than a confirmed
+      // dead grant (network blip, decrypt failure, etc.) — the UI shows a
+      // "couldn't verify" hint instead of a false-positive "connected" status.
+      unknown: health === "unknown",
     });
   } catch (err) {
     next(err);
