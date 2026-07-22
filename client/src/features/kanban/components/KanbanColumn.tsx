@@ -131,6 +131,11 @@ function emptyStateText(status: ApplicationStatus) {
 interface Props {
   status: ApplicationStatus
   applications: Application[]
+  // Whether this status has any applications before the board's search/status/
+  // platform filters are applied — lets the empty state tell "genuinely no
+  // applications here" apart from "filtered out", which otherwise look
+  // identical from this component's perspective (both are `applications: []`).
+  hasUnfilteredApplications?: boolean
   layout?: 'stack' | 'grid'
   draggingApplicationId?: string | null
   dragOverStatus?: ApplicationStatus | null
@@ -145,6 +150,7 @@ interface Props {
 export function KanbanColumn({
   status,
   applications,
+  hasUnfilteredApplications = false,
   layout = 'stack',
   draggingApplicationId,
   dragOverStatus,
@@ -215,7 +221,7 @@ export function KanbanColumn({
         >
           {applications.length === 0 && !showFallbackPlaceholder ? (
             <div className="rounded-xl border border-dashed border-app-border bg-app-deep/20 p-4 text-center text-[11px] font-medium leading-4 text-app-muted">
-              {emptyStateText(status)}
+              {hasUnfilteredApplications ? 'No matching applications.' : emptyStateText(status)}
             </div>
           ) : filteredApplications.length === 0 && !showFallbackPlaceholder ? (
             <div className="rounded-xl border border-dashed border-app-border bg-app-deep/20 p-4 text-center text-[11px] font-medium leading-4 text-app-muted">

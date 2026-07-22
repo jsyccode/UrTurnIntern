@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Application, ApplicationStatus, Platform } from '../types'
 import type { CalendarEvent } from '@/features/calendar/types'
@@ -66,6 +66,7 @@ export function AddApplicationForm({
   const [url, setUrl]           = useState(prefill?.url ?? '')
   const [notes, setNotes]       = useState(prefill?.notes ?? '')
   const [error, setError]       = useState('')
+  const errorRef = useRef<HTMLParagraphElement>(null)
   const [submitting, setSubmitting] = useState(false)
   const [pendingDocs, setPendingDocs] = useState<{ id: string; file: File; url: string }[]>([])
   const [jobDescription, setJobDescription] = useState(prefill?.jobDescription ?? '')
@@ -81,6 +82,13 @@ export function AddApplicationForm({
   const [interviewNotes, setInterviewNotes] = useState(interviewEvent?.description ?? '')
   const today = toLocalDateValue(new Date().toISOString())
   const canSelectPastDeadline = allowPastGhostedDeadline && status === 'ghosted'
+
+  // The form can scroll (job description + documents push the error well below
+  // the fold), so a validation failure needs to pull the message into view —
+  // otherwise clicking Save appears to silently do nothing.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [error])
 
   function handleAddFiles(files: FileList) {
     const added = Array.from(files).map((file, i) => ({
@@ -290,8 +298,8 @@ export function AddApplicationForm({
       </div>
 
       {enableInterviewScheduling && status === 'interview' && (
-        <div className="mb-4 rounded-xl border border-cyan-100 bg-cyan-50/50 p-3">
-          <p className="mb-2 text-xs font-semibold text-cyan-900">Interview timing</p>
+        <div className="mb-4 rounded-xl border border-app-accent-strong/20 bg-app-accent-soft p-3">
+          <p className="mb-2 text-xs font-semibold text-app-accent-strong">Interview timing</p>
           <label className="block">
             <span className="mb-1 block text-xs text-app-muted">Interview date</span>
             <input
@@ -332,7 +340,7 @@ export function AddApplicationForm({
             />
           </label>
 
-          <p className={`mt-3 text-[11px] ${googleWillCheck ? 'text-emerald-600' : 'text-amber-600'}`}>
+          <p className={`mt-3 text-[11px] ${googleWillCheck ? 'text-app-success' : 'text-app-warning'}`}>
             {googleWillCheck
               ? '✓ Google connected — clashes with your calendar will be flagged'
               : '⚠ Google not connected — only your in-app events are checked'}
@@ -368,7 +376,7 @@ export function AddApplicationForm({
         </>
       )}
 
-      {error && <p className="text-xs text-red-600 mb-3">{error}</p>}
+      {error && <p ref={errorRef} className="text-xs text-app-danger mb-3">{error}</p>}
 
       <div className="flex justify-between">
         <Button variant="outline" onClick={onCancel} disabled={submitting}>Cancel</Button>

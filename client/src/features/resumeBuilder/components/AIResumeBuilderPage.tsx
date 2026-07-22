@@ -462,10 +462,27 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
 
       {!effectiveResumeId ? (
         <div className="flex-1 flex items-center justify-center p-8">
-          <EmptyState
-            title="Choose a résumé to analyse"
-            body="Pick a résumé above, then choose a target job to score its fit against the job description."
-          />
+          {resumes.length === 0 ? (
+            <div className="text-center max-w-sm">
+              <p className="text-sm font-medium text-app-body">You don't have a résumé yet</p>
+              <p className="mt-1 text-xs text-app-muted leading-relaxed">
+                Create one in your resume library, then come back here to score it against a job.
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={onOpenResumes}
+                className="h-auto w-auto mt-3 text-xs font-semibold px-3 py-1.5 rounded-lg bg-app-accent text-white hover:bg-app-accent-strong"
+              >
+                Go to Resumes
+              </Button>
+            </div>
+          ) : (
+            <EmptyState
+              title="Choose a résumé to analyse"
+              body="Pick a résumé above, then choose a target job to score its fit against the job description."
+            />
+          )}
         </div>
       ) : loading || !resume || !draft || !originalJson ? (
         <div className="p-8 text-sm text-app-muted">Loading resume…</div>

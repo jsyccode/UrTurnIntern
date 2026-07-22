@@ -7,7 +7,6 @@ import {
   ClipboardList,
   EyeOff,
   LayoutDashboard,
-  ListTodo,
   LogOut,
   MoreHorizontal,
 } from 'lucide-react'
@@ -29,10 +28,8 @@ import { Button } from '@/components/ui/button'
 
 interface Props {
   calendarOpen: boolean
-  todayOpen: boolean
   userEmail: string
   onToggleCalendar: () => void
-  onToggleToday: () => void
   onOpenAnalytics: () => void | Promise<void>
   onOpenResumes?: () => void
   onOpenAIBuilder?: () => void
@@ -44,10 +41,8 @@ interface Props {
 
 export function BoardSidebar({
   calendarOpen,
-  todayOpen,
   userEmail,
   onToggleCalendar,
-  onToggleToday,
   onOpenAnalytics,
   onOpenResumes,
   onOpenAIBuilder,
@@ -70,11 +65,6 @@ export function BoardSidebar({
               active={calendarOpen}
               onClick={onToggleCalendar}
               link={{ label: 'Calendar', icon: <CalendarDays size={17} className="shrink-0" /> }}
-            />
-            <SidebarLink
-              active={todayOpen}
-              onClick={onToggleToday}
-              link={{ label: 'Today', icon: <ListTodo size={17} className="shrink-0" /> }}
             />
 
             <SidebarSectionLabel>Tools</SidebarSectionLabel>
@@ -123,7 +113,7 @@ export function BoardSidebar({
       </Sidebar>
 
       <nav
-        className="fixed inset-x-3 bottom-3 z-30 grid h-16 grid-cols-5 items-center rounded-2xl border border-app-border/90 bg-app-panel/92 px-2 shadow-[0_18px_60px_-20px_rgba(0,0,0,0.9)] backdrop-blur-2xl md:hidden"
+        className="fixed inset-x-3 bottom-3 z-30 grid h-16 grid-cols-4 items-center rounded-2xl border border-app-border/90 bg-app-panel/92 px-2 shadow-[0_18px_60px_-20px_rgba(0,0,0,0.9)] backdrop-blur-2xl md:hidden"
         aria-label="Board navigation"
       >
         <MobileNavButton
@@ -131,12 +121,6 @@ export function BoardSidebar({
           label="Board"
           active={!calendarOpen}
           onClick={calendarOpen ? onToggleCalendar : undefined}
-        />
-        <MobileNavButton
-          icon={<ListTodo size={18} />}
-          label="Today"
-          active={todayOpen}
-          onClick={onToggleToday}
         />
         <MobileNavButton
           icon={<CalendarDays size={18} />}
