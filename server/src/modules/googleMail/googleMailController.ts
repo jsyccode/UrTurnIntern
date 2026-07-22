@@ -13,6 +13,7 @@ import {
   disconnectMailConnection,
   getMailConnection,
   getMailConnectionHealth,
+  manualScanCooldownRemainingMs,
 } from "./googleMailConnectionService.js";
 import {
   establishMailConnection,
@@ -136,6 +137,23 @@ export async function scanMailHandler(
   next: NextFunction
 ) {
   try {
+    const connection = await getMailConnection(req.user.id);
+    const cooldownMs = connection
+      ? manualScanCooldownRemainingMs(connection.last_scanned_at, Date.now())
+      : 0;
+    if (cooldownMs > 0) {
+      // A scan (manual or scheduled) already started very recently for this
+      // user — reject instead of racing it into a duplicate AI classification
+      // pass over the same emails. Rounded up so "less than a minute" never
+      // reads as "0 minutes".
+      const minutes = Math.ceil(cooldownMs / 60000);
+      res.status(429).json({
+        error: `You just scanned Gmail — try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+        code: "scan_cooldown",
+      });
+      return;
+    }
+
     const result = await scanGoogleMail(req.user.id);
     res.json(result);
   } catch (err) {

@@ -8,7 +8,11 @@ import {
   type GmailMessage,
   type GmailMessagePart,
 } from "./googleMailOAuthService.js";
-import { getMailConnection, saveMailConnection } from "./googleMailConnectionService.js";
+import {
+  getMailConnection,
+  recordMailScanAttempt,
+  saveMailConnection,
+} from "./googleMailConnectionService.js";
 import { refreshMailAccessToken } from "./googleMailOAuthService.js";
 import { selectUnseenMessages } from "./scanSelection.js";
 import type {
@@ -170,6 +174,12 @@ export async function scanGoogleMail(userId: string): Promise<EmailScanResult> {
   if (!connection) {
     throw new Error("Google Mail is not connected");
   }
+
+  // Recorded at the very start, before any real work — this is what the
+  // manual-scan cooldown checks against, so it needs to reflect "a scan for
+  // this user is starting right now" even if the rest of this call later
+  // fails partway through.
+  await recordMailScanAttempt(userId);
 
   const tokens = await refreshMailAccessToken(
     decryptSecret(connection.refresh_token_encrypted)
