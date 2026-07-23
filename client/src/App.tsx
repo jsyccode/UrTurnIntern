@@ -7,6 +7,8 @@ import { bootstrapGoogleConnections } from '@/lib/googleAuth'
 import { useToast } from '@/components/toastContext'
 import { LoginPage } from '@/features/auth/components/LoginPage'
 import { SignUpPage } from '@/features/auth/components/SignUpPage'
+import { ForgotPasswordPage } from '@/features/auth/components/ForgotPasswordPage'
+import { ResetPasswordPage } from '@/features/auth/components/ResetPasswordPage'
 import { KanbanBoard } from '@/features/kanban/components/KanbanBoard'
 import { AnalyticsDashboard } from '@/features/analytics/components/AnalyticsDashboard'
 import { ResumeLibraryPage } from '@/features/resumes/components/ResumeLibraryPage'
@@ -17,7 +19,7 @@ import { useUnreadNotificationCount } from '@/features/notifications/hooks/useUn
 import { InterviewPracticePage } from '@/features/interviewPractice/components/InterviewPracticePage'
 import type { Application } from '@/features/applications/types'
 
-type AuthView = 'login' | 'signup'
+type AuthView = 'login' | 'signup' | 'forgotPassword'
 type MainView = 'board' | 'analytics' | 'resumes' | 'resumeDetail' | 'aiResumeBuilder' | 'notifications' | 'interviewPractice'
 
 function getInitialPracticeApplicationId() {
@@ -30,6 +32,7 @@ export default function App() {
   const [loadingSession, setLoadingSession] = useState(true)
   const [sessionError, setSessionError] = useState<string | null>(null)
   const [view, setView] = useState<AuthView>('login')
+  const [passwordRecovery, setPasswordRecovery] = useState(false)
   const [practiceApplicationId, setPracticeApplicationId] = useState<string | null>(
     () => getInitialPracticeApplicationId()
   )
@@ -97,6 +100,8 @@ export default function App() {
     } = supabase.auth.onAuthStateChange((_event, newSession) => {
       setSession(newSession)
 
+      if (_event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
+
       const providerRefreshToken = newSession?.provider_refresh_token
       if (providerRefreshToken && newSession && !bootstrappedGoogleRef.current) {
         bootstrappedGoogleRef.current = true
@@ -146,11 +151,30 @@ export default function App() {
     )
   }
 
+  if (passwordRecovery) {
+    return (
+      <ResetPasswordPage
+        onSuccess={() => {
+          setPasswordRecovery(false)
+          showToast('Password updated — you’re all set.', 'success')
+        }}
+        onCancel={() => setPasswordRecovery(false)}
+      />
+    )
+  }
+
   if (!session) {
-    return view === 'login' ? (
-      <LoginPage onSwitchToSignUp={() => setView('signup')} />
-    ) : (
-      <SignUpPage onSwitchToLogin={() => setView('login')} />
+    if (view === 'signup') {
+      return <SignUpPage onSwitchToLogin={() => setView('login')} />
+    }
+    if (view === 'forgotPassword') {
+      return <ForgotPasswordPage onSwitchToLogin={() => setView('login')} />
+    }
+    return (
+      <LoginPage
+        onSwitchToSignUp={() => setView('signup')}
+        onForgotPassword={() => setView('forgotPassword')}
+      />
     )
   }
 
