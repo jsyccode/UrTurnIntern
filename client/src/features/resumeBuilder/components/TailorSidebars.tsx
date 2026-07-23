@@ -174,7 +174,7 @@ export function TailorPanel({
           colour-filled tab rail sits on its right edge and stays visible even when collapsed. */}
       <div className={`hidden lg:flex min-h-0 ${active ? 'flex-1 min-w-0' : ''}`}>
         {active === 'chat' && (
-          <SidePanel accent="teal" title="✨ AI Chat" onClose={() => onActiveChange(null)}>
+          <SidePanel accent="teal" title="✨ Chat with Smufasa" onClose={() => onActiveChange(null)}>
             <div className="flex-1 min-h-0 flex flex-col">{chatEl}</div>
           </SidePanel>
         )}
@@ -186,7 +186,7 @@ export function TailorPanel({
 
         <div className="flex flex-col gap-2 shrink-0 self-start py-3 pr-1">
           <VerticalTab
-            label="AI Chat"
+            label="Chat with Smufasa"
             accent="teal"
             active={active === 'chat'}
             onClick={() => onActiveChange(active === 'chat' ? null : 'chat')}
@@ -232,7 +232,7 @@ function VerticalTab({
       variant="ghost"
       onClick={onClick}
       title={active ? `Close ${label}` : `Open ${label}`}
-      className={`h-auto w-auto pointer-events-auto w-9 h-36 rounded-l-xl shadow-md flex items-center justify-center text-white transition-colors ${TAB_FILL[accent]} ${
+      className={`h-auto w-auto pointer-events-auto w-9 h-48 rounded-l-xl shadow-md flex items-center justify-center text-white transition-colors ${TAB_FILL[accent]} ${
         active ? 'ring-2 ring-app-deep/40' : ''
       }`}
     >

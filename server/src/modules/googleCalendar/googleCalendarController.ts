@@ -158,7 +158,7 @@ export async function statusHandler(
 export async function disconnectCalendarConnection(userId: string): Promise<void> {
   const connection = await getConnection(userId);
   if (!connection) return;
-  // Best-effort: delete the InternshipTracker calendar (and its events) from
+  // Best-effort: delete the UrTurnInTurn calendar (and its events) from
   // the user's account. Needs a live access token, so skip if refresh fails.
   try {
     const ctx = await getAccessContext(userId);

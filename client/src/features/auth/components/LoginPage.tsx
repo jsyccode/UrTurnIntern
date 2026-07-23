@@ -57,7 +57,7 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
       subtitle="Pick up where you left off and keep your search moving."
       footer={
         <>
-          New to InternshipTracker?{' '}
+          New to UrTurnInTurn?{' '}
           <Button
             type="button"
             variant="ghost"

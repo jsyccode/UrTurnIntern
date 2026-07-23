@@ -10,7 +10,7 @@ export function AppLogo({ size = 32, className }: AppLogoProps) {
   return (
     <img
       src={mascot}
-      alt="InternshipTracker mascot"
+      alt="UrTurnInTurn mascot"
       width={size}
       height={size}
       className={cn(

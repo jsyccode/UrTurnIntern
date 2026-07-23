@@ -166,7 +166,7 @@ export async function createAppCalendar(accessToken: string): Promise<string> {
       Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ summary: "InternshipTracker" }),
+    body: JSON.stringify({ summary: "UrTurnInTurn" }),
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) {
@@ -372,7 +372,7 @@ export async function deleteEvent(
   }
 }
 
-// Delete the dedicated InternshipTracker calendar (and all its events) from the
+// Delete the dedicated UrTurnInTurn calendar (and all its events) from the
 // user's account. Used on disconnect to remove our footprint.
 export async function deleteAppCalendar(
   accessToken: string,

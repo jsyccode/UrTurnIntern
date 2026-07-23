@@ -708,7 +708,7 @@ export function KanbanBoard({
         <div className="flex items-center gap-2">
           <AppLogo size={32} />
           <div>
-            <span className="block text-sm font-semibold text-app-ink">InternshipTracker</span>
+            <span className="block text-sm font-semibold text-app-ink">UrTurnInTurn</span>
             <span className="hidden text-[10px] text-app-faint sm:block">Your internship search workspace</span>
           </div>
         </div>
