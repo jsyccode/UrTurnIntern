@@ -119,12 +119,6 @@ export default function App() {
   }
 
   function openInterviewPractice(applicationId: string) {
-    const url = new URL(window.location.href)
-    url.search = ''
-    url.hash = ''
-    url.searchParams.set('view', 'interviewPractice')
-    url.searchParams.set('applicationId', applicationId)
-    window.history.pushState({}, '', url.toString())
     setPracticeApplicationId(applicationId)
     setMainView('interviewPractice')
   }
@@ -132,9 +126,6 @@ export default function App() {
   function returnToBoardFromPractice() {
     setMainView('board')
     setPracticeApplicationId(null)
-    if (new URLSearchParams(window.location.search).get('view') === 'interviewPractice') {
-      window.history.replaceState({}, '', window.location.pathname)
-    }
   }
 
   if (loadingSession) {

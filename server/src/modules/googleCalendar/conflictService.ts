@@ -8,7 +8,7 @@ import { findOverlaps, resolveEnd } from "./conflictUtils.js";
 //   2. their personal Google calendar's busy blocks via FreeBusy on `primary`
 //      (internship-vs-personal — busy/free only, never event details)
 // We query FreeBusy on `primary` only: our own events already live in
-// calendar_events, and the dedicated InternshipTracker calendar merely mirrors
+// calendar_events, and the dedicated UrTurnInTurn calendar merely mirrors
 // them, so including it would double-count and clash with the event itself.
 
 export type Conflict = {
