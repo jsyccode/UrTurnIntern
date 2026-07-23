@@ -7,6 +7,7 @@ import { SECTION_ORDER, SECTION_LABELS } from '@/features/resumeBuilder/scoringV
 import { ResumePreviewPane } from '@/features/resumeBuilder/components/ResumePreviewPane'
 import type { SaveResumeChoice } from '@/features/resumeBuilder/components/SaveResumeModal'
 import { Button } from '@/components/ui/button'
+import mascotFace from '@/assets/mascot-face.png'
 
 /** Where an applied suggestion can be written within a multi-entry section. */
 export interface ApplyTarget {
@@ -174,7 +175,16 @@ export function TailorPanel({
           colour-filled tab rail sits on its right edge and stays visible even when collapsed. */}
       <div className={`hidden lg:flex min-h-0 ${active ? 'flex-1 min-w-0' : ''}`}>
         {active === 'chat' && (
-          <SidePanel accent="teal" title="✨ Chat with Smufasa" onClose={() => onActiveChange(null)}>
+          <SidePanel
+            accent="teal"
+            title={
+              <>
+                <img src={mascotFace} alt="" aria-hidden className="inline-block h-4 w-4 rounded-full object-cover align-[-3px]" />{' '}
+                Chat with Smufasa
+              </>
+            }
+            onClose={() => onActiveChange(null)}
+          >
             <div className="flex-1 min-h-0 flex flex-col">{chatEl}</div>
           </SidePanel>
         )}
@@ -252,7 +262,7 @@ function SidePanel({
   children,
 }: {
   accent: 'teal' | 'orange'
-  title: string
+  title: ReactNode
   onClose: () => void
   children: ReactNode
 }) {
@@ -436,7 +446,7 @@ function TailorChat({
             <div key={i} className="space-y-2">
               <div className="max-w-[90%] rounded-lg rounded-tl-sm bg-app-panel border border-teal-200 shadow-sm px-3 py-2.5">
                 <p className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-teal-600">
-                  <span aria-hidden>✨</span> AI
+                  <img src={mascotFace} alt="" aria-hidden className="h-3.5 w-3.5 rounded-full object-cover" /> AI
                 </p>
                 <p className="text-[13px] leading-relaxed text-app-ink whitespace-pre-wrap">{m.content}</p>
               </div>
