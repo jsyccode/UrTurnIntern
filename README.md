@@ -146,7 +146,10 @@ everything points at `localhost`.
 ### Prerequisites
 
 - Node.js 22+
-- [Supabase CLI](https://supabase.com/docs/guides/cli) (runs the local database in Docker)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) — **installed and running.** The
+  Supabase CLI runs your local Postgres + Auth stack as Docker containers; `supabase start` will fail with
+  a connection error if Docker isn't running.
+- [Supabase CLI](https://supabase.com/docs/guides/cli)
 - A free [Google AI Studio](https://aistudio.google.com) API key — only if you want the AI features
 
 ### 1. Install dependencies
@@ -157,11 +160,15 @@ npm run install:all      # installs root, client, and server packages
 
 ### 2. Start the local database
 
+Make sure Docker Desktop is open and running first, then:
+
 ```bash
 npm run supabase:start   # boots local Postgres + Auth and applies every migration
 ```
 
-This prints your **local** Supabase URL and keys — keep them handy for the next step.
+First run pulls several Docker images, so it can take a few minutes. This prints your **local** Supabase
+URL and keys — keep them handy for the next step. (You can also browse the local database in **Supabase
+Studio** at http://127.0.0.1:54323 once it's running.)
 
 ### 3. Configure environment variables
 
@@ -273,19 +280,119 @@ CI runs the equivalent checks on every pull request, plus a full Supabase migrat
 ## Deployment (hosted)
 
 Local development runs everything on `localhost` against a local database. **Production** runs the exact
-same code across three managed services, wired together by URLs:
+same code across three managed services — Vercel (client), Render (backend), Supabase (database) — plus
+GitHub Actions for the two scheduled/automated jobs. The services need each other's URLs, so **order
+matters**: the steps below deploy the backend before the frontend, then loop back once to wire the
+frontend's URL into the backend's CORS setting.
 
-| Piece | Platform | How it's built |
-|---|---|---|
-| **Client** | Vercel | Build `npm run build` in `client/`, serve `dist/`. Set the three `VITE_*` vars. |
-| **Backend** | Render | Build `npm install && npm run build` in `server/`, start `npm run start`. Set the server vars. |
-| **Database** | Supabase (hosted project) | Migrations deploy automatically on merge to `main` via [deploy-supabase-migrations.yml](.github/workflows/deploy-supabase-migrations.yml). |
-| **Scheduled Gmail scan** | GitHub Actions | Runs hourly via [poll-mail.yml](.github/workflows/poll-mail.yml) using repository secrets. |
+### 1. Create the hosted Supabase project
+
+1. At [supabase.com](https://supabase.com), create a new project. Save the **database password** you set —
+   you'll need it later.
+2. Once it's provisioned, go to **Project Settings → API** and note down:
+   - **Project URL** (`https://<project-ref>.supabase.co`)
+   - **anon / publishable key**
+   - **service_role / secret key**
+3. Go to **Project Settings → General** and note the **Reference ID** (`<project-ref>`) — you'll need it
+   for GitHub Actions in step 6.
+
+Don't apply migrations manually yet — step 6 sets up the GitHub Action that pushes
+[`supabase/migrations/`](supabase/migrations/) to this project automatically.
+
+### 2. Deploy the backend to Render
+
+1. At [render.com](https://render.com): **New → Web Service**, connect this GitHub repo.
+2. Set:
+   - **Root Directory:** `server`
+   - **Build Command:** `npm install && npm run build`
+   - **Start Command:** `npm run start`
+3. Under **Environment**, add a `NODE_VERSION` variable set to `22` (neither `package.json` pins an
+   `engines` field, so Render may default to an older Node otherwise), plus the server variables listed
+   under [Environment variables](#environment-variables) above, using the **hosted** values from the
+   [Local vs. hosted](#local-vs-hosted) table below:
+   - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` — from step 1
+   - `GEMINI_API_KEY` — your Google AI Studio key
+   - `CORS_ORIGIN`, `CLIENT_APP_URL` — leave as `http://localhost:3000` for now; you'll come back and fix
+     these in step 4 once the Vercel URL exists
+   - `GOOGLE_*` variables — only if you're enabling Gmail/Calendar (see step 5); otherwise skip, the app
+     boots fine without them
+   - Leave `PORT` unset — Render injects its own `PORT` and the app already reads `process.env.PORT`
+4. Deploy. Once it's live, copy the service URL Render gives you
+   (`https://<your-api>.onrender.com`) — you'll need it next.
+
+### 3. Deploy the frontend to Vercel
+
+1. At [vercel.com](https://vercel.com): **Add New → Project**, import this GitHub repo.
+2. Set:
+   - **Root Directory:** `client`
+   - **Framework Preset:** Vite (auto-detected)
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+3. Add the three client env vars (**Project Settings → Environment Variables**):
+   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` — same values as the Supabase ones from step 1
+   - `VITE_API_URL` — the Render URL from step 2
+4. Deploy. Copy the resulting URL (`https://<your-app>.vercel.app`).
+
+### 4. Point the backend back at the frontend
+
+The backend still has `CORS_ORIGIN` and `CLIENT_APP_URL` pointed at `localhost`, which will silently block
+every request from the deployed frontend. Go back to Render → **Environment** and update both to your
+Vercel URL from step 3, then let it redeploy.
+
+### 5. (Optional) Google Gmail/Calendar sign-in
+
+Only needed if you want the Gmail scanning / Calendar sync features live in production. Set
+`GOOGLE_REDIRECT_URI` and `GOOGLE_GMAIL_REDIRECT_URI` on Render to the hosted callback URLs
+(`https://<your-api>.onrender.com/api/google-calendar/callback` and `.../api/google-mail/callback`), then
+register those same URLs in Google Cloud Console. Full walkthrough:
+[docs/google-signin-setup.md](docs/google-signin-setup.md).
+
+### 6. GitHub Actions secrets (migrations + scheduled Gmail scan)
+
+Two workflows need repository secrets to run: **Settings → Secrets and variables → Actions → New
+repository secret** on this GitHub repo.
+
+- **[deploy-supabase-migrations.yml](.github/workflows/deploy-supabase-migrations.yml)** — pushes
+  `supabase/migrations/` to the hosted project on every merge to `main`. Needs:
+  - `SUPABASE_ACCESS_TOKEN` — generate at
+    [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens)
+  - `SUPABASE_PROJECT_REF` — the Reference ID from step 1
+  - `SUPABASE_DB_PASSWORD` — the database password you set in step 1
+
+  Once these are set, apply the schema to your fresh project by manually running the workflow once:
+  **Actions tab → Deploy Supabase migrations → Run workflow**.
+
+- **[poll-mail.yml](.github/workflows/poll-mail.yml)** — runs the Gmail scan hourly. Only needed if you set
+  up Google sign-in (step 5). Needs the same `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`,
+  `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+  `GOOGLE_REDIRECT_URI`, `GOOGLE_GMAIL_REDIRECT_URI`, `TOKEN_ENCRYPTION_KEY` values you already set on
+  Render, added here as repository secrets too (GitHub Actions can't read Render's env vars).
+
+### 7. Verify
+
+- `https://<your-api>.onrender.com/api/health` returns `{"ok":true,...}` — backend is up.
+- `https://<your-app>.vercel.app` loads and you can sign up / log in — frontend ↔ Supabase auth works.
+- Add an application and confirm it saves — frontend ↔ backend ↔ database round-trip works.
+- **Actions tab** shows the migrations workflow succeeded (step 6) — database schema is in sync.
+
+> Render's free tier spins down after inactivity — the first request after a while can take 50+ seconds
+> to respond. That's expected, not a bug.
+
+### Troubleshooting
+
+- **Sign-up/login hangs or fails on the deployed app, works locally** → you forgot step 4. `CORS_ORIGIN`
+  and `CLIENT_APP_URL` on Render are still `localhost`, so the browser silently blocks the request. Check
+  your browser console for a CORS error to confirm.
+- **`supabase db push` / the migrations workflow fails with an auth error** → `SUPABASE_ACCESS_TOKEN` is
+  wrong or expired, or `SUPABASE_PROJECT_REF` doesn't match the project the password belongs to.
+- **Google sign-in works locally but not hosted** → the hosted redirect URI isn't registered in Google
+  Cloud Console yet — see step 5 and [docs/google-signin-setup.md](docs/google-signin-setup.md).
+- **`supabase start` hangs or errors immediately** → Docker Desktop isn't running (local dev only — see
+  [Prerequisites](#prerequisites)).
 
 ### Local vs. hosted
 
-The variables are identical — only the values change from `localhost` to your live URLs. This table is the
-part people miss:
+Reference for every variable that changes between environments (used throughout the steps above):
 
 | Variable | Local value | Hosted value |
 |---|---|---|
@@ -296,12 +403,6 @@ part people miss:
 | `GOOGLE_REDIRECT_URI` | `http://localhost:8000/api/google-calendar/callback` | `https://<your-api>.onrender.com/api/google-calendar/callback` |
 | `GOOGLE_GMAIL_REDIRECT_URI` | `http://localhost:8000/api/google-mail/callback` | `https://<your-api>.onrender.com/api/google-mail/callback` |
 | Supabase keys, `GEMINI_API_KEY`, `TOKEN_ENCRYPTION_KEY` | local/dev values | the **hosted project's** values, set as platform secrets |
-
-**Two things that silently break production if you forget them:**
-1. `CORS_ORIGIN` and `CLIENT_APP_URL` default to `localhost`, so the deployed frontend is CORS-blocked
-   until you set them to your Vercel URL on Render.
-2. Any hosted Google redirect URI must also be registered in the Google Cloud Console for the OAuth client
-   (see [docs/google-signin-setup.md](docs/google-signin-setup.md)).
 
 ---
 

@@ -20,6 +20,26 @@ export const app = express();
 app.use(cors({ origin: env.CORS_ORIGIN }));
 app.use(express.json());
 
+app.get("/", (_req, res) => {
+  res.json({
+    service: "urturnintern-backend",
+    status: "ok",
+    docs: "This is a REST API backend, not a browsable site. See /api/health for a liveness check.",
+    endpoints: [
+      "/api/health",
+      "/api/applications",
+      "/api/resumes",
+      "/api/job-contexts",
+      "/api/documents",
+      "/api/calendar-events",
+      "/api/google-calendar",
+      "/api/google-mail",
+      "/api/google",
+      "/api/interview-practice"
+    ]
+  });
+});
+
 app.use("/api/health", healthRouter);
 app.use("/api/applications", applicationsRouter);
 app.use("/api/resumes", resumesRouter);
