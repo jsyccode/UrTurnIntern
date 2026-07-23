@@ -3,7 +3,7 @@
 Chrome Extension MV3 helper for opening Internship Tracker with supported job fields prefilled.
 
 `TRACKER_BASE_URL` in `src/background.ts` is currently set to the production deployment
-(`https://internship-tracker-green-seven.vercel.app/`), so a freshly loaded build opens
+(`https://urturnintern.vercel.app/`), so a freshly loaded build opens
 production, not your local dev server.
 
 ## Development
