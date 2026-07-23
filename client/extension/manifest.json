@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Internship Tracker Job Clipper",
+  "name": "UrTurnIntern",
   "version": "0.1.0",
-  "description": "Extract supported job posting fields and open Internship Tracker with the add form prefilled.",
+  "description": "Extract supported job posting fields and open UrTurnIntern with the add form prefilled.",
   "permissions": ["activeTab", "scripting", "tabs"],
   "action": {
     "default_title": "Track Job",

@@ -1,5 +1,5 @@
 "use strict";
-const TRACKER_BASE_URL = 'https://internship-tracker-green-seven.vercel.app/';
+const TRACKER_BASE_URL = 'https://urturnintern.vercel.app/';
 const TRACKER_TAB_URL_PATTERN = `${TRACKER_BASE_URL}*`;
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message.type !== 'OPEN_TRACKER')
