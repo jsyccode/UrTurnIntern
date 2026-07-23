@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AppLogo } from '@/components/AppLogo'
+import { ThemeSwitcher } from '@/components/theme/ThemeSwitcher'
 import { api, ApiError } from '@/lib/api'
 import { useResume } from '@/features/resumes/hooks/useResume'
 import { useResumes } from '@/features/resumes/hooks/useResumes'
@@ -441,7 +443,14 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
       {/* Top bar */}
       <div className="bg-app-panel border-b border-app-border px-5 py-2 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 min-w-0">
-          {backButton}
+          <div className="flex items-center gap-2 min-w-0">
+            {backButton}
+            <AppLogo size={28} />
+            <div className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-app-ink">Job Fit Tailoring</span>
+              <span className="hidden text-[10px] text-app-faint sm:block">Score and tailor your résumé to a job</span>
+            </div>
+          </div>
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-app-body shrink-0">Résumé</span>
             <select
@@ -467,6 +476,7 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
           {analysed && <span className="text-[11px] text-app-faint">Last analysed: just now</span>}
         </div>
         <div className="flex items-center gap-3">
+          <ThemeSwitcher />
           {canReanalyse && (
             <Button
               type="button"

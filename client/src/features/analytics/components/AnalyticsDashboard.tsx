@@ -54,7 +54,6 @@ interface Props {
   onBack: () => void
   onOpenBoard: () => void
   onOpenResumes: () => void
-  onLogout: () => void | Promise<void>
 }
 
 export function AnalyticsDashboard({
@@ -63,7 +62,6 @@ export function AnalyticsDashboard({
   onBack,
   onOpenBoard,
   onOpenResumes,
-  onLogout,
 }: Props) {
   const displayedApplications = applications
   const statusCounts = countByStatus(displayedApplications)
@@ -122,14 +120,6 @@ export function AnalyticsDashboard({
           >
             <FileText size={14} />
             Resumes
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => onLogout()}
-            className="h-auto w-auto text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors text-app-muted"
-          >
-            Sign out
           </Button>
         </div>
       </div>

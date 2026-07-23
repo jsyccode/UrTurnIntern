@@ -176,7 +176,6 @@ export default function App() {
             onBack={() => setMainView('board')}
             onOpenBoard={() => setMainView('board')}
             onOpenResumes={() => setMainView('resumes')}
-            onLogout={handleLogout}
           />
         ),
       }
