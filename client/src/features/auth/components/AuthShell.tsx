@@ -205,7 +205,7 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
             >
               <div className="auth-card">
                 <header className="auth-card-header">
-                  <span className="auth-card-kicker">UrTurnInTurn</span>
+                  <span className="auth-card-kicker">UrTurnIntern</span>
                   <h1>{title}</h1>
                   <p>{subtitle}</p>
                 </header>
@@ -224,7 +224,7 @@ function Brand() {
   return (
     <div className="auth-brand">
       <AppLogo size={29} className="auth-product-logo" />
-      <span>UrTurnInTurn</span>
+      <span>UrTurnIntern</span>
     </div>
   )
 }

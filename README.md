@@ -1,4 +1,4 @@
-# UrTurnInTurn
+# UrTurnIntern
 
 A full-stack web app for students to **track internship applications** on a Kanban board and — more
 ambitiously — to **score and tailor a résumé against a specific job description** using AI. It can also
@@ -43,7 +43,7 @@ Each feature below says what it does *and* how it works under the hood.
 - **In-app calendar** — A month view in the board's sidebar showing your events and application
   deadlines, colour-coded by application status. Deadlines appear automatically.
 
-- **Google Calendar sync** *(opt-in)* — Pushes application deadlines into a dedicated "UrTurnInTurn"
+- **Google Calendar sync** *(opt-in)* — Pushes application deadlines into a dedicated "UrTurnIntern"
   calendar as all-day events. It requests **minimal scopes**, so it can create its own events but *cannot*
   read your personal calendar.
 
