@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { api, ApiError } from '@/lib/api'
 import { useResume } from '@/features/resumes/hooks/useResume'
@@ -425,8 +426,9 @@ export function AIResumeBuilderPage({ accessToken, onBack, onOpenResumes, resume
         type="button"
         variant="ghost"
         onClick={onOpenResumes}
-        className="h-auto w-auto text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg"
+        className="h-auto w-auto inline-flex items-center gap-1.5 text-xs px-3 py-1.5 border border-app-border rounded-lg hover:bg-app-bg transition-colors"
       >
+        <FileText size={14} />
         Resumes
       </Button>
     </div>
