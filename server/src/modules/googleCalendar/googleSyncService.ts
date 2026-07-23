@@ -10,7 +10,7 @@ import {
 } from "./googleOAuthService.js";
 import { resolveEnd } from "./conflictUtils.js";
 
-// Reconciles the user's UrTurnInTurn events with their dedicated Google
+// Reconciles the user's UrTurnIntern events with their dedicated Google
 // calendar: application deadlines push as all-day events, and confirmed
 // interviews push as timed events. Pure planners (planDeadlineSync /
 // planInterviewSync) decide the inserts/patches/deletes; the effectful
@@ -160,7 +160,7 @@ export async function syncGoogleCalendar(userId: string): Promise<SyncResult> {
       calendarId,
       summary,
       dateStr,
-      "UrTurnInTurn deadline"
+      "UrTurnIntern deadline"
     );
     const { error } = await supabaseAdmin
       .from("google_calendar_event_links")
@@ -187,7 +187,7 @@ export async function syncGoogleCalendar(userId: string): Promise<SyncResult> {
         calendarId,
         summary,
         dateStr,
-        "UrTurnInTurn deadline"
+        "UrTurnIntern deadline"
       );
     }
     const { error } = await supabaseAdmin
