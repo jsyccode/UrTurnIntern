@@ -145,7 +145,7 @@ function SidebarLinkLabel({
         display: animate ? (open ? 'inline-block' : 'none') : 'inline-block',
         opacity: animate ? (open ? 1 : 0) : 1,
       }}
-      className="whitespace-pre text-sm transition duration-150 group-hover/sidebar:translate-x-0.5"
+      className="min-w-0 truncate whitespace-pre text-sm transition duration-150 group-hover/sidebar:translate-x-0.5"
     >
       {children}
     </motion.span>

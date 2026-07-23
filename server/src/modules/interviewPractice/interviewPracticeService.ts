@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "../../lib/supabase.js";
+import { fetchOwnedRow } from "../../lib/ownership.js";
 import {
   evaluateInterviewPracticeWithAi,
   generateInterviewPracticeWithAi,
@@ -17,16 +17,13 @@ type ApplicationPracticeContext = {
 };
 
 async function getApplicationPracticeContext(userId: string, applicationId: string) {
-  const { data, error } = await supabaseAdmin
-    .from("applications")
-    .select("id, company, role, job_description, job_contexts(status, context_json, source_text)")
-    .eq("id", applicationId)
-    .eq("user_id", userId)
-    .single();
-
-  if (error || !data) throw new Error("Application not found");
-
-  const row = data as ApplicationPracticeContext;
+  const row = await fetchOwnedRow<ApplicationPracticeContext>(
+    "applications",
+    "id, company, role, job_description, job_contexts(status, context_json, source_text)",
+    applicationId,
+    userId,
+    "Application not found"
+  );
   const contexts = Array.isArray(row.job_contexts)
     ? row.job_contexts
     : row.job_contexts

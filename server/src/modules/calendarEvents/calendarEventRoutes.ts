@@ -1,6 +1,6 @@
-import { Router, type Request, type Response, type NextFunction } from "express";
+import { Router } from "express";
 import { requireAuth } from "../auth/authMiddleware.js";
-import type { AuthenticatedRequest } from "../auth/authRequest.js";
+import { asyncHandler } from "../../lib/asyncHandler.js";
 import {
   createHandler,
   deleteHandler,
@@ -14,18 +14,7 @@ export const calendarEventsRouter = Router();
 
 calendarEventsRouter.use(requireAuth);
 
-const wrap =
-  (
-    handler: (
-      req: AuthenticatedRequest,
-      res: Response,
-      next: NextFunction
-    ) => Promise<unknown>
-  ) =>
-  (req: Request, res: Response, next: NextFunction) =>
-    handler(req as AuthenticatedRequest, res, next);
-
-calendarEventsRouter.get("/", wrap(listHandler));
-calendarEventsRouter.post("/", wrap(createHandler));
-calendarEventsRouter.patch("/:id", wrap(updateHandler));
-calendarEventsRouter.delete("/:id", wrap(deleteHandler));
+calendarEventsRouter.get("/", asyncHandler(listHandler));
+calendarEventsRouter.post("/", asyncHandler(createHandler));
+calendarEventsRouter.patch("/:id", asyncHandler(updateHandler));
+calendarEventsRouter.delete("/:id", asyncHandler(deleteHandler));

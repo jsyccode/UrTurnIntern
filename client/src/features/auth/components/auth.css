@@ -511,6 +511,7 @@
 
 .auth-card-header p {
   margin: 0;
+  overflow-wrap: break-word;
   color: #64748b;
   font-size: 13px;
   line-height: 1.55;
@@ -618,6 +619,35 @@
   color: #334155;
   font-size: 12px;
   font-weight: 600;
+}
+
+.auth-field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.auth-forgot-link {
+  padding: 0;
+  border: 0;
+  color: var(--app-accent);
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-forgot-link:hover {
+  color: var(--app-accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-forgot-link:focus-visible {
+  outline: 3px solid rgba(var(--app-accent-rgb), 0.22);
+  outline-offset: 2px;
 }
 
 .auth-input {

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import type {
   Application,
-  ApplicationStatusHistoryEntry,
+  ApplicationDocumentSummary,
+  ApplicationResumeSummary,
   ApplicationStatus,
   Platform,
 } from '@/features/applications/types'
@@ -26,18 +27,11 @@ type ApplicationDto = {
   deadline: string | null
   roleCategory: string | null
   industry: string | null
-  analyticsConfidence: number | null
-  analyticsReason: string | null
   createdAt: string
   updatedAt: string
   documentCount: number
-}
-
-type ApplicationStatusHistoryEntryDto = {
-  id: string
-  status: ApplicationStatus
-  movedAt: string
-  fromStatus: ApplicationStatus | null
+  resume: ApplicationResumeSummary | null
+  otherDocuments: ApplicationDocumentSummary[]
 }
 
 // Convert API DTOs to the client-side `Application` shape used in the UI.
@@ -54,10 +48,10 @@ function toApplication(dto: ApplicationDto): Application {
     deadline: dto.deadline ?? undefined,
     roleCategory: dto.roleCategory ?? undefined,
     industry: dto.industry ?? undefined,
-    analyticsConfidence: dto.analyticsConfidence ?? undefined,
-    analyticsReason: dto.analyticsReason ?? undefined,
     createdAt: dto.createdAt,
     documentCount: dto.documentCount,
+    resume: dto.resume,
+    otherDocuments: dto.otherDocuments,
   }
 }
 
@@ -162,17 +156,23 @@ export function useApplications(accessToken: string | null) {
     [accessToken]
   )
 
-  const getStatusHistory = useCallback(
-    async (id: string): Promise<ApplicationStatusHistoryEntry[]> => {
+  // Sets (or clears, with `null`) which resume library entry is submitted
+  // for this application. Kept separate from `update` since `resume` on
+  // `Application` is a read-only derived summary, not a field the client
+  // can write directly — the server resolves the actual resume title/name.
+  const setResume = useCallback(
+    async (id: string, resumeId: string | null) => {
       if (!accessToken) throw new Error('Not authenticated')
-      const data = await api<{ statusHistory: ApplicationStatusHistoryEntryDto[] }>(
-        `/api/applications/${id}/status-history`,
-        { accessToken }
+      const data = await api<{ application: ApplicationDto }>(
+        `/api/applications/${id}`,
+        { method: 'PATCH', accessToken, body: { resumeId } }
       )
-      return data.statusHistory
+      const app = toApplication(data.application)
+      setApplications((prev) => prev.map((a) => (a.id === id ? app : a)))
+      return app
     },
     [accessToken]
   )
 
-  return { applications, loading, error, refresh, create, update, remove, getStatusHistory }
+  return { applications, loading, error, refresh, create, update, remove, setResume }
 }

@@ -112,6 +112,7 @@ export function AddApplicationForm({
     name: d.file.name,
     type: d.file.type,
     url: d.url,
+    kind: 'other',
   }))
 
   async function handleSubmit() {

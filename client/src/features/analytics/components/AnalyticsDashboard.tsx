@@ -381,26 +381,33 @@ function FunnelChart({ statusCounts }: { statusCounts: Record<ApplicationStatus,
   return (
     <div className="space-y-3">
       {stages.map(status => {
-        const width = Math.max(18, (statusCounts[status] / max) * 100)
+        const count = statusCounts[status]
+        const width = count === 0 ? 0 : Math.max(18, (count / max) * 100)
 
         return (
           <div key={status} className="grid grid-cols-[6.5rem_1fr] items-center gap-3">
             <span className="text-xs font-medium text-app-muted">{STATUS_LABELS[status]}</span>
-            <div className="h-9 rounded-lg bg-app-soft overflow-hidden">
-              <motion.div
-                className="h-full rounded-lg flex items-center justify-end pr-3 text-xs font-semibold text-white"
-                style={{
-                  width: `${width}%`,
-                  backgroundColor: STATUS_COLORS[status],
-                  transformOrigin: 'left',
-                }}
-                initial={{ scaleX: 0 }}
-                whileInView={{ scaleX: 1 }}
-                viewport={{ once: true, amount: 0.6 }}
-                transition={{ duration: 0.55, ease: 'easeOut' }}
-              >
-                {statusCounts[status]}
-              </motion.div>
+            <div className="relative h-9 rounded-lg bg-app-soft overflow-hidden">
+              {count === 0 ? (
+                <span className="absolute inset-0 flex items-center pl-3 text-xs font-semibold text-app-faint">
+                  {count}
+                </span>
+              ) : (
+                <motion.div
+                  className="h-full rounded-lg flex items-center justify-end pr-3 text-xs font-semibold text-white"
+                  style={{
+                    width: `${width}%`,
+                    backgroundColor: STATUS_COLORS[status],
+                    transformOrigin: 'left',
+                  }}
+                  initial={{ scaleX: 0 }}
+                  whileInView={{ scaleX: 1 }}
+                  viewport={{ once: true, amount: 0.6 }}
+                  transition={{ duration: 0.55, ease: 'easeOut' }}
+                >
+                  {count}
+                </motion.div>
+              )}
             </div>
           </div>
         )
@@ -519,8 +526,7 @@ function RolePerformanceTreemap({ applications }: { applications: Application[] 
                 isCompact ? 'p-2' : 'p-3'
               }`}
               initial={{ opacity: 0, scale: 0.96 }}
-              whileInView={{ opacity: 1, scale: 1 }}
-              viewport={{ once: true, amount: 0.2 }}
+              animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.38, ease: 'easeOut' }}
               onMouseEnter={() => setActiveCategory(stat.category)}
               onFocus={() => setActiveCategory(stat.category)}

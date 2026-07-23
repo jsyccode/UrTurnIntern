@@ -35,8 +35,12 @@ export function encryptSecret(plaintext: string): string {
 
 export function decryptSecret(payload: string): string {
   const key = getKey();
-  const [ivB64, tagB64, dataB64] = payload.split(":");
-  if (!ivB64 || !tagB64 || !dataB64) {
+  const parts = payload.split(":");
+  const [ivB64, tagB64, dataB64] = parts;
+  // Note: check part *count*, not truthiness — an empty-string plaintext
+  // legitimately produces an empty ciphertext segment (`"iv:tag:"`), which
+  // `!dataB64` would wrongly reject as malformed.
+  if (parts.length !== 3 || ivB64 === undefined || tagB64 === undefined || dataB64 === undefined) {
     throw new Error("Malformed encrypted secret");
   }
   const decipher = crypto.createDecipheriv(ALGORITHM, key, Buffer.from(ivB64, "base64"));

@@ -1,6 +1,6 @@
-import { Router, type Request, type Response, type NextFunction } from "express";
+import { Router } from "express";
 import { requireAuth } from "../auth/authMiddleware.js";
-import type { AuthenticatedRequest } from "../auth/authRequest.js";
+import { asyncHandler } from "../../lib/asyncHandler.js";
 import { bootstrapHandler, disconnectAllHandler } from "./googleBootstrapController.js";
 
 // Router for /api/google (the combined sign-in bootstrap + disconnect;
@@ -8,16 +8,5 @@ import { bootstrapHandler, disconnectAllHandler } from "./googleBootstrapControl
 // routers, which still exist for their own status/scan/etc endpoints).
 export const googleBootstrapRouter = Router();
 
-const wrap =
-  (
-    handler: (
-      req: AuthenticatedRequest,
-      res: Response,
-      next: NextFunction
-    ) => Promise<unknown>
-  ) =>
-  (req: Request, res: Response, next: NextFunction) =>
-    handler(req as AuthenticatedRequest, res, next);
-
-googleBootstrapRouter.post("/bootstrap", requireAuth, wrap(bootstrapHandler));
-googleBootstrapRouter.post("/disconnect", requireAuth, wrap(disconnectAllHandler));
+googleBootstrapRouter.post("/bootstrap", requireAuth, asyncHandler(bootstrapHandler));
+googleBootstrapRouter.post("/disconnect", requireAuth, asyncHandler(disconnectAllHandler));

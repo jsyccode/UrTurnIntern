@@ -16,9 +16,10 @@ import { AuthShell } from './AuthShell'
 
 interface Props {
   onSwitchToSignUp: () => void
+  onForgotPassword: () => void
 }
 
-export function LoginPage({ onSwitchToSignUp }: Props) {
+export function LoginPage({ onSwitchToSignUp, onForgotPassword }: Props) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -104,7 +105,20 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
             className="auth-input"
           />
         </FieldLabel>
-        <FieldLabel label="Password" htmlFor="login-password">
+        <FieldLabel
+          label="Password"
+          htmlFor="login-password"
+          labelExtra={
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onForgotPassword}
+              className="h-auto w-auto auth-forgot-link"
+            >
+              Forgot password?
+            </Button>
+          }
+        >
           <div className="auth-password-field">
             <input
               id="login-password"
@@ -164,15 +178,20 @@ export function LoginPage({ onSwitchToSignUp }: Props) {
 function FieldLabel({
   label,
   htmlFor,
+  labelExtra,
   children,
 }: {
   label: string
   htmlFor: string
+  labelExtra?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
     <label htmlFor={htmlFor} className="auth-field">
-      <span>{label}</span>
+      <span className="auth-field-label-row">
+        {label}
+        {labelExtra}
+      </span>
       {children}
     </label>
   )

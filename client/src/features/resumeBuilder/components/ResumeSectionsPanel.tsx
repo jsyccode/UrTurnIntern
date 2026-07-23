@@ -160,15 +160,15 @@ function GapCard({ item, highlighted, onSelect }: { item: ReqItem; highlighted?:
       type="button"
       variant="ghost"
       onClick={onSelect}
-      className={`h-auto w-full flex-col items-stretch justify-start text-left rounded-lg border p-2.5 transition-colors ${
+      className={`h-auto w-full flex-col items-stretch justify-start whitespace-normal text-left rounded-lg border p-2.5 transition-colors ${
         highlighted ? 'border-teal-400 ring-1 ring-teal-200 bg-teal-50/40' : restTone
       }`}
     >
       <div className="flex items-center gap-2">
-        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${pill.className}`}>
+        <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded border ${pill.className}`}>
           {pill.label}
         </span>
-        <span className="text-sm font-medium text-app-ink">{item.label}</span>
+        <span className="min-w-0 text-sm font-medium text-app-ink break-words">{item.label}</span>
       </div>
       {item.reason && <p className="mt-1 text-[11px] leading-snug text-app-muted">{item.reason}</p>}
       {item.state === 'weak' && item.evidence && (
@@ -303,7 +303,7 @@ function InlineText({
       onClick={() => setEditing(true)}
       onFocus={() => setEditing(true)}
       className={`cursor-text rounded-sm hover:bg-app-soft/70 focus:bg-app-soft/70 outline-none ${
-        singleLine ? '' : 'whitespace-pre-wrap'
+        singleLine ? '' : 'whitespace-pre-wrap break-words'
       } ${className ?? ''}`}
     >
       {value ? <Highlight text={value} query={query} /> : <span className="text-app-faint italic">{placeholder}</span>}
@@ -402,7 +402,7 @@ function BulletList({
               onChange={(v) => setText(b.id, v)}
               query={query}
               placeholder="Describe an achievement…"
-              className="flex-1"
+              className="min-w-0 flex-1"
             />
             <Button
               type="button"

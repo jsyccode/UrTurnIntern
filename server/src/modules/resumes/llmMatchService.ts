@@ -17,6 +17,7 @@ import { compileRequirements, extractEligibilityChecks } from "./matchService.js
 import type { Requirement, MatchAnalysis, RequirementRow, UserLedger } from "./matchService.js";
 import type { JobContext } from "../jobContexts/jobContextTypes.js";
 import type { ResumeJson } from "./resumeTypes.js";
+import { stripToWords } from "./resumeTextUtils.js";
 
 // Folded into every verdict cache key: change it to invalidate all cached scores after editing the
 // judge prompt (old rows are then simply never read again). Runs on GEMINI_JUDGE_MODEL (default
@@ -102,6 +103,10 @@ function resumeSections(resume: ResumeJson): ResumeSections {
   return out;
 }
 
+// NOTE: tailorChatService.ts has its own resumeToText with a similar shape but genuinely different
+// formatting (section labels/order, education omits grade, a different MAX_RESUME_CHARS budget) — it
+// serialises for the tailoring prompt rather than the judge prompt, so the two are intentionally not
+// shared.
 export function resumeToText(resume: ResumeJson): string {
   const s = resumeSections(resume);
   const text = SECTION_ORDER.map((k) => s[k]).filter(Boolean).join("\n");
@@ -612,11 +617,6 @@ const VERDICT_FOR_STATE: Record<RequirementRow["state"], Verdict> = {
 //      itself, not a bullet that names the skill) → demote to "missing". A degree proves a DEGREE
 //      requirement, never a specific technical/domain skill.
 // User-accepted verdicts are untouched — the truth ledger (in buildGroups) still has final say.
-
-// Strip to alphanumeric words so a snippet matches the résumé despite punctuation/spacing drift.
-function stripToWords(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
-}
 
 // Whole-word containment on stripToWords output: does `needle` appear in `haystack` on WORD boundaries?
 // Padding both with spaces means a short skill token like "r" or "c" matches only a standalone "r"/"c"

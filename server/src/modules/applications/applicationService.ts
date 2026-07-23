@@ -1,42 +1,42 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
+import { fetchOwnedRow } from "../../lib/ownership.js";
+import { applicationStatusSchema } from "./applicationSchema.js";
 import type {
   ActivityEventRow,
   ApplicationAnalyticsClassification,
+  ApplicationDocumentSummary,
   ApplicationDto,
+  ApplicationResumeSummary,
   ApplicationRow,
   ApplicationStatusHistoryEntryDto,
   CreateApplicationInput,
   UpdateApplicationInput,
 } from "./applicationTypes.js";
+import type { DocumentKind } from "../documents/documentTypes.js";
 
 // Service layer that performs DB operations using `supabaseAdmin`.
 // `supabaseAdmin` is created with a secret key, so it can perform
 // privileged operations; we still scope queries by `user_id` to enforce
 // per-user isolation at the application level.
 
+type JoinedDocument = { id: string; file_name: string; kind: DocumentKind };
+type JoinedResume = { id: string; title: string };
+
 type ApplicationWithJobContext = ApplicationRow & {
   job_contexts?:
     | { status: string; context_json: unknown; source_text: string | null }
     | { status: string; context_json: unknown; source_text: string | null }[]
     | null;
-  documents?: { id: string }[] | null;
+  documents?: JoinedDocument[] | null;
+  resumes?: JoinedResume | JoinedResume[] | null;
 };
 
-const APPLICATION_STATUSES = new Set([
-  "wishlist",
-  "applied",
-  "oa",
-  "interview",
-  "offer",
-  "rejected",
-  "ghosted",
-]);
-
-function isApplicationStatus(value: unknown): value is ApplicationRow["status"] {
-  return typeof value === "string" && APPLICATION_STATUSES.has(value);
+// The 7 valid statuses are enumerated once, in applicationStatusSchema (zod).
+export function isApplicationStatus(value: unknown): value is ApplicationRow["status"] {
+  return applicationStatusSchema.safeParse(value).success;
 }
 
-function getStatusPayload(payload: unknown): {
+export function getStatusPayload(payload: unknown): {
   oldStatus: ApplicationRow["status"] | null;
   newStatus: ApplicationRow["status"] | null;
 } {
@@ -51,7 +51,7 @@ function getStatusPayload(payload: unknown): {
   };
 }
 
-function getAnalyticsClassification(
+export function getAnalyticsClassification(
   row: ApplicationWithJobContext
 ): ApplicationAnalyticsClassification | null {
   const contexts = Array.isArray(row.job_contexts)
@@ -79,7 +79,23 @@ function getAnalyticsClassification(
   };
 }
 
-function toDto(row: ApplicationWithJobContext): ApplicationDto {
+// Pure derivation of "which résumé is submitted for this application", from
+// a (possibly joined) library résumé and the application's documents. A
+// library résumé takes precedence — the service layer only leaves both set
+// simultaneously in the moment between one being claimed and the other being
+// demoted, never at rest — falling back to a document tagged kind="resume".
+export function deriveResumeSummary(
+  libraryResume: JoinedResume | null,
+  documents: JoinedDocument[]
+): ApplicationResumeSummary | null {
+  if (libraryResume) {
+    return { source: "library", id: libraryResume.id, title: libraryResume.title };
+  }
+  const uploaded = documents.find((doc) => doc.kind === "resume");
+  return uploaded ? { source: "upload", id: uploaded.id, fileName: uploaded.file_name } : null;
+}
+
+export function toDto(row: ApplicationWithJobContext): ApplicationDto {
   const analytics = getAnalyticsClassification(row);
   const contexts = Array.isArray(row.job_contexts)
     ? row.job_contexts
@@ -87,6 +103,12 @@ function toDto(row: ApplicationWithJobContext): ApplicationDto {
       ? [row.job_contexts]
       : [];
   const jobDescription = contexts.find((context) => typeof context.source_text === "string")?.source_text ?? null;
+
+  const documents = row.documents ?? [];
+  const libraryResume = Array.isArray(row.resumes) ? (row.resumes[0] ?? null) : (row.resumes ?? null);
+  const otherDocuments: ApplicationDocumentSummary[] = documents
+    .filter((doc) => doc.kind !== "resume")
+    .map((doc) => ({ id: doc.id, fileName: doc.file_name, kind: doc.kind }));
 
   // Map database row column names to the DTO shape consumed by the API.
   return {
@@ -105,15 +127,24 @@ function toDto(row: ApplicationWithJobContext): ApplicationDto {
     analyticsReason: analytics?.reason ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-    documentCount: row.documents?.length ?? 0,
+    documentCount: documents.length,
+    resume: deriveResumeSummary(libraryResume, documents),
+    otherDocuments,
   };
 }
+
+// Shared embed so every mutation returns a DTO with the same joined shape
+// listApplications produces — otherwise the row returned right after an
+// insert/update would look like it has no documents/resume until the next
+// full refetch.
+const APPLICATION_SELECT =
+  "*, job_contexts(status, context_json, source_text), documents(id, file_name, kind), resumes(id, title)";
 
 export async function listApplications(userId: string): Promise<ApplicationDto[]> {
   // Query all applications for the given user, newest first.
   const { data, error } = await supabaseAdmin
     .from("applications")
-    .select("*, job_contexts(status, context_json, source_text), documents(id)")
+    .select(APPLICATION_SELECT)
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
 
@@ -121,10 +152,18 @@ export async function listApplications(userId: string): Promise<ApplicationDto[]
   return (data as ApplicationWithJobContext[]).map(toDto);
 }
 
+// Confirms `resumeId` belongs to `userId` before it's allowed onto an
+// application — the DB FK only enforces the row exists, not who owns it.
+async function assertResumeOwned(userId: string, resumeId: string): Promise<void> {
+  await fetchOwnedRow("resumes", "id", resumeId, userId, "Resume not found");
+}
+
 export async function createApplication(
   userId: string,
   input: CreateApplicationInput
 ): Promise<ApplicationDto> {
+  if (input.resumeId) await assertResumeOwned(userId, input.resumeId);
+
   // Insert a new application row for the authenticated user.
   // Normalize optional fields to `null` so DB columns receive a known value.
   const { data, error } = await supabaseAdmin
@@ -138,12 +177,13 @@ export async function createApplication(
       status: input.status ?? "wishlist",
       job_description: input.notes ?? null,
       deadline: input.deadline ?? null,
+      resume_id: input.resumeId ?? null,
     })
-    .select("*")
+    .select(APPLICATION_SELECT)
     .single();
 
   if (error) throw new Error(error.message);
-  return toDto(data as ApplicationRow);
+  return toDto(data as ApplicationWithJobContext);
 }
 
 export async function updateApplication(
@@ -151,6 +191,8 @@ export async function updateApplication(
   applicationId: string,
   input: UpdateApplicationInput
 ): Promise<ApplicationDto> {
+  if (input.resumeId) await assertResumeOwned(userId, input.resumeId);
+
   // Build a patch object only containing provided fields so we don't
   // overwrite columns unintentionally.
   const patch: Record<string, unknown> = {};
@@ -161,18 +203,31 @@ export async function updateApplication(
   if (input.status !== undefined) patch.status = input.status;
   if (input.notes !== undefined) patch.job_description = input.notes;
   if (input.deadline !== undefined) patch.deadline = input.deadline;
+  if (input.resumeId !== undefined) patch.resume_id = input.resumeId;
 
   const { data, error } = await supabaseAdmin
     .from("applications")
     .update(patch)
     .eq("id", applicationId)
     .eq("user_id", userId)
-    .select("*")
+    .select(APPLICATION_SELECT)
     .single();
 
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Application not found");
-  return toDto(data as ApplicationRow);
+
+  // Picking a library resume supersedes any uploaded-file resume — demote it
+  // so the two sources never disagree about which résumé is active.
+  if (input.resumeId) {
+    await supabaseAdmin
+      .from("documents")
+      .update({ kind: "other" satisfies DocumentKind })
+      .eq("application_id", applicationId)
+      .eq("user_id", userId)
+      .eq("kind", "resume" satisfies DocumentKind);
+  }
+
+  return toDto(data as ApplicationWithJobContext);
 }
 
 export async function deleteApplication(
@@ -187,6 +242,39 @@ export async function deleteApplication(
     .eq("user_id", userId);
 
   if (error) throw new Error(error.message);
+}
+
+// Pure assembly of the status-history timeline from a status_changed event
+// list plus the application's own row. Split out from getApplicationStatusHistory
+// so it can be unit tested without a DB connection.
+export function buildStatusHistory(
+  application: { id: string; status: ApplicationRow["status"]; created_at: string },
+  events: ActivityEventRow[]
+): ApplicationStatusHistoryEntryDto[] {
+  const statusEvents = events
+    .map((event) => {
+      const { oldStatus, newStatus } = getStatusPayload(event.payload);
+      if (!newStatus) return null;
+      return {
+        id: event.id,
+        status: newStatus,
+        movedAt: event.created_at,
+        fromStatus: oldStatus,
+      };
+    })
+    .filter((event): event is ApplicationStatusHistoryEntryDto => Boolean(event));
+
+  const firstStatus = statusEvents[0]?.fromStatus ?? application.status;
+
+  return [
+    {
+      id: `${application.id}-created`,
+      status: firstStatus,
+      movedAt: application.created_at,
+      fromStatus: null,
+    },
+    ...statusEvents,
+  ];
 }
 
 export async function getApplicationStatusHistory(
@@ -213,28 +301,5 @@ export async function getApplicationStatusHistory(
 
   if (eventsError) throw new Error(eventsError.message);
 
-  const statusEvents = (events as ActivityEventRow[])
-    .map((event) => {
-      const { oldStatus, newStatus } = getStatusPayload(event.payload);
-      if (!newStatus) return null;
-      return {
-        id: event.id,
-        status: newStatus,
-        movedAt: event.created_at,
-        fromStatus: oldStatus,
-      };
-    })
-    .filter((event): event is ApplicationStatusHistoryEntryDto => Boolean(event));
-
-  const firstStatus = statusEvents[0]?.fromStatus ?? application.status;
-
-  return [
-    {
-      id: `${application.id}-created`,
-      status: firstStatus,
-      movedAt: application.created_at,
-      fromStatus: null,
-    },
-    ...statusEvents,
-  ];
+  return buildStatusHistory(application, events as ActivityEventRow[]);
 }

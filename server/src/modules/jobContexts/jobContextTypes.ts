@@ -93,22 +93,3 @@ export function jobContextRowToDto(row: JobContextRow): JobContextDto {
     updatedAt: row.updated_at,
   }
 }
-
-export function createEmptyJobContext(): JobContext {
-  return {
-    roleSummary: '',
-    roleCategory: 'unknown',
-    seniority: 'unknown',
-    requiredSkills: [],
-    preferredSkills: [],
-    technicalKeywords: [],
-    analyticsClassification: {
-      roleCategory: 'Other',
-      industry: 'Unknown industry',
-      confidence: 0,
-      reason: 'No analytics classification available.',
-    },
-    confidence: 0,
-    warnings: [],
-  }
-}
