@@ -446,7 +446,7 @@ function TailorChat({
             <div key={i} className="space-y-2">
               <div className="max-w-[90%] rounded-lg rounded-tl-sm bg-app-panel border border-teal-200 shadow-sm px-3 py-2.5">
                 <p className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-teal-600">
-                  <img src={mascotFace} alt="" aria-hidden className="h-3.5 w-3.5 rounded-full object-cover" /> AI
+                  <img src={mascotFace} alt="" aria-hidden className="h-3.5 w-3.5 rounded-full object-cover" /> Smufasa
                 </p>
                 <p className="text-[13px] leading-relaxed text-app-ink whitespace-pre-wrap">{m.content}</p>
               </div>
