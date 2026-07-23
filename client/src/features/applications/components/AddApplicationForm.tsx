@@ -5,6 +5,7 @@ import type { CalendarEvent } from '@/features/calendar/types'
 import { formatLocalDate, getAutomaticDeadline, hasAutomaticDeadline } from '../deadlineUtils'
 import { DocumentUploadSection, type DocumentDisplayItem } from './DocumentUploadSection'
 import { JobDescriptionFields } from './JobDescriptionFields'
+import { useResumes } from '@/features/resumes/hooks/useResumes'
 import {
   APPLICATION_PLATFORMS,
   APPLICATION_STATUS_ORDER,
@@ -22,6 +23,7 @@ function toDateInputValue(value?: string) {
 export type AddApplicationSubmit = Omit<Application, 'id' | 'createdAt'> & {
   documents?: File[]
   jobDescription?: string
+  resumeId?: string | null
   interviewSchedule?: {
     startsAt: string
     endsAt?: string
@@ -44,6 +46,8 @@ interface Props {
   // Whether a conflict check will consult Google (connected + healthy). Shows a
   // live hint next to the interview time so the user knows what's being checked.
   googleWillCheck?: boolean
+  // Needed to list the résumé library for the (Add-only) résumé picker.
+  accessToken?: string | null
 }
 
 export function AddApplicationForm({
@@ -57,6 +61,7 @@ export function AddApplicationForm({
   interviewEvent,
   allowPastGhostedDeadline = false,
   googleWillCheck = false,
+  accessToken = null,
 }: Props) {
   const [company, setCompany]   = useState(prefill?.company ?? '')
   const [role, setRole]         = useState(prefill?.role ?? '')
@@ -70,6 +75,8 @@ export function AddApplicationForm({
   const [submitting, setSubmitting] = useState(false)
   const [pendingDocs, setPendingDocs] = useState<{ id: string; file: File; url: string }[]>([])
   const [jobDescription, setJobDescription] = useState(prefill?.jobDescription ?? '')
+  const [resumeId, setResumeId] = useState<string | null>(null)
+  const { resumes } = useResumes(enableJobAndDocuments ? accessToken : null)
   const [interviewDate, setInterviewDate] = useState(
     toLocalDateValue(interviewEvent?.startsAt)
   )
@@ -171,7 +178,7 @@ export function AddApplicationForm({
         url: url.trim(),
         notes: notes.trim(),
         ...(enableJobAndDocuments
-          ? { documents: pendingDocs.map((d) => d.file), jobDescription: jobDescription.trim() }
+          ? { documents: pendingDocs.map((d) => d.file), jobDescription: jobDescription.trim(), resumeId }
           : {}),
         ...(enableInterviewScheduling && status === 'interview' && interviewDate && interviewTime
           ? {
@@ -366,6 +373,24 @@ export function AddApplicationForm({
               Paste the full posting to auto-analyze it after saving. Uses the Listing URL above as the source.
             </p>
           </div>
+
+          {resumes.length > 0 && (
+            <div className="mb-4">
+              <label className="text-xs text-app-muted mb-1 block">
+                Resume <span className="text-app-faint">(optional — from your library)</span>
+              </label>
+              <select
+                className={fieldClass}
+                value={resumeId ?? ''}
+                onChange={(e) => setResumeId(e.target.value || null)}
+              >
+                <option value="">No resume selected</option>
+                {resumes.map((r) => (
+                  <option key={r.id} value={r.id}>{r.title}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="mb-4">
             <DocumentUploadSection

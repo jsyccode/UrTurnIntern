@@ -781,6 +781,7 @@ export function KanbanBoard({
               enableJobAndDocuments
               enableInterviewScheduling
               googleWillCheck={googleWillCheck}
+              accessToken={accessToken}
               onSubmit={handleAdd}
               onCancel={() => {
                 setShowForm(false)

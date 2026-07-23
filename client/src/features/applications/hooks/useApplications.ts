@@ -93,7 +93,7 @@ export function useApplications(accessToken: string | null) {
   // - Throws if no `accessToken` (not authenticated locally).
   // - Sends optional nullable fields as `null` to match server shape.
   const create = useCallback(
-    async (input: Omit<Application, 'id' | 'createdAt'>) => {
+    async (input: Omit<Application, 'id' | 'createdAt'> & { resumeId?: string | null }) => {
       if (!accessToken) throw new Error('Not authenticated')
       const data = await api<{ application: ApplicationDto }>(
         '/api/applications',
@@ -108,6 +108,7 @@ export function useApplications(accessToken: string | null) {
             status: input.status,
             notes: input.notes || null,
             deadline: input.deadline || null,
+            resumeId: input.resumeId ?? null,
           },
         }
       )
