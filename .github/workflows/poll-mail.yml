@@ -1,8 +1,8 @@
 name: Scheduled Gmail poll
 
-# Free alternative to a Render Cron Job (Render's Cron Jobs aren't free — see
-# GOOGLE_OAUTH_HANDOFF.md §6 for the full history). Runs the exact same
-# npm run poll-mail script a Render Cron Job would have, unmodified.
+# Runs the Gmail scan on a schedule via GitHub Actions (a free alternative to a
+# hosted cron service). Invokes the same `npm run poll-mail` script you can run
+# locally, unmodified.
 #
 # Hourly, not every-15-minutes: this is a private repo, so GitHub Actions
 # minutes are capped (~2,000 free/month) rather than unlimited. Every run
@@ -19,9 +19,8 @@ on:
 
 # Prevents two runs of THIS workflow from executing at once (e.g. a manual
 # trigger overlapping the next scheduled hour). This is a partial mitigation
-# for the concurrency/overlap risk described in GOOGLE_OAUTH_HANDOFF.md
-# §5 #2 / §6 — it does not replace the still-pending Postgres advisory lock
-# (that would also guard against, say, someone running `npm run poll-mail`
+# for the concurrency/overlap risk — it does not replace a Postgres advisory
+# lock (that would also guard against, say, someone running `npm run poll-mail`
 # locally at the same moment). cancel-in-progress: false queues the newer
 # run instead of killing an in-flight scan.
 concurrency:

@@ -79,24 +79,30 @@ npm run start            # Run production build
 **Client** (`.env.local`):
 ```env
 VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
+VITE_SUPABASE_ANON_KEY=      # Supabase publishable/anon key (safe in the browser)
+VITE_API_URL=http://localhost:8000
 ```
 
 **Server** (`.env`):
 ```env
 PORT=8000
 CORS_ORIGIN=http://localhost:3000
+CLIENT_APP_URL=http://localhost:3000
 SUPABASE_URL=
-SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_PUBLISHABLE_KEY=    # anon key — validates user JWTs
+SUPABASE_SECRET_KEY=         # service-role key — full DB access; server-only, never expose
 GEMINI_API_KEY=
 
-# Google Calendar integration (optional — calendar features work without these)
+# Google Gmail + Calendar integration (optional — these features work without them)
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:8000/api/google-calendar/callback
-CLIENT_APP_URL=http://localhost:3000
+GOOGLE_GMAIL_REDIRECT_URI=http://localhost:8000/api/google-mail/callback
 TOKEN_ENCRYPTION_KEY=        # 32-byte hex; encrypts the stored Google refresh token
 ```
+
+> Full variable reference (including the Gemini model/pacing knobs) is in the root
+> [README](README.md#environment-variables) and [`server/src/config/env.ts`](server/src/config/env.ts).
 
 ---
 
@@ -113,12 +119,9 @@ TOKEN_ENCRYPTION_KEY=        # 32-byte hex; encrypts the stored Google refresh t
 
 ## For Detailed Guides
 
-See the `docs/` folder for:
-- Database schema details
-- API endpoint reference
-- Development workflows
-- Deployment instructions
-- Debugging tips
+- **Project overview, setup, and deployment**: the root [README](README.md).
+- **Google sign-in / Gmail / Calendar setup**: [docs/google-signin-setup.md](docs/google-signin-setup.md).
+- **Database schema**: the migrations in [`supabase/migrations/`](supabase/migrations/).
 
 ---
 
