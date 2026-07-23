@@ -1,8 +1,9 @@
-// Entry point for the scheduled Gmail poll — meant to be run directly by a
-// Render Cron Job (`node dist/scripts/pollMail.js`), NOT called over HTTP.
-// Running it as a standalone process instead of an API endpoint means the
-// batch scan is never tied to a live request/response cycle, and needs no
-// separate auth scheme the way a network-reachable trigger endpoint would.
+// Entry point for the scheduled Gmail poll — run as a standalone process by the
+// hourly GitHub Actions workflow (.github/workflows/poll-mail.yml → `npm run
+// poll-mail`), NOT called over HTTP. Running it as a standalone process instead
+// of an API endpoint means the batch scan is never tied to a live request/
+// response cycle, and needs no separate auth scheme the way a network-reachable
+// trigger endpoint would.
 import { scanAllConnectedMailUsers } from "../modules/googleMail/googleMailPollingService.js";
 import { enableCrossProcessPacing } from "../modules/ai/aiGateway.js";
 
