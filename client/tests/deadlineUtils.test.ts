@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   formatLocalDate,
   getAutomaticDeadline,
+  hasAutomaticDeadline,
   isLocalDateBefore,
   parseLocalDate,
 } from '../src/features/applications/deadlineUtils.ts'
@@ -33,4 +34,14 @@ test('overdue comparison ignores the current time of day', () => {
   const comparison = new Date(2026, 5, 19, 23, 59)
   assert.equal(isLocalDateBefore('2026-06-18', comparison), true)
   assert.equal(isLocalDateBefore('2026-06-19', comparison), false)
+})
+
+test('only wishlist and applied statuses have an automatic deadline', () => {
+  assert.equal(hasAutomaticDeadline('wishlist'), true)
+  assert.equal(hasAutomaticDeadline('applied'), true)
+  assert.equal(hasAutomaticDeadline('oa'), false)
+  assert.equal(hasAutomaticDeadline('interview'), false)
+  assert.equal(hasAutomaticDeadline('offer'), false)
+  assert.equal(hasAutomaticDeadline('rejected'), false)
+  assert.equal(hasAutomaticDeadline('ghosted'), false)
 })

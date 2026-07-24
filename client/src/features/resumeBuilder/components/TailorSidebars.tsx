@@ -438,7 +438,7 @@ function TailorChat({
         {messages.map((m, i) =>
           m.role === 'user' ? (
             <div key={i} className="flex justify-end">
-              <p className="max-w-[85%] rounded-lg bg-teal-600 px-3 py-2 text-[13px] leading-relaxed text-white whitespace-pre-wrap">
+              <p className="max-w-[85%] rounded-lg bg-teal-600 px-3 py-2 text-[13px] leading-relaxed text-white whitespace-pre-wrap break-words">
                 {m.content}
               </p>
             </div>
@@ -448,7 +448,7 @@ function TailorChat({
                 <p className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-teal-600">
                   <img src={mascotFace} alt="" aria-hidden className="h-3.5 w-3.5 rounded-full object-cover" /> Smufasa
                 </p>
-                <p className="text-[13px] leading-relaxed text-app-ink whitespace-pre-wrap">{m.content}</p>
+                <p className="text-[13px] leading-relaxed text-app-ink whitespace-pre-wrap break-words">{m.content}</p>
               </div>
               {(m.suggestions ?? []).map((sug, j) => {
                 const key = `${section}-${i}-${j}`
@@ -458,11 +458,11 @@ function TailorChat({
                     {sug.replaces ? (
                       <div className="mb-1.5 space-y-1">
                         <p className="text-[10px] font-semibold uppercase tracking-wide text-app-faint">Rewrites your line</p>
-                        <p className="text-xs text-app-faint line-through whitespace-pre-wrap">{sug.replaces}</p>
-                        <p className="text-[13px] leading-relaxed text-app-ink whitespace-pre-wrap">{sug.text}</p>
+                        <p className="text-xs text-app-faint line-through whitespace-pre-wrap break-words">{sug.replaces}</p>
+                        <p className="text-[13px] leading-relaxed text-app-ink whitespace-pre-wrap break-words">{sug.text}</p>
                       </div>
                     ) : (
-                      <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-app-ink">{sug.text}</p>
+                      <p className="text-[13px] leading-relaxed whitespace-pre-wrap break-words text-app-ink">{sug.text}</p>
                     )}
                     <div className="mt-1.5 flex items-center gap-2">
                       <Button

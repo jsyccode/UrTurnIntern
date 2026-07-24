@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
 import { decryptSecret, encryptSecret } from "../../lib/tokenCrypto.js";
+import { makeHealthCache } from "../../lib/healthCache.js";
 import {
   GoogleMailTokenError,
   refreshMailAccessToken,
@@ -26,7 +27,10 @@ export type MailConnectionHealth = "none" | "healthy" | "expired" | "unknown";
 // just to answer a yes/no question. Cleared on connect/disconnect so those
 // actions are reflected immediately instead of waiting out the TTL.
 const HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
-const healthCache = new Map<string, { health: MailConnectionHealth; checkedAt: number }>();
+const healthCache = makeHealthCache<MailConnectionHealth>(
+  checkMailConnectionHealth,
+  HEALTH_CACHE_TTL_MS
+);
 
 export async function saveMailConnection(params: {
   userId: string;
@@ -42,7 +46,7 @@ export async function saveMailConnection(params: {
       updated_at: new Date().toISOString(),
     });
   if (error) throw new Error(error.message);
-  healthCache.delete(params.userId);
+  healthCache.invalidate(params.userId);
 }
 
 export async function getMailConnection(
@@ -69,14 +73,7 @@ export async function listConnectedMailUserIds(): Promise<string[]> {
 export async function getMailConnectionHealth(
   userId: string
 ): Promise<MailConnectionHealth> {
-  const cached = healthCache.get(userId);
-  if (cached && Date.now() - cached.checkedAt < HEALTH_CACHE_TTL_MS) {
-    return cached.health;
-  }
-
-  const health = await checkMailConnectionHealth(userId);
-  healthCache.set(userId, { health, checkedAt: Date.now() });
-  return health;
+  return healthCache.get(userId);
 }
 
 async function checkMailConnectionHealth(userId: string): Promise<MailConnectionHealth> {
@@ -131,7 +128,7 @@ export async function deleteMailConnection(userId: string): Promise<void> {
     .delete()
     .eq("user_id", userId);
   if (error) throw new Error(error.message);
-  healthCache.delete(userId);
+  healthCache.invalidate(userId);
 }
 
 // Shared by the standalone DELETE /api/google-mail/connect handler and the

@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
 import { decryptSecret, encryptSecret } from "../../lib/tokenCrypto.js";
+import { makeHealthCache } from "../../lib/healthCache.js";
 import { GoogleTokenError, refreshAccessToken } from "./googleOAuthService.js";
 
 // Persistence for Google connections. Uses `supabaseAdmin` (service role) since
@@ -27,7 +28,7 @@ export async function saveConnection(
       updated_at: new Date().toISOString(),
     });
   if (error) throw new Error(error.message);
-  healthCache.delete(userId);
+  healthCache.invalidate(userId);
 }
 
 export async function getConnection(userId: string): Promise<ConnectionRow | null> {
@@ -62,19 +63,12 @@ export type ConnectionHealth = "none" | "healthy" | "expired" | "unknown";
 // a yes/no question. Cleared on connect/disconnect so those actions are
 // reflected immediately instead of waiting out the TTL.
 const HEALTH_CACHE_TTL_MS = 5 * 60 * 1000;
-const healthCache = new Map<string, { health: ConnectionHealth; checkedAt: number }>();
+const healthCache = makeHealthCache<ConnectionHealth>(checkConnectionHealth, HEALTH_CACHE_TTL_MS);
 
 export async function getConnectionHealth(
   userId: string
 ): Promise<ConnectionHealth> {
-  const cached = healthCache.get(userId);
-  if (cached && Date.now() - cached.checkedAt < HEALTH_CACHE_TTL_MS) {
-    return cached.health;
-  }
-
-  const health = await checkConnectionHealth(userId);
-  healthCache.set(userId, { health, checkedAt: Date.now() });
-  return health;
+  return healthCache.get(userId);
 }
 
 async function checkConnectionHealth(userId: string): Promise<ConnectionHealth> {
@@ -95,7 +89,7 @@ export async function deleteConnection(userId: string): Promise<void> {
     .delete()
     .eq("user_id", userId);
   if (error) throw new Error(error.message);
-  healthCache.delete(userId);
+  healthCache.invalidate(userId);
 }
 
 // Remove all deadline -> event links for a user (used on disconnect so a future

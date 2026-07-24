@@ -82,7 +82,7 @@ export function AuthShell({ title, subtitle, children, footer }: Props) {
                 />
               </h2>
               <p>
-                Keep roles, tailored resumes, interviews, and follow-ups
+                Keep roles, tailored resumes, interviews and follow-ups
                 connected in one calm workspace.
               </p>
             </BlurFade>

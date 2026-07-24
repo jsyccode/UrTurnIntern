@@ -82,10 +82,6 @@ const BOARD_STATUSES = STATUSES.filter((status) => status !== 'ghosted')
 const PLATFORMS: Platform[] = APPLICATION_PLATFORMS
 type SortBy = 'newest' | 'oldest' | 'company' | 'role'
 
-function formatDisplayDate(date: string) {
-  return date.slice(0, 10)
-}
-
 interface Props {
   accessToken: string
   userEmail: string
@@ -110,7 +106,7 @@ export function KanbanBoard({
   onOpenInterviewPractice,
 }: Props) {
   const boardScrollRef = useRef<HTMLDivElement>(null)
-  const { applications, loading, error, refresh, create, update, remove } = useApplications(accessToken)
+  const { applications, loading, error, refresh, create, update, remove, setResume } = useApplications(accessToken)
   const {
     events: calendarEvents,
     loading: calendarLoading,
@@ -131,7 +127,11 @@ export function KanbanBoard({
   )
   const [showForm, setShowForm] = useState(() => Boolean(addPrefill))
   const [editingApp, setEditingApp] = useState<Application | null>(null)
-  const [selectedApp, setSelectedApp] = useState<Application | null>(null)
+  const [selectedAppId, setSelectedAppId] = useState<string | null>(null)
+  // Derived (not a snapshot) so the open modal always reflects the latest `applications` state —
+  // e.g. picking a résumé from the library updates `applications` via `setResume`, and the modal
+  // needs to pick that up immediately rather than keep showing the value from when it was opened.
+  const selectedApp = selectedAppId ? (applications.find((a) => a.id === selectedAppId) ?? null) : null
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<'all' | ApplicationStatus>('all')
   const [platformFilter, setPlatformFilter] = useState<'all' | Platform>('all')
@@ -199,7 +199,7 @@ export function KanbanBoard({
     const query = searchQuery.trim().toLowerCase()
     const matchesSearch =
       query.length === 0 ||
-      [app.company, app.role, app.platform, app.location, app.industry]
+      [app.company, app.role, app.platform, app.industry]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
@@ -245,7 +245,7 @@ export function KanbanBoard({
   }, [addPrefill])
   const [detailsTab, setDetailsTab] = useState<'overview' | 'jobContext'>('overview')
   const closeApplicationDetails = useCallback(() => {
-    setSelectedApp(null)
+    setSelectedAppId(null)
     setDetailsTab('overview')
   }, [])
   // Applications whose JD is being analyzed in the background (post-create). When
@@ -511,7 +511,7 @@ export function KanbanBoard({
 
     try {
       setSubmitError(null)
-      setSelectedApp(null)
+      setSelectedAppId(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: nextStatus }))
       // Remove interview events BEFORE the status/deadline update. The deadline
       // change triggers a calendar refetch, so doing this first avoids a race
@@ -551,7 +551,7 @@ export function KanbanBoard({
   async function moveToGhosted(app: Application) {
     try {
       setSubmitError(null)
-      setSelectedApp(null)
+      setSelectedAppId(null)
       setStatusOverrides((prev) => ({ ...prev, [app.id]: 'ghosted' }))
       if (app.status === 'interview') await removeInterviewEvents(app.id)
       await update(app.id, { status: 'ghosted', deadline: undefined })
@@ -574,7 +574,7 @@ export function KanbanBoard({
 
     const failedApps: string[] = []
     setSubmitError(null)
-    setSelectedApp(null)
+    setSelectedAppId(null)
     setStatusOverrides((prev) => {
       const next = { ...prev }
       appsToMove.forEach((app) => {
@@ -781,6 +781,7 @@ export function KanbanBoard({
               enableJobAndDocuments
               enableInterviewScheduling
               googleWillCheck={googleWillCheck}
+              accessToken={accessToken}
               onSubmit={handleAdd}
               onCancel={() => {
                 setShowForm(false)
@@ -870,8 +871,8 @@ export function KanbanBoard({
                   <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-app-faint">
                     Application details
                   </p>
-                  <h2 className="text-xl font-semibold tracking-tight text-app-ink">{selectedApp.role}</h2>
-                  <p className="mt-1 text-sm text-app-muted">{selectedApp.company}</p>
+                  <h2 className="text-xl font-semibold tracking-tight text-app-ink break-words">{selectedApp.role}</h2>
+                  <p className="mt-1 text-sm text-app-muted break-words">{selectedApp.company}</p>
                 </div>
               </div>
 
@@ -900,7 +901,7 @@ export function KanbanBoard({
                   <div className="flex justify-between gap-3 rounded-xl bg-app-bg px-3 py-2.5">
                     <span className="text-xs font-medium text-app-muted">Deadline</span>
                     <span className="text-right text-app-ink">
-                      {formatDisplayDate(selectedApp.deadline)}
+                      {formatLocalDate(selectedApp.deadline)}
                     </span>
                   </div>
                 )}
@@ -948,6 +949,8 @@ export function KanbanBoard({
                 <ApplicationDocumentsSection
                   applicationId={selectedApp.id}
                   accessToken={accessToken}
+                  resume={selectedApp.resume}
+                  onSetResume={(resumeId) => setResume(selectedApp.id, resumeId)}
                   onDocumentsChanged={refresh}
                 />
               </div>
@@ -1013,7 +1016,7 @@ export function KanbanBoard({
             hasUnfilteredApplications={displayApplications.some(a => a.status === 'ghosted')}
             onCardClick={(app) => {
               setShowGhostedPanel(false)
-              setSelectedApp(app)
+              setSelectedAppId(app.id)
             }}
             onEdit={(app) => {
               setShowGhostedPanel(false)
@@ -1064,7 +1067,7 @@ export function KanbanBoard({
             }}
             onPlatformChange={setPlatformFilter}
             onSortChange={setSortBy}
-            onOpenApplication={setSelectedApp}
+            onOpenApplication={(app) => setSelectedAppId(app.id)}
           />
 
           {((loading && applications.length > 0) || error || submitError || analyzingAppIds.length > 0) && (
@@ -1148,10 +1151,10 @@ export function KanbanBoard({
                       hasUnfilteredApplications={displayApplications.some(a => a.status === status)}
                       draggingApplicationId={draggingAppId}
                       dragOverStatus={dragOverStatus}
-                      onCardClick={(app) => setSelectedApp(app)}
+                      onCardClick={(app) => setSelectedAppId(app.id)}
                       onEdit={(app) => {
                         setSubmitError(null)
-                        setSelectedApp(null)
+                        setSelectedAppId(null)
                         setEditingApp(app)
                       }}
                       onDelete={(app) => {
@@ -1168,10 +1171,7 @@ export function KanbanBoard({
               <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(0.2, 0, 0, 1)' }}>
                 {draggingApp ? (
                   <div className="w-52 cursor-grabbing rounded-xl shadow-2xl ring-2 ring-app-accent/30">
-                    <ApplicationCard
-                      application={draggingApp}
-                      documentCount={draggingApp.documentCount ?? 0}
-                    />
+                    <ApplicationCard application={draggingApp} />
                   </div>
                 ) : null}
               </DragOverlay>

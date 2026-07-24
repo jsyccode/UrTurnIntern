@@ -279,14 +279,18 @@ export function classifyRetryableCode(error: unknown): AiErrorCode {
 }
 
 // Collapse the various places an error message can hide into one string for matching/parsing.
+// BUG FIX: the trailing `error instanceof Error ? error.message : ...` branch used to duplicate
+// `e?.message` verbatim for every real Error/ApiError (its condition is always true whenever
+// `e?.message` is already populated, since both read the exact same `.message` property) — e.g.
+// "{json} {json}". That silently broke classifyRateLimit's structured-body extraction: the
+// Gemini SDK's ApiError.message IS that JSON body (see tryParseErrorBody), and concatenating it
+// with itself meant `JSON.parse` on the first-'{'-to-last-'}' slice always failed, so
+// `retryDelayMs` could never be read from a real 429 (per-day/-minute `kind` still worked, only
+// by luck, via a text-fallback substring match on the quotaId). The only case the trailing branch
+// legitimately covers is a bare thrown string, which `e?.message` can't see — kept below.
 function rawMessage(error: unknown): string {
   const e = error as { message?: string; error?: { message?: string; status?: string } };
-  return [
-    e?.message,
-    e?.error?.message,
-    e?.error?.status,
-    error instanceof Error ? error.message : typeof error === "string" ? error : undefined,
-  ]
+  return [e?.message, e?.error?.message, e?.error?.status, typeof error === "string" ? error : undefined]
     .filter(Boolean)
     .join(" ");
 }

@@ -43,9 +43,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             type="button"
             variant="ghost"
             onClick={() => dismiss(t.id)}
-            className={`h-auto w-full block rounded-xl border px-3 py-2 text-left text-xs shadow-sm transition hover:opacity-90 ${TOAST_STYLES[t.type]}`}
+            className={`h-auto w-full block whitespace-normal rounded-xl border px-3 py-2 text-left text-xs shadow-sm transition hover:opacity-90 ${TOAST_STYLES[t.type]}`}
           >
-            {t.message}
+            <span className="break-words">{t.message}</span>
           </Button>
         ))}
       </div>

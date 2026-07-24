@@ -1,3 +1,5 @@
+import type { DocumentKind } from "../documents/documentTypes.js";
+
 export type ApplicationStatus =
   | "wishlist"
   | "applied"
@@ -17,8 +19,23 @@ export type ApplicationRow = {
   status: ApplicationStatus;
   job_description: string | null;
   deadline: string | null;
+  resume_id: string | null;
   created_at: string;
   updated_at: string;
+};
+
+// The resume submitted for an application, from whichever source is active:
+// a live reference to a résumé library entry, or an uploaded file tagged
+// kind = "resume". At most one of these is active per application — the
+// service layer demotes the other side whenever one is set.
+export type ApplicationResumeSummary =
+  | { source: "library"; id: string; title: string }
+  | { source: "upload"; id: string; fileName: string };
+
+export type ApplicationDocumentSummary = {
+  id: string;
+  fileName: string;
+  kind: DocumentKind;
 };
 
 export type ActivityEventRow = {
@@ -61,6 +78,8 @@ export type ApplicationDto = {
   createdAt: string;
   updatedAt: string;
   documentCount: number;
+  resume: ApplicationResumeSummary | null;
+  otherDocuments: ApplicationDocumentSummary[];
 };
 
 export type CreateApplicationInput = {
@@ -71,6 +90,7 @@ export type CreateApplicationInput = {
   status?: ApplicationStatus;
   notes?: string | null;
   deadline?: string | null;
+  resumeId?: string | null;
 };
 
 export type UpdateApplicationInput = Partial<CreateApplicationInput>;

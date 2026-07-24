@@ -17,6 +17,47 @@ type PracticeApplicationContext = {
   jobContext: unknown;
 };
 
+// Runs a JSON-producing Gemini prompt on GEMINI_MODEL first (latency/cost), falling back once
+// to GEMINI_PARSE_MODEL when the primary fails after retries for a reason other than quota
+// exhaustion. Shared by generateInterviewPracticeWithAi and evaluateInterviewPracticeWithAi,
+// which differ only in prompt/temperature/response schema — the caller runs the returned raw
+// JSON through its own schema via parseAiResponse.
+async function callModelWithFallback(
+  systemPrompt: string,
+  userPrompt: string,
+  temperature: number
+): Promise<unknown> {
+  const call = (model: string) =>
+    withAiRetry(async () => {
+      const response = await generateContentGoverned({
+        model,
+        contents: userPrompt,
+        config: {
+          systemInstruction: systemPrompt,
+          temperature,
+          responseMimeType: "application/json",
+          thinkingConfig: { thinkingLevel: thinkingLevel(env.GEMINI_PARSE_THINKING_LEVEL) },
+        },
+      });
+
+      const content = response.text;
+      if (!content) throw new Error("Empty AI response");
+      return parseAiJson(content);
+    });
+
+  try {
+    return await call(env.GEMINI_MODEL);
+  } catch (err) {
+    const isQuota =
+      err instanceof AiServiceError && (err.code === "ai_daily_quota" || err.code === "ai_minute_quota");
+    if (isQuota || env.GEMINI_PARSE_MODEL === env.GEMINI_MODEL) throw err;
+    console.error(
+      `[interviewPracticeAi] primary model ${env.GEMINI_MODEL} failed after retries (${(err as Error).message}); falling back to ${env.GEMINI_PARSE_MODEL}`
+    );
+    return call(env.GEMINI_PARSE_MODEL);
+  }
+}
+
 export async function generateInterviewPracticeWithAi(
   context: PracticeApplicationContext
 ): Promise<InterviewPracticeSession> {
@@ -62,35 +103,7 @@ Create 6 questions. Make them specific enough that a generic answer would feel w
   // is the fallback on transient failures (but not on quota exhaustion). Use the same
   // thinking-level tuning as the job description parser so both features share
   // quality/latency characteristics.
-  const callModel = (model: string, temperature: number) =>
-    withAiRetry(async () => {
-      const response = await generateContentGoverned({
-        model,
-        contents: userPrompt,
-        config: {
-          systemInstruction: systemPrompt,
-          temperature,
-          responseMimeType: "application/json",
-          thinkingConfig: { thinkingLevel: thinkingLevel(env.GEMINI_PARSE_THINKING_LEVEL) },
-        },
-      });
-
-      const content = response.text;
-      if (!content) throw new Error("Empty AI response");
-      return parseAiJson(content);
-    });
-
-  let parsed: unknown;
-  try {
-    parsed = await callModel(env.GEMINI_MODEL, 0.35);
-  } catch (err) {
-    const isQuota = err instanceof AiServiceError && (err.code === "ai_daily_quota" || err.code === "ai_minute_quota");
-    if (isQuota || env.GEMINI_PARSE_MODEL === env.GEMINI_MODEL) throw err;
-    console.error(
-      `[interviewPracticeAi] primary model ${env.GEMINI_MODEL} failed after retries (${(err as Error).message}); falling back to ${env.GEMINI_PARSE_MODEL}`
-    );
-    parsed = await callModel(env.GEMINI_PARSE_MODEL, 0.35);
-  }
+  const parsed = await callModelWithFallback(systemPrompt, userPrompt, 0.35);
 
   return parseAiResponse(interviewPracticeSessionSchema, parsed, "interview practice");
 }
@@ -139,35 +152,7 @@ Return JSON with exactly this shape:
 }`;
 
   // Same primary/fallback pattern for evaluation; use parse thinking level for consistency.
-  const callEvalModel = (model: string, temperature: number) =>
-    withAiRetry(async () => {
-      const response = await generateContentGoverned({
-        model,
-        contents: userPrompt,
-        config: {
-          systemInstruction: systemPrompt,
-          temperature,
-          responseMimeType: "application/json",
-          thinkingConfig: { thinkingLevel: thinkingLevel(env.GEMINI_PARSE_THINKING_LEVEL) },
-        },
-      });
-
-      const content = response.text;
-      if (!content) throw new Error("Empty AI response");
-      return parseAiJson(content);
-    });
-
-  let parsed: unknown;
-  try {
-    parsed = await callEvalModel(env.GEMINI_MODEL, 0.25);
-  } catch (err) {
-    const isQuota = err instanceof AiServiceError && (err.code === "ai_daily_quota" || err.code === "ai_minute_quota");
-    if (isQuota || env.GEMINI_PARSE_MODEL === env.GEMINI_MODEL) throw err;
-    console.error(
-      `[interviewPracticeAi] primary model ${env.GEMINI_MODEL} failed after retries (${(err as Error).message}); falling back to ${env.GEMINI_PARSE_MODEL}`
-    );
-    parsed = await callEvalModel(env.GEMINI_PARSE_MODEL, 0.25);
-  }
+  const parsed = await callModelWithFallback(systemPrompt, userPrompt, 0.25);
 
   return parseAiResponse(interviewPracticeFeedbackSchema, parsed, "interview feedback");
 }

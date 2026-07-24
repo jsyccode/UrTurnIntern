@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useToast } from '@/components/toastContext'
 import type { Application } from '@/features/applications/types'
 import { freeBusyNotice, formatConflictRange, type Conflict, type ConflictCheck } from '@/features/calendar/conflicts'
+import { toDateKey } from '@/features/calendar/dateUtils'
 import type { CalendarEventStatus } from '@/features/calendar/types'
 import { Button } from '@/components/ui/button'
 
@@ -12,14 +13,7 @@ import { Button } from '@/components/ui/button'
 // flow (the original home of these two components) and the notifications
 // suggestion-accept flow, both of which render these.
 
-const TODAY = toLocalDateKey(new Date())
-
-function toLocalDateKey(date: Date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+const TODAY = toDateKey(new Date())
 
 export function InterviewMovePrompt({
   application,

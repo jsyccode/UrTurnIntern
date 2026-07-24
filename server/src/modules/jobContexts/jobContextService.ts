@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "../../lib/supabase.js";
+import { fetchOwnedRow } from "../../lib/ownership.js";
 import { jobContextRowToDto } from "./jobContextTypes.js";
 import type { JobContextDto, JobContextRow } from "./jobContextTypes.js";
 import { extractJobContextWithAi } from "../ai/jobContextAiService.js";
@@ -25,18 +26,17 @@ export async function analyzeJobDescription(
   sourceText: string
 ): Promise<JobContextDto> {
   // Ownership check: the application must belong to this user.
-  const { data: appData, error: appError } = await supabaseAdmin
-    .from("applications")
-    .select("company, role")
-    .eq("id", applicationId)
-    .eq("user_id", userId)
-    .single();
-
-  if (appError || !appData) throw new Error("Application not found");
+  const appData = await fetchOwnedRow<{ company: string; role: string }>(
+    "applications",
+    "company, role",
+    applicationId,
+    userId,
+    "Application not found"
+  );
 
   const contextJson = await extractJobContextWithAi({
-    company: appData.company as string,
-    role: appData.role as string,
+    company: appData.company,
+    role: appData.role,
     sourceText,
   });
 

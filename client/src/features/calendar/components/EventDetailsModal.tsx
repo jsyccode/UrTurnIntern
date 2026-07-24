@@ -22,11 +22,11 @@ export function EventDetailsModal({ event, onClose, onDelete }: Props) {
     <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-10 p-4">
       <div className="bg-app-panel border border-app-border rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col">
         <div className="p-5 pb-3 flex items-start justify-between gap-4 border-b border-app-border">
-          <div>
-            <h2 className="text-base font-semibold">{event.title}</h2>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold break-words">{event.title}</h2>
             <p className="text-sm text-app-muted capitalize">{event.eventType}</p>
           </div>
-          <Button variant="ghost" onClick={onClose} className="h-auto w-auto text-xs text-app-muted hover:text-app-ink">
+          <Button variant="ghost" onClick={onClose} className="h-auto w-auto shrink-0 text-xs text-app-muted hover:text-app-ink">
             Close
           </Button>
         </div>
@@ -38,7 +38,7 @@ export function EventDetailsModal({ event, onClose, onDelete }: Props) {
           {event.description && (
             <div>
               <p className="text-xs font-medium text-app-muted mb-1">Description</p>
-              <p className="text-sm text-app-body whitespace-pre-wrap">{event.description}</p>
+              <p className="text-sm text-app-body whitespace-pre-wrap break-words">{event.description}</p>
             </div>
           )}
         </div>
