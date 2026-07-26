@@ -241,7 +241,6 @@ export function KanbanColumn({
                     onMoveToGhosted={() => onMoveToGhosted?.(app)}
                     onStartPractice={() => onStartPractice?.(app)}
                     interviewEvent={interviewEventsByApplication?.get(app.id)}
-                    documentCount={app.documentCount ?? 0}
                   />
                 ))}
               </AnimatePresence>
@@ -272,7 +271,6 @@ function DraggableApplicationCard({
   onMoveToGhosted,
   onStartPractice,
   interviewEvent,
-  documentCount,
 }: {
   application: Application
   showPlaceholder?: boolean
@@ -282,7 +280,6 @@ function DraggableApplicationCard({
   onMoveToGhosted?: () => void
   onStartPractice?: () => void
   interviewEvent?: CalendarEvent
-  documentCount?: number
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: application.id,
@@ -312,7 +309,6 @@ function DraggableApplicationCard({
           onMoveToGhosted={onMoveToGhosted}
           onStartPractice={onStartPractice}
           interviewEvent={interviewEvent}
-          documentCount={documentCount}
         />
       )}
     </motion.div>

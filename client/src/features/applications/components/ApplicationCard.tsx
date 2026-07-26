@@ -1,4 +1,4 @@
-import { CalendarClock, Edit3, EyeOff, MoreHorizontal, Paperclip, Trash2 } from 'lucide-react'
+import { CalendarClock, Edit3, EyeOff, FileText, MoreHorizontal, Paperclip, Trash2 } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { Application, ApplicationStatus } from '../types'
 import type { CalendarEvent } from '@/features/calendar/types'
@@ -39,7 +39,6 @@ interface Props {
   onMoveToGhosted?: () => void
   onStartPractice?: () => void
   interviewEvent?: CalendarEvent
-  documentCount?: number
 }
 
 export function ApplicationCard({
@@ -50,7 +49,6 @@ export function ApplicationCard({
   onMoveToGhosted,
   onStartPractice,
   interviewEvent,
-  documentCount = 0,
 }: Props) {
   const s = STATUS_STYLES[application.status]
   const canMoveToGhosted = (
@@ -62,6 +60,9 @@ export function ApplicationCard({
     ? isLocalDateBefore(application.deadline)
     : false
   const showOverdue = isOverdue && application.status !== 'ghosted'
+  const resume = application.resume
+  const resumeLabel = resume ? (resume.source === 'library' ? resume.title : resume.fileName) : null
+  const otherDocumentCount = application.otherDocuments?.length ?? 0
 
   return (
     <motion.div
@@ -150,15 +151,27 @@ export function ApplicationCard({
 
       <div className="mt-2 flex items-center gap-1.5">
         <span
-          className="inline-flex max-w-[108px] items-center truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold"
+          className="inline-flex shrink-0 max-w-[108px] items-center truncate rounded-full border px-2 py-0.5 text-[11px] font-semibold"
           style={{ backgroundColor: s.bg, borderColor: `${s.border}55`, color: s.color }}
         >
           {application.platform}
         </span>
-        {documentCount > 0 && (
-          <span className="ml-auto flex items-center gap-1 text-[11px] font-medium text-app-muted" title={`${documentCount} documents`}>
+        {resumeLabel && (
+          <span
+            className="flex min-w-0 items-center gap-1 truncate text-[11px] font-medium text-app-muted"
+            title={`Resume: ${resumeLabel}`}
+          >
+            <FileText size={11} className="shrink-0" />
+            <span className="truncate">{resumeLabel}</span>
+          </span>
+        )}
+        {otherDocumentCount > 0 && (
+          <span
+            className="ml-auto flex shrink-0 items-center gap-1 text-[11px] font-medium text-app-muted"
+            title={`${otherDocumentCount} other document${otherDocumentCount === 1 ? '' : 's'}`}
+          >
             <Paperclip size={12} />
-            {documentCount}
+            {otherDocumentCount}
           </span>
         )}
       </div>
