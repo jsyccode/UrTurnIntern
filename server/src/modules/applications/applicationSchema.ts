@@ -29,6 +29,10 @@ export const createApplicationSchema = z.object({
     ])
     .transform((v) => (v === "" || v === null || v === undefined ? null : v))
     .optional(),
+  // The resume library entry to use as this application's submitted resume,
+  // or null to unlink one. Ownership of the referenced resume is verified in
+  // the service layer (this schema only checks shape).
+  resumeId: z.string().uuid().nullable().optional(),
 });
 
 export const updateApplicationSchema = createApplicationSchema.partial();

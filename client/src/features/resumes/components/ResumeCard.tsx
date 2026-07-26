@@ -12,9 +12,9 @@ interface ResumeCardProps {
 export function ResumeCard({ resume, onDelete, onOpen, onOpenInBuilder }: ResumeCardProps) {
   return (
     <div className="border border-app-border rounded-lg p-4 hover:shadow-md transition">
-      <Button variant="ghost" onClick={onOpen} className="h-auto w-full block text-left">
-        <h3 className="font-semibold text-base mb-1 hover:text-app-accent">{resume.title}</h3>
-        <p className="text-sm text-app-muted mb-4">
+      <Button variant="ghost" onClick={onOpen} className="h-auto w-full block whitespace-normal text-left">
+        <h3 className="font-semibold text-base mb-1 break-words hover:text-app-accent">{resume.title}</h3>
+        <p className="text-sm text-app-muted mb-4 break-words">
           {resume.resumeJson.contact.fullName || 'No name set'}
         </p>
       </Button>

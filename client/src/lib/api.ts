@@ -85,12 +85,15 @@ export async function api<T>(path: string, options: ApiOptions): Promise<T> {
 // matching the server's `upload.array("files")`.
 export async function apiUpload<T>(
   path: string,
-  options: { files: File[]; accessToken: string }
+  options: { files: File[]; accessToken: string; fields?: Record<string, string> }
 ): Promise<T> {
-  const { files, accessToken } = options
+  const { files, accessToken, fields } = options
   const form = new FormData()
   for (const file of files) {
     form.append('files', file)
+  }
+  for (const [key, value] of Object.entries(fields ?? {})) {
+    form.append(key, value)
   }
 
   let response: Response

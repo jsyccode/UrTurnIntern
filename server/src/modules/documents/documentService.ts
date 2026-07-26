@@ -1,22 +1,42 @@
 import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "../../lib/supabase.js";
+import { fetchOwnedRow } from "../../lib/ownership.js";
 import { documentRowToDto } from "./documentTypes.js";
-import type { DocumentDto, DocumentRow } from "./documentTypes.js";
+import type { DocumentDto, DocumentKind, DocumentRow } from "./documentTypes.js";
 
 const BUCKET = "application-documents";
 const SIGNED_URL_TTL_SECONDS = 60 * 60; // 1 hour
 
-// Confirms the application exists and belongs to the user. Mirrors the ownership
-// check in jobContextService.analyzeJobDescription.
+// Confirms the application exists and belongs to the user.
 async function assertApplicationOwned(userId: string, applicationId: string): Promise<void> {
-  const { data, error } = await supabaseAdmin
-    .from("applications")
-    .select("id")
-    .eq("id", applicationId)
-    .eq("user_id", userId)
-    .single();
+  await fetchOwnedRow("applications", "id", applicationId, userId, "Application not found");
+}
 
-  if (error || !data) throw new Error("Application not found");
+// At most one document per application is treated as "the resume" at a time.
+// Tagging a document (or a subsequent upload) as "resume" demotes any other
+// resume-tagged document for the same application, and clears a library
+// resume link on the application (if any) so the two sources never disagree
+// about which résumé is active. `keepDocumentId` excludes the document that
+// is itself becoming the resume, if it already has an id.
+async function claimResumeSlot(
+  userId: string,
+  applicationId: string,
+  keepDocumentId?: string
+): Promise<void> {
+  let demote = supabaseAdmin
+    .from("documents")
+    .update({ kind: "other" satisfies DocumentKind })
+    .eq("application_id", applicationId)
+    .eq("user_id", userId)
+    .eq("kind", "resume" satisfies DocumentKind);
+  if (keepDocumentId) demote = demote.neq("id", keepDocumentId);
+  await demote;
+
+  await supabaseAdmin
+    .from("applications")
+    .update({ resume_id: null })
+    .eq("id", applicationId)
+    .eq("user_id", userId);
 }
 
 async function signUrl(storagePath: string): Promise<string | null> {
@@ -49,7 +69,8 @@ export async function listDocuments(
 export async function uploadDocument(
   userId: string,
   applicationId: string,
-  file: { originalname: string; mimetype: string; size: number; buffer: Buffer }
+  file: { originalname: string; mimetype: string; size: number; buffer: Buffer },
+  kind: DocumentKind = "other"
 ): Promise<DocumentDto> {
   await assertApplicationOwned(userId, applicationId);
 
@@ -73,6 +94,7 @@ export async function uploadDocument(
       storage_path: storagePath,
       mime_type: file.mimetype || null,
       size_bytes: file.size,
+      kind,
     })
     .select("*")
     .single();
@@ -81,6 +103,10 @@ export async function uploadDocument(
     // Best-effort cleanup so we don't leave an orphaned object in storage.
     await supabaseAdmin.storage.from(BUCKET).remove([storagePath]);
     throw new Error(error.message);
+  }
+
+  if (kind === "resume") {
+    await claimResumeSlot(userId, applicationId, (data as DocumentRow).id);
   }
 
   const row = data as DocumentRow;
@@ -112,4 +138,29 @@ export async function deleteDocument(
     .eq("user_id", userId);
 
   if (deleteError) throw new Error(deleteError.message);
+}
+
+export async function updateDocumentKind(
+  userId: string,
+  applicationId: string,
+  documentId: string,
+  kind: DocumentKind
+): Promise<DocumentDto> {
+  if (kind === "resume") {
+    await claimResumeSlot(userId, applicationId, documentId);
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("documents")
+    .update({ kind })
+    .eq("id", documentId)
+    .eq("user_id", userId)
+    .eq("application_id", applicationId)
+    .select("*")
+    .single();
+
+  if (error || !data) throw new Error("Document not found");
+
+  const row = data as DocumentRow;
+  return documentRowToDto(row, await signUrl(row.storage_path));
 }

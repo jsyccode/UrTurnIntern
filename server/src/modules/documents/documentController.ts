@@ -1,8 +1,10 @@
 import type { Response, NextFunction } from "express";
 import type { AuthenticatedRequest } from "../auth/authRequest.js";
+import { documentKindSchema, updateDocumentKindSchema } from "./documentSchema.js";
 import {
   deleteDocument,
   listDocuments,
+  updateDocumentKind,
   uploadDocument,
 } from "./documentService.js";
 
@@ -31,16 +33,46 @@ export async function uploadDocumentsHandler(
   next: NextFunction
 ) {
   try {
-    // multer's `upload.array("files")` populates `req.files`.
+    // multer's `upload.array("files")` populates `req.files`; other form
+    // fields (like `kind`) land in `req.body` as usual.
     const files = (req.files as Express.Multer.File[] | undefined) ?? [];
     if (files.length === 0) throw new Error("No files provided");
+
+    const kindResult = documentKindSchema.safeParse(req.body?.kind ?? "other");
+    const kind = kindResult.success ? kindResult.data : "other";
+    if (kind === "resume" && files.length > 1) {
+      throw new Error("Only one file can be uploaded as the resume at a time");
+    }
 
     const applicationId = getApplicationIdParam(req);
     const documents = [];
     for (const file of files) {
-      documents.push(await uploadDocument(req.user.id, applicationId, file));
+      documents.push(await uploadDocument(req.user.id, applicationId, file, kind));
     }
     res.status(201).json({ documents });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateDocumentKindHandler(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  try {
+    const documentId = req.params.documentId;
+    if (typeof documentId !== "string" || documentId.length === 0) {
+      throw new Error("Missing document id");
+    }
+    const body = updateDocumentKindSchema.parse(req.body);
+    const document = await updateDocumentKind(
+      req.user.id,
+      getApplicationIdParam(req),
+      documentId,
+      body.kind
+    );
+    res.json({ document });
   } catch (err) {
     next(err);
   }

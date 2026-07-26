@@ -1,7 +1,7 @@
-import { Router, type Request, type Response, type NextFunction } from "express";
+import { Router } from "express";
 import multer from "multer";
 import { requireAuth } from "../auth/authMiddleware.js";
-import type { AuthenticatedRequest } from "../auth/authRequest.js";
+import { asyncHandler } from "../../lib/asyncHandler.js";
 import {
   createResumeHandler,
   deleteResumeHandler,
@@ -17,17 +17,6 @@ export const resumesRouter = Router();
 
 resumesRouter.use(requireAuth);
 
-const wrap =
-  (
-    handler: (
-      req: AuthenticatedRequest,
-      res: Response,
-      next: NextFunction
-    ) => Promise<unknown>
-  ) =>
-  (req: Request, res: Response, next: NextFunction) =>
-    handler(req as AuthenticatedRequest, res, next);
-
 // Upload buffer for the resume parser. PDFs go to Gemini natively; plain text is
 // also accepted. Same memory-storage pattern as documentRoutes.
 const ALLOWED_PARSE_MIME = new Set(["application/pdf", "text/plain"]);
@@ -40,12 +29,12 @@ const parseUpload = multer({
   },
 });
 
-resumesRouter.get("/", wrap(listResumesHandler));
-resumesRouter.post("/", wrap(createResumeHandler));
+resumesRouter.get("/", asyncHandler(listResumesHandler));
+resumesRouter.post("/", asyncHandler(createResumeHandler));
 // `/parse` must be declared before `/:id` routes so it isn't captured as an id.
-resumesRouter.post("/parse", parseUpload.array("files", 1), wrap(parseResumeHandler));
-resumesRouter.get("/:id", wrap(getResumeHandler));
-resumesRouter.patch("/:id", wrap(updateResumeHandler));
-resumesRouter.delete("/:id", wrap(deleteResumeHandler));
-resumesRouter.post("/:id/match-analysis", wrap(matchAnalysisHandler));
-resumesRouter.post("/:id/tailor-chat", wrap(tailorChatHandler));
+resumesRouter.post("/parse", parseUpload.array("files", 1), asyncHandler(parseResumeHandler));
+resumesRouter.get("/:id", asyncHandler(getResumeHandler));
+resumesRouter.patch("/:id", asyncHandler(updateResumeHandler));
+resumesRouter.delete("/:id", asyncHandler(deleteResumeHandler));
+resumesRouter.post("/:id/match-analysis", asyncHandler(matchAnalysisHandler));
+resumesRouter.post("/:id/tailor-chat", asyncHandler(tailorChatHandler));
