@@ -123,14 +123,16 @@ export type SyncResult = {
 export async function syncGoogleCalendar(userId: string): Promise<SyncResult> {
   // Resolve a live access token. A dead refresh token surfaces here as a
   // GoogleTokenError — report it as `expired` so the UI can prompt a reconnect.
+  // Any OTHER failure (a decrypt error on the stored token, a network blip, Google
+  // briefly 5xx-ing) is the same "can't confirm right now" situation `/status`
+  // already treats as `unknown` — skip quietly rather than surface a raw 500 for
+  // what's likely a transient hiccup, not something the user can act on.
   let ctx: Awaited<ReturnType<typeof getAccessContext>>;
   try {
     ctx = await getAccessContext(userId);
   } catch (err) {
-    if (err instanceof GoogleTokenError && err.invalidGrant) {
-      return { pushed: 0, updated: 0, removed: 0, skipped: true, expired: true };
-    }
-    throw err;
+    const expired = err instanceof GoogleTokenError && err.invalidGrant;
+    return { pushed: 0, updated: 0, removed: 0, skipped: true, expired };
   }
   // No-op if the user hasn't connected Google.
   if (!ctx) return { pushed: 0, updated: 0, removed: 0, skipped: true, expired: false };

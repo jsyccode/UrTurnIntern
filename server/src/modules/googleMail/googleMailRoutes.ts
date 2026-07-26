@@ -1,6 +1,6 @@
-import { Router, type Request, type Response, type NextFunction } from "express";
+import { Router } from "express";
 import { requireAuth } from "../auth/authMiddleware.js";
-import type { AuthenticatedRequest } from "../auth/authRequest.js";
+import { asyncHandler } from "../../lib/asyncHandler.js";
 import {
   callbackMailHandler,
   connectMailHandler,
@@ -16,40 +16,29 @@ import {
 
 export const googleMailRouter = Router();
 
-const wrap =
-  (
-    handler: (
-      req: AuthenticatedRequest,
-      res: Response,
-      next: NextFunction
-    ) => Promise<unknown>
-  ) =>
-  (req: Request, res: Response, next: NextFunction) =>
-    handler(req as AuthenticatedRequest, res, next);
-
 googleMailRouter.get("/callback", callbackMailHandler);
-googleMailRouter.post("/connect", requireAuth, wrap(connectMailHandler));
-googleMailRouter.get("/status", requireAuth, wrap(statusMailHandler));
-googleMailRouter.delete("/connect", requireAuth, wrap(disconnectMailHandler));
-googleMailRouter.post("/scan", requireAuth, wrap(scanMailHandler));
-googleMailRouter.get("/notifications", requireAuth, wrap(listMailNotificationsHandler));
+googleMailRouter.post("/connect", requireAuth, asyncHandler(connectMailHandler));
+googleMailRouter.get("/status", requireAuth, asyncHandler(statusMailHandler));
+googleMailRouter.delete("/connect", requireAuth, asyncHandler(disconnectMailHandler));
+googleMailRouter.post("/scan", requireAuth, asyncHandler(scanMailHandler));
+googleMailRouter.get("/notifications", requireAuth, asyncHandler(listMailNotificationsHandler));
 googleMailRouter.get(
   "/notifications/unread-count",
   requireAuth,
-  wrap(getUnreadMailNotificationCountHandler)
+  asyncHandler(getUnreadMailNotificationCountHandler)
 );
 googleMailRouter.patch(
   "/notifications/read-all",
   requireAuth,
-  wrap(markAllMailNotificationsReadHandler)
+  asyncHandler(markAllMailNotificationsReadHandler)
 );
 googleMailRouter.patch(
   "/notifications/:id/read",
   requireAuth,
-  wrap(markMailNotificationReadHandler)
+  asyncHandler(markMailNotificationReadHandler)
 );
 googleMailRouter.post(
   "/notifications/:id/suggestion",
   requireAuth,
-  wrap(resolveMailSuggestionHandler)
+  asyncHandler(resolveMailSuggestionHandler)
 );

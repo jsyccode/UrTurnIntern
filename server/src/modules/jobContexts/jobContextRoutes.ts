@@ -1,6 +1,6 @@
-import { Router, type Request, type Response, type NextFunction } from "express";
+import { Router } from "express";
 import { requireAuth } from "../auth/authMiddleware.js";
-import type { AuthenticatedRequest } from "../auth/authRequest.js";
+import { asyncHandler } from "../../lib/asyncHandler.js";
 import {
   analyzeJobContextHandler,
   getJobContextHandler,
@@ -10,16 +10,5 @@ export const jobContextsRouter = Router();
 
 jobContextsRouter.use(requireAuth);
 
-const wrap =
-  (
-    handler: (
-      req: AuthenticatedRequest,
-      res: Response,
-      next: NextFunction
-    ) => Promise<unknown>
-  ) =>
-  (req: Request, res: Response, next: NextFunction) =>
-    handler(req as AuthenticatedRequest, res, next);
-
-jobContextsRouter.get("/:applicationId", wrap(getJobContextHandler));
-jobContextsRouter.post("/:applicationId", wrap(analyzeJobContextHandler));
+jobContextsRouter.get("/:applicationId", asyncHandler(getJobContextHandler));
+jobContextsRouter.post("/:applicationId", asyncHandler(analyzeJobContextHandler));
