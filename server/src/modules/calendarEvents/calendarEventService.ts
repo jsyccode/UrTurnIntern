@@ -10,7 +10,7 @@ import type {
 // scopes every query by `user_id` to enforce per-user isolation at the
 // application level, matching the applications module.
 
-function toDto(row: CalendarEventRow): CalendarEventDto {
+export function toDto(row: CalendarEventRow): CalendarEventDto {
   // Map database row column names to the DTO shape consumed by the API.
   return {
     id: row.id,

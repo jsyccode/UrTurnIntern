@@ -12,6 +12,7 @@ import { thinkingLevel } from "../ai/thinkingLevel.js";
 import { parseAiJson, parseAiResponse } from "../ai/aiJsonService.js";
 import type { ResumeJson } from "./resumeTypes.js";
 import type { JobContext } from "../jobContexts/jobContextTypes.js";
+import { stripToWords } from "./resumeTextUtils.js";
 
 const MAX_RESUME_CHARS = 5000;
 const MAX_MESSAGES = 16; // cap conversation length sent to the model
@@ -46,13 +47,6 @@ const SECTION_LABELS: Record<string, string> = {
   professionalExperience: "Professional Experience",
   skillsInterests: "Skills & Interests",
 };
-
-// Strip to alphanumeric words so two evidence snippets that describe the SAME bullet cluster together
-// despite punctuation/spacing/case drift — the same projection the score grounding uses (stripToWords
-// in llmMatchService / the client highlighter). Matching parity is what lets us detect "same line".
-function stripToWords(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
-}
 
 /**
  * A set of weak spots that all cite the SAME résumé line. The tailor should reason per-BULLET, not
@@ -141,6 +135,10 @@ ${fixMechanic}
 `;
 }
 
+// NOTE: llmMatchService.ts has its own resumeToText with a similar shape but genuinely different
+// formatting (section labels/order, education includes grade, a different MAX_RESUME_CHARS budget) —
+// that one serialises for the judge prompt rather than the tailoring prompt, so the two are
+// intentionally not shared.
 function resumeToText(resume: ResumeJson): string {
   const lines: string[] = [];
   if (resume.summary.text.trim()) lines.push(`SUMMARY: ${resume.summary.text.trim()}`);
