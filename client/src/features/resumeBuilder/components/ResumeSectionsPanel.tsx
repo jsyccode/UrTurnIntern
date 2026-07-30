@@ -160,19 +160,19 @@ function GapCard({ item, highlighted, onSelect }: { item: ReqItem; highlighted?:
       type="button"
       variant="ghost"
       onClick={onSelect}
-      className={`h-auto w-full flex-col items-stretch justify-start text-left rounded-lg border p-2.5 transition-colors ${
+      className={`h-auto w-full flex-col items-stretch justify-start whitespace-normal break-words text-left rounded-lg border p-2.5 transition-colors ${
         highlighted ? 'border-teal-400 ring-1 ring-teal-200 bg-teal-50/40' : restTone
       }`}
     >
-      <div className="flex items-center gap-2">
-        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${pill.className}`}>
+      <div className="flex items-center gap-2 min-w-0">
+        <span className={`shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded border ${pill.className}`}>
           {pill.label}
         </span>
-        <span className="text-sm font-medium text-app-ink">{item.label}</span>
+        <span className="min-w-0 break-words text-sm font-medium text-app-ink">{item.label}</span>
       </div>
-      {item.reason && <p className="mt-1 text-[11px] leading-snug text-app-muted">{item.reason}</p>}
+      {item.reason && <p className="mt-1 text-[11px] leading-snug text-app-muted break-words">{item.reason}</p>}
       {item.state === 'weak' && item.evidence && (
-        <p className="mt-1 text-[11px] text-app-success">
+        <p className="mt-1 text-[11px] text-app-success break-words">
           From your résumé: “<span className="italic">{item.evidence}</span>”{highlighted ? ' — highlighted above.' : ''}
         </p>
       )}
