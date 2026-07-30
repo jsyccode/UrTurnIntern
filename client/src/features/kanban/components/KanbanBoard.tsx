@@ -37,6 +37,7 @@ import { analyzeJobContext } from '@/features/applications/hooks/useJobContext'
 import { CalendarPanel } from '@/features/calendar/components/CalendarPanel'
 import { InterviewMovePrompt, OaMovePrompt } from '@/features/calendar/components/MoveSchedulingPrompts'
 import { useCalendarEvents } from '@/features/calendar/hooks/useCalendarEvents'
+import { useGoogleCalendar } from '@/features/calendar/hooks/useGoogleCalendar'
 import {
   checkInterviewConflicts,
   formatConflictRange,
@@ -177,9 +178,13 @@ export function KanbanBoard({
     googleChecked: boolean
     resolve: (decision: 'confirmed' | 'proposed' | 'back') => void
   } | null>(null)
-  // Whether scheduling will actually consult Google (reported up by CalendarPanel).
-  // Drives the live "your Google calendar is/isn't included" hint on schedule pop-ups.
-  const [googleWillCheck, setGoogleWillCheck] = useState(false)
+  // Independent read of Google's connection status — CalendarPanel also reads this,
+  // but it only mounts once the Calendar drawer is opened, so relying on it here
+  // left the schedule pop-ups stuck showing "not connected" until the user opened
+  // the drawer at least once. Fetching it directly keeps the hint accurate from
+  // the start, matching NotificationsPage's same workaround.
+  const { status: googleCalendarStatus } = useGoogleCalendar(accessToken)
+  const googleWillCheck = Boolean(googleCalendarStatus?.connected && !googleCalendarStatus?.expired)
   const [showOverdueMoveModal, setShowOverdueMoveModal] = useState(false)
   const interviewEventsByApplication = new Map(
     calendarEvents
@@ -987,7 +992,6 @@ export function KanbanBoard({
           onResolveReview={async (id) => {
             await updateCalendarEvent(id, { needsReview: false })
           }}
-          onGoogleConnectedChange={setGoogleWillCheck}
         />
       </AnimatedDrawer>
 
