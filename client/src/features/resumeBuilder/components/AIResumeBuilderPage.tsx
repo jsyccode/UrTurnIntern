@@ -672,8 +672,17 @@ function ReportPane({
   return <ScoreReport vm={vm} onVerdict={onVerdict} onFlagSection={onFlagSection} selectedReqKey={selectedReqKey} />
 }
 
+// Normalise a bullet for MATCHING an AI rewrite's `replaces` against the real line. The model is told
+// to echo the existing bullet verbatim, but it routinely drifts on punctuation/spacing (a trailing
+// full stop, "Telegram-based" ↔ "Telegram based", smart quotes). Comparing only lowercase + collapsed
+// spaces made that drift break the match, so the rewrite silently landed nowhere. Strip to words —
+// same projection the server uses (stripToWords) — so the swap is robust to punctuation drift.
 function normaliseBullet(s: string): string {
-  return s.toLowerCase().replace(/\s+/g, ' ').trim()
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 // Apply one AI suggestion into the résumé JSON. Returns a new ResumeJson.
@@ -739,6 +748,10 @@ function applySuggestionToResume(
     if (target) {
       const owner = entries.find((e) => rewriteIn(e.bullets) !== null)
       if (owner) return entries.map((e) => (e.id === owner.id ? { ...e, bullets: rewriteIn(e.bullets)! } : e))
+      // A rewrite whose target line we can't find anywhere: DON'T silently no-op (the button would
+      // still flip to "✓ Applied" while the résumé is untouched — the bug the user hit). Fail loudly
+      // so the caller surfaces a message instead of pretending it worked.
+      throw new Error("Couldn't find the original line to rewrite — it may have been edited. Use Copy to paste it in manually.")
     }
     const bullet = createEmptyResumeBullet(line)
     return entries.map((e) =>
